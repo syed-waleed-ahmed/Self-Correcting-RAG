@@ -6,6 +6,24 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-10
+
+### Changed
+
+- **The web UI moves to Next.js 16.4.6** (from 16.4.5), with `@types/node` 22.20.7 and
+  `@types/react` 19.3.3 (#30).
+
+### Fixed
+
+- **The README described the API token's reach and the configuration list wrongly.**
+  Outside demo mode `SCRAG_API_AUTH_TOKEN` protects `/search`, `/query`, `/agent/run`
+  and their `/stream` variants, `/ingest`, `/metrics` and `/admin/stats`, not only
+  `/query` and `/ingest`; the same comment in `config.py` and `.env.example` is
+  corrected. `.env.example` holds the common settings and `src/scrag/config.py` the
+  full list. The error table gains `client_quota_exceeded`, `llm_model_unavailable`
+  and `session_capacity`, and the scaling notes say guardrail scoring is one batched
+  call by default (#31).
+
 ## [0.6.0] - 2026-11-26
 
 ### Added
@@ -530,7 +548,8 @@ deployable package with a REST API and CLI over a shared core.
 - Removed an f-string backslash that raised `SyntaxError` on Python < 3.12; the
   package now runs on Python 3.10+.
 
-[Unreleased]: https://github.com/syed-waleed-ahmed/Self-Correcting-RAG/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/syed-waleed-ahmed/Self-Correcting-RAG/compare/v0.6.1...HEAD
+[0.6.1]: https://github.com/syed-waleed-ahmed/Self-Correcting-RAG/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/syed-waleed-ahmed/Self-Correcting-RAG/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/syed-waleed-ahmed/Self-Correcting-RAG/releases/tag/v0.5.0
 [0.4.0]: https://github.com/syed-waleed-ahmed/Self-Correcting-RAG/releases/tag/v0.4.0
