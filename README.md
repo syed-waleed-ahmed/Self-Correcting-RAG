@@ -330,16 +330,17 @@ response carries an `X-Request-ID` header that matches the server logs:
 | 404    | `not_found` (also for another session's resources)                               |
 | 409    | `index_empty`, `ingest_in_progress`, `documents_not_found`, `no_documents`, `session_quota_exceeded` |
 | 411 / 413 / 415 / 422 | `length_required`, `upload_too_large` / `document_too_long`, `unsupported_file_type`, `unreadable_document` |
-| 429    | `rate_limited`, `demo_budget_exhausted`                                          |
+| 429    | `rate_limited`, `demo_budget_exhausted`, `client_quota_exceeded` (your daily share of the demo budget) |
 | 500    | `internal_error`, `configuration_error`, `embedding_dimension_mismatch`, `index_incompatible` |
-| 502    | `llm_error`                                                                      |
-| 503    | `llm_not_configured`, `llm_rate_limited`, `persistence_disabled`, `database_unavailable`, `storage_full` |
+| 502    | `llm_error`, `llm_model_unavailable` (the provider no longer serves the model)   |
+| 503    | `llm_not_configured`, `llm_rate_limited`, `persistence_disabled`, `database_unavailable`, `storage_full`, `session_capacity` (too many active sessions) |
 
 ## Configuration
 
 All settings are environment-driven (prefix `SCRAG_`), with a `.env` fallback.
 The API key also accepts the conventional `GROQ_API_KEY` / `OPENAI_API_KEY`.
-See [`.env.example`](.env.example) for the full list.
+[`.env.example`](.env.example) holds the common settings;
+[`src/scrag/config.py`](src/scrag/config.py) has the full list.
 
 > Groq retired `llama-3.1-8b-instant` and `llama-3.3-70b-versatile` for free and
 > developer tiers on 2026-08-16. The defaults below were verified against Groq's
@@ -366,7 +367,7 @@ Highlights:
 | `SCRAG_GUARDRAIL_MAX_TOKENS`   | `8`                              | Guardrail reply budget (use 256 for reasoning models such as `openai/gpt-oss-20b`) |
 | `SCRAG_EVAL_THRESHOLD`         | `0.7`                            | Min grounding score to accept an answer |
 | `SCRAG_MAX_SELF_CORRECT_STEPS` | `2`                              | Max generate/evaluate attempts (1-10)   |
-| `SCRAG_API_AUTH_TOKEN`         | (unset)                          | If set, `/query` + `/ingest` require it |
+| `SCRAG_API_AUTH_TOKEN`         | (unset)                          | If set, `/search`, `/query`, `/agent/run` (and their `/stream` variants), `/ingest`, `/metrics` and `/admin/stats` require it; demo mode opens search, query and agent runs |
 | `SCRAG_MAX_REQUEST_BYTES`      | `65536`                          | Largest request body outside uploads    |
 | `SCRAG_HTTP_TOOL_ALLOWED_HOSTS`| `[]`                             | Hosts the agent's `web_fetch` may GET over HTTPS (empty = tool off) |
 | `SCRAG_DATABASE_URL`           | (unset)                          | Postgres + pgvector for sessions, uploads, history (also `DATABASE_URL`) |
@@ -380,9 +381,13 @@ Highlights:
 
 - Secrets are read from the environment / `.env` only - never hard-coded and
   never logged. `.env` is git-ignored; commit `.env.example` instead.
-- Optional API auth: set `SCRAG_API_AUTH_TOKEN` to require a shared secret on
-  `/query` and `/ingest` (`Authorization: Bearer ...` or `X-API-Key: ...`),
-  compared in constant time. `/health` stays open for probes.
+- Optional API auth: set `SCRAG_API_AUTH_TOKEN` to require a shared secret
+  (`Authorization: Bearer ...` or `X-API-Key: ...`), compared in constant time.
+  Outside demo mode it protects `/search`, `/query`, `/agent/run` and their
+  `/stream` variants, `/ingest`, and the operator routes `/metrics` and
+  `/admin/stats`. In demo mode, search, query and agent runs are open to
+  visitors (behind the rate limits and budget), and the rest still need it.
+  `/health` stays open for probes.
 - Found a vulnerability? Report it privately, as described in
   [SECURITY.md](SECURITY.md), not in a public issue. The
   [threat model](docs/threat-model.md) lists every control and its residual
@@ -437,7 +442,8 @@ src/scrag/
   models.py            pydantic domain + API schemas
   chunking.py          boundary-aware overlapping chunker
   loaders.py           text extraction: txt/md/html/csv/json/pdf/docx
-  embeddings.py        Embedder protocol + lazy sentence-transformers backend
+  embeddings.py        Embedder protocol + FastEmbedEmbedder (ONNX, preferred by
+                       `auto`) and lazy sentence-transformers backends
   vectorstore/         VectorStore ABC, numpy (default), faiss (optional),
                        atomic generation-based persistence
   llm/                 provider-agnostic OpenAI-compatible ChatClient
@@ -513,8 +519,11 @@ platform.
   selection - comfortable into the hundreds-of-thousands-of-chunks range. Beyond
   that, switch `SCRAG_VECTOR_BACKEND=faiss` (swap `IndexFlatIP` for IVF/HNSW for
   approximate search at very large scale - the persistence contract is unchanged).
-- Guardrail scoring is fanned out across a thread pool, so per-query latency
-  stays roughly flat as `top_k` grows.
+- Guardrail scoring is one batched LLM call per query by default
+  (`SCRAG_GUARDRAIL_MODE=batch`), so the number of requests doesn't grow with
+  `top_k`. In `per_chunk` mode, or when a batched reply can't be parsed, the
+  per-chunk calls are fanned out across a thread pool
+  (`SCRAG_GUARDRAIL_MAX_WORKERS`).
 - The LLM layer is stateless and provider-agnostic, so the API scales
   horizontally behind a load balancer; the vector index is loaded per worker or
   externalized via FAISS.

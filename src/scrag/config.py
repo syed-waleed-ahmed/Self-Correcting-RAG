@@ -132,9 +132,10 @@ class Settings(BaseSettings):
     api_host: str = "0.0.0.0"
     api_port: int = Field(default=8000, gt=0, lt=65536)
     cors_allow_origins: list[str] = Field(default_factory=lambda: ["*"])
-    # Optional shared-secret auth for the write/query endpoints. When set,
-    # /query and /ingest require it via `Authorization: Bearer <token>` or the
-    # `X-API-Key` header. Unset (default) leaves the API open.
+    # Optional shared-secret auth. When set, /search, /query, /agent/run (and their
+    # /stream variants), /ingest, /metrics and /admin/stats require it via
+    # `Authorization: Bearer <token>` or the `X-API-Key` header; in demo mode,
+    # /search, /query and /agent/run stay open. Unset (default) leaves the API open.
     api_auth_token: str | None = Field(default=None, repr=False)
     # Largest accepted request body outside uploads (JSON requests are tiny; this
     # stops a client from making the server buffer megabytes before validation).
