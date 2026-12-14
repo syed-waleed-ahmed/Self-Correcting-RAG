@@ -11,6 +11,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **`CLAUDE.md`, a guide for AI coding agents**: setup, commands, an architecture map
   and the conventions and pitfalls that are easy to miss.
 
+### Changed
+
+- The local development setup in `CLAUDE.md` uses Python 3.12, the version CI and
+  the Docker image run.
+- `.gitignore` also covers private keys and certificates, Claude Code's
+  machine-local settings, editor and OS files, logs, and the caches and build
+  output of the project's toolchain.
+
 ### Security
 
 - CI pins every action to a full commit SHA, with a version comment that
