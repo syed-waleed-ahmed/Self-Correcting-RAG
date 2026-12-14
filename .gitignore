@@ -60,3 +60,22 @@ graphify-out/
 # --- OS-specific ----------------------------------------------------------
 .DS_Store
 Thumbs.db
+
+# Secrets, keys and machine-local settings: never commit them (.env.example documents the variables)
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+
+# OS, editor and log files
+desktop.ini
+
+# Node dependencies and build output
+node_modules/
+*.tsbuildinfo
+coverage/
+
+# Next.js build output
+.next/

@@ -13,9 +13,9 @@ retrieval (BM25 + dense, fused with RRF), optional Postgres/pgvector persistence
 
 ## Environment
 
-Python 3.11 virtualenv in `.venv/`, made with uv:
+Python 3.12 virtualenv in `.venv/`, made with uv:
 
-    uv venv --seed --python 3.11 .venv
+    uv venv --seed --python 3.12 .venv
     uv pip install --python .venv/Scripts/python.exe -e ".[dev,docs,onnx]"
 
 (`onnx` gives real embeddings through fastembed without torch, as in the Docker image; `local` would add
@@ -84,7 +84,7 @@ trip), a Docker `container` job (512 MB, 0.1 CPU; fails above 450 MB peak), web 
 ## Gotchas
 
 - Code must stay valid on Python 3.10 (ruff `target-version`, mypy `python_version`, CI matrix) although the local
-  venv is 3.11.
+  venv is 3.12.
 - The embedding backend setting defaults to `auto`: fastembed if installed, else sentence-transformers. Both give
   the same vectors, so an index survives switching. The Docker image forces `fastembed` with one ONNX thread, and the
   default `embedding_batch_size` of 8 is deliberate (batch 32 added 229 MB; see the comment in `config.py`).
