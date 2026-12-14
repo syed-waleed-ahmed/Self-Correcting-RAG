@@ -6,6 +6,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **`CLAUDE.md`, a guide for AI coding agents**: setup, commands, an architecture map
+  and the conventions and pitfalls that are easy to miss.
+
+### Security
+
+- CI pins every action to a full commit SHA, with a version comment that
+  Dependabot updates, and `actions/checkout` no longer leaves the job token in the
+  local git config (`persist-credentials: false`).
+
 ## [0.6.1] - 2026-12-10
 
 ### Changed
