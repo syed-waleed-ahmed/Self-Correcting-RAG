@@ -16,6 +16,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - The README's architecture diagram is drawn in Mermaid, so GitHub renders it, instead
   of as text art.
+- The README's two screenshots of the live demo show the redesigned interface, from
+  live runs on 2026-12-21 and 2026-12-22.
 
 ## [0.7.0] - 2026-12-21
 
