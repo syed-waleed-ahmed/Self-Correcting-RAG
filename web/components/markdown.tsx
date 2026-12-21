@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
 
+import { markdownBlocks } from "@/lib/markdown";
+
 // Minimal Markdown for model answers: paragraphs, bullet/numbered lists,
 // headings, **bold**, `code` and [S1]-style citations. Builds React elements
 // (never raw HTML), so model output cannot inject markup. Set in the serif,
@@ -32,49 +34,36 @@ function inline(text: string): ReactNode[] {
 }
 
 export function Markdown({ text, size = "base" }: { text: string; size?: "base" | "small" }) {
-  const blocks = text
-    .split(/\n{2,}/)
-    .map((b) => b.trim())
-    .filter(Boolean);
   return (
     <div
       className={`max-w-[42rem] space-y-3 font-serif text-ink ${
         size === "base" ? "text-[1.125rem] leading-[1.6]" : "text-base leading-relaxed"
       }`}
     >
-      {blocks.map((block, i) => {
-        const lines = block
-          .split("\n")
-          .map((l) => l.trim())
-          .filter(Boolean);
-        if (lines.every((l) => /^[-*]\s+/.test(l))) {
+      {markdownBlocks(text).map((block, i) => {
+        if (block.kind === "bullets" || block.kind === "numbers") {
+          const List = block.kind === "bullets" ? "ul" : "ol";
           return (
-            <ul key={i} className="list-disc space-y-1 pl-5">
-              {lines.map((l, j) => (
-                <li key={j}>{inline(l.replace(/^[-*]\s+/, ""))}</li>
+            <List
+              key={i}
+              className={`${block.kind === "bullets" ? "list-disc" : "list-decimal"} space-y-1 pl-5`}
+            >
+              {block.items.map((item, j) => (
+                <li key={j}>{inline(item)}</li>
               ))}
-            </ul>
+            </List>
           );
         }
-        if (lines.every((l) => /^\d+[.)]\s+/.test(l))) {
-          return (
-            <ol key={i} className="list-decimal space-y-1 pl-5">
-              {lines.map((l, j) => (
-                <li key={j}>{inline(l.replace(/^\d+[.)]\s+/, ""))}</li>
-              ))}
-            </ol>
-          );
-        }
-        if (/^#{1,6}\s+/.test(block)) {
+        if (block.kind === "heading") {
           return (
             <p key={i} className="font-semibold">
-              {inline(block.replace(/^#{1,6}\s+/, ""))}
+              {inline(block.text)}
             </p>
           );
         }
         return (
           <p key={i} className="whitespace-pre-line">
-            {inline(block)}
+            {inline(block.text)}
           </p>
         );
       })}
