@@ -6,6 +6,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- An answer's list now renders as a list when the model writes it straight after its
+  lead-in line ("It returns:" and then "* the answer" on the next line); before, the
+  lines showed with their asterisks as one paragraph.
+
 ### Changed
 
 - The README's architecture diagram is drawn in Mermaid, so GitHub renders it, instead
