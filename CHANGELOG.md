@@ -6,6 +6,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- The README's architecture diagram is drawn in Mermaid, so GitHub renders it, instead
+  of as text art.
+
 ## [0.7.0] - 2026-12-21
 
 ### Added
