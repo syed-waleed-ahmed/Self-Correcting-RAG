@@ -2,7 +2,8 @@ import type { ReactNode } from "react";
 
 // Minimal Markdown for model answers: paragraphs, bullet/numbered lists,
 // headings, **bold**, `code` and [S1]-style citations. Builds React elements
-// (never raw HTML), so model output cannot inject markup.
+// (never raw HTML), so model output cannot inject markup. Set in the serif,
+// which on this site always means text a model wrote or a document it read.
 function inline(text: string): ReactNode[] {
   return text.split(/(\*\*[^*\n]+\*\*|`[^`\n]+`|\[S\d+\])/g).map((part, i) => {
     if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
@@ -10,29 +11,37 @@ function inline(text: string): ReactNode[] {
     }
     if (part.startsWith("`") && part.endsWith("`") && part.length > 2) {
       return (
-        <code key={i} className="rounded bg-slate-100 px-1 py-0.5 font-mono text-[0.85em] dark:bg-slate-800">
+        <code key={i} className="rounded-[3px] bg-desk px-1 py-0.5 font-mono text-[0.875em]">
           {part.slice(1, -1)}
         </code>
       );
     }
     if (/^\[S\d+\]$/.test(part)) {
       return (
-        <sup key={i} className="ml-0.5 rounded bg-brand-50 px-1 font-mono text-[0.7em] text-brand-700 dark:bg-slate-800 dark:text-brand-100">
+        <span
+          key={i}
+          className="ml-0.5 rounded-[3px] border border-rule px-1 font-sans text-[0.875em] font-semibold text-muted"
+          title={`Evidence ${part.slice(1, -1)}`}
+        >
           {part.slice(1, -1)}
-        </sup>
+        </span>
       );
     }
     return part;
   });
 }
 
-export function Markdown({ text }: { text: string }) {
+export function Markdown({ text, size = "base" }: { text: string; size?: "base" | "small" }) {
   const blocks = text
     .split(/\n{2,}/)
     .map((b) => b.trim())
     .filter(Boolean);
   return (
-    <div className="space-y-3 leading-relaxed text-slate-800 dark:text-slate-200">
+    <div
+      className={`max-w-[42rem] space-y-3 font-serif text-ink ${
+        size === "base" ? "text-[1.125rem] leading-[1.6]" : "text-base leading-relaxed"
+      }`}
+    >
       {blocks.map((block, i) => {
         const lines = block
           .split("\n")

@@ -1,14 +1,16 @@
 "use client";
 
 import type { PipelineEvent } from "@/lib/api";
-import { Card, ScoreBar, Spinner } from "./ui";
+import { LogRow, Section, Spinner } from "./ui";
 
 interface Row {
   key: string;
   label: string;
   detail?: string;
-  score?: number | null;
+  time?: string;
   state: "running" | "done" | "error";
+  /** "pencil": the self-check intervened (a draft sent back, a guardrail fallback). */
+  tone: "plain" | "pencil";
 }
 
 /** Turn the pipeline's progress events into one row per stage/attempt. */
@@ -18,24 +20,25 @@ export function progressRows(events: PipelineEvent[]): Row[] {
   for (const e of events) {
     switch (e.stage) {
       case "cache":
-        rows.push({ key: "cache", label: "Served a stored result of an earlier real run", state: "done" });
+        rows.push({ key: "cache", label: "Served a stored result of an earlier real run", state: "done", tone: "plain" });
         break;
       case "retrieve":
         rows.push({
           key: "retrieve",
           label: `Retrieved ${e.count ?? 0} chunk${e.count === 1 ? "" : "s"}`,
-          detail: ms(e),
+          time: ms(e),
           state: "done",
+          tone: "plain",
         });
         break;
       case "guardrail":
         rows.push({
           key: "guardrail",
-          label: e.fallback
-            ? `Guardrail kept none of ${e.of}; using raw retrieval`
-            : `Guardrail kept ${e.kept} of ${e.of} chunks`,
-          detail: ms(e),
+          label: e.fallback ? `Guardrail kept none of ${e.of}` : `Guardrail kept ${e.kept} of ${e.of} chunks`,
+          detail: e.fallback ? "so the answer uses raw retrieval" : undefined,
+          time: ms(e),
           state: "done",
+          tone: e.fallback ? "pencil" : "plain",
         });
         break;
       case "generate": {
@@ -43,56 +46,63 @@ export function progressRows(events: PipelineEvent[]): Row[] {
         const row: Row = {
           key,
           label: `Attempt ${e.attempt}: ${e.status === "started" ? "writing an answer" : e.status === "error" ? "generation failed" : "answer written"}`,
-          detail: ms(e),
+          time: ms(e),
           state: e.status === "started" ? "running" : e.status === "error" ? "error" : "done",
+          tone: "plain",
         };
         const at = rows.findIndex((r) => r.key === key);
         if (at === -1) rows.push(row);
         else rows[at] = row;
         break;
       }
-      case "evaluate":
+      case "evaluate": {
+        const score = e.score === null || e.score === undefined ? "no score" : e.score.toFixed(2);
+        const retried = events.some((x) => x.stage === "generate" && x.attempt === (e.attempt ?? 0) + 1);
         rows.push({
           key: `evaluate-${e.attempt}`,
-          label:
-            e.status === "ok"
-              ? `Attempt ${e.attempt}: graded ${e.passed ? "(passed)" : "(below threshold, correcting)"}`
-              : `Attempt ${e.attempt}: evaluator ${e.status}`,
-          detail: ms(e),
-          score: e.score ?? null,
+          label: e.status === "ok" ? `Attempt ${e.attempt} graded ${score}` : `Attempt ${e.attempt}: evaluator ${e.status}`,
+          detail:
+            e.status !== "ok"
+              ? undefined
+              : e.passed
+                ? "passed"
+                : retried
+                  ? "below threshold, sent back with the evaluator's critique"
+                  : "below threshold",
+          time: ms(e),
           state: e.status === "ok" ? "done" : "error",
+          tone: e.status === "ok" && !e.passed ? "pencil" : "plain",
         });
         break;
+      }
     }
   }
   return rows;
 }
 
-export function ProgressCard({ events, busy }: { events: PipelineEvent[]; busy: boolean }) {
+/** The pipeline's stages as they stream in: a run log, one line per stage. */
+export function PipelineLog({ events, busy }: { events: PipelineEvent[]; busy: boolean }) {
   const rows = progressRows(events);
   const waiting = busy && (rows.length === 0 || rows.every((r) => r.state !== "running"));
   return (
-    <Card title="Pipeline" aside={busy ? <Spinner label="Running" /> : <span className="text-xs text-slate-400">done</span>}>
-      <ol className="space-y-2 text-sm" aria-live="polite">
+    <Section
+      title="Pipeline"
+      aside={
+        busy ? (
+          <span className="inline-flex items-center gap-2 text-sm text-muted">
+            <Spinner label="Running" /> Running
+          </span>
+        ) : (
+          <span className="text-sm text-muted">Done</span>
+        )
+      }
+    >
+      <ol className="border-b border-rule" aria-live="polite">
         {rows.map((row) => (
-          <li key={row.key} className="flex flex-wrap items-center gap-2">
-            <span
-              aria-hidden="true"
-              className={`h-2 w-2 rounded-full ${
-                row.state === "running" ? "animate-pulse bg-amber-500" : row.state === "error" ? "bg-red-500" : "bg-emerald-500"
-              }`}
-            />
-            <span className="text-slate-700 dark:text-slate-200">{row.label}</span>
-            {row.score !== undefined && <ScoreBar value={row.score} label="Evaluator score" />}
-            {row.detail && <span className="ml-auto font-mono text-xs text-slate-400">{row.detail}</span>}
-          </li>
+          <LogRow key={row.key} state={row.state} tone={row.tone} label={row.label} detail={row.detail} time={row.time} />
         ))}
-        {waiting && (
-          <li className="flex items-center gap-2 text-slate-500">
-            <Spinner label="Waiting" /> {rows.length === 0 ? "Starting…" : "Working…"}
-          </li>
-        )}
+        {waiting && <LogRow state="running" label={rows.length === 0 ? "Starting" : "Working"} />}
       </ol>
-    </Card>
+    </Section>
   );
 }

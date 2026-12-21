@@ -3,10 +3,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { useApp } from "@/app/providers";
 import { HistoryPanel, TurnList } from "@/components/history";
-import { ProgressCard } from "@/components/progress";
-import { AnswerCard, EvaluationCard, SourcesCard } from "@/components/results";
+import { PipelineLog } from "@/components/progress";
+import { AnswerSheet, SourcesList } from "@/components/results";
 import { ScopeSelector } from "@/components/scope";
-import { Card, buttonClass } from "@/components/ui";
+import { Choice, ErrorNote, buttonClass } from "@/components/ui";
 import {
   api,
   describeError,
@@ -118,24 +118,26 @@ export default function AskPage() {
   const showHistory = sessionsAvailable && token !== null;
 
   return (
-    <div className={showHistory ? "grid gap-6 lg:grid-cols-[1fr_260px]" : ""}>
-      <div className="min-w-0 space-y-6">
-        <Card
-          title="Ask the knowledge base"
-          aside={
-            (turns.length > 0 || result) && (
-              <button type="button" onClick={newConversation} className="text-xs font-medium text-brand-600 hover:underline dark:text-brand-100">
+    <div className={showHistory ? "grid gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1fr)_16rem]" : ""}>
+      <div className="min-w-0 space-y-10">
+        <section aria-labelledby="ask-heading">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+            <h1 id="ask-heading" className="text-[1.375rem] font-bold tracking-[-0.015em]">
+              Ask the knowledge base
+            </h1>
+            {(turns.length > 0 || result) && (
+              <button type="button" onClick={newConversation} className={buttonClass.quiet}>
                 New conversation
               </button>
-            )
-          }
-        >
+            )}
+          </div>
+
           <form
             onSubmit={(e) => {
               e.preventDefault();
               void run(question);
             }}
-            className="flex flex-col gap-3 sm:flex-row"
+            className="mt-4 flex flex-col gap-3 sm:flex-row"
           >
             <label htmlFor="question" className="sr-only">
               Question
@@ -157,25 +159,16 @@ export default function AskPage() {
             </button>
           </form>
 
-          <div className="mt-3 flex flex-col gap-2">
-            <div className="flex flex-wrap items-center gap-2 text-xs">
-              <span className="text-slate-500 dark:text-slate-400">Mode</span>
-              {(["answer", "search"] as const).map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  onClick={() => setMode(m)}
-                  aria-pressed={mode === m}
-                  className={`rounded-full border px-3 py-1 ${
-                    mode === m
-                      ? "border-brand-500 bg-brand-50 text-brand-700 dark:bg-slate-800 dark:text-brand-100"
-                      : "border-slate-200 text-slate-600 dark:border-slate-700 dark:text-slate-300"
-                  }`}
-                >
-                  {m === "answer" ? "Answer with self-check" : "Retrieval only (no AI)"}
-                </button>
-              ))}
-            </div>
+          <div className="mt-4 space-y-2.5">
+            <Choice
+              label="Mode"
+              value={mode}
+              onChange={setMode}
+              options={[
+                { value: "answer", label: "Answer with self-check" },
+                { value: "search", label: "Retrieval only (no AI)" },
+              ]}
+            />
             <ScopeSelector
               value={scope}
               onChange={setScope}
@@ -186,54 +179,53 @@ export default function AskPage() {
           </div>
 
           {scope === "samples" && demo && demo.sample_questions.length > 0 && (
-            <div className="mt-4">
-              <p className="mb-2 text-xs text-slate-500 dark:text-slate-400">Try a sample question</p>
-              <div className="flex flex-wrap gap-2">
+            <div className="mt-8">
+              <h2 className="mb-2 text-[0.9375rem] font-semibold">Try a sample question</h2>
+              <ul className="grid border-b border-rule sm:grid-cols-2 sm:gap-x-8">
                 {demo.sample_questions.map((q) => (
-                  <button key={q} type="button" disabled={busy || !online} onClick={() => void run(q)} className={buttonClass.chip}>
-                    {q}
-                  </button>
+                  <li key={q} className="flex">
+                    <button type="button" disabled={busy || !online} onClick={() => void run(q)} className={buttonClass.pick}>
+                      {q}
+                    </button>
+                  </li>
                 ))}
-              </div>
+              </ul>
             </div>
           )}
-        </Card>
+        </section>
 
-        {error && (
-          <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-900 dark:border-red-900 dark:bg-red-950 dark:text-red-200">
-            {error}
-          </div>
-        )}
+        {error && <ErrorNote>{error}</ErrorNote>}
 
         <TurnList turns={turns} saved={conversationId !== null} />
 
-        {(busy || events.length > 0) && mode === "answer" && <ProgressCard events={events} busy={busy} />}
+        {(busy || events.length > 0) && mode === "answer" && <PipelineLog events={events} busy={busy} />}
 
         {result && (
-          <div className="grid gap-6 lg:grid-cols-[3fr_2fr]">
-            <div className="min-w-0 space-y-6">
-              <AnswerCard result={result} />
-              {result.cached && (
-                <button
-                  type="button"
-                  onClick={() => void run(result.query, { useCache: false, replace: true })}
-                  disabled={busy}
-                  className={buttonClass.secondary}
-                >
-                  Run live (uses 1 of today&apos;s queries)
-                </button>
-              )}
-              <SourcesCard chunks={result.used_chunks} />
-            </div>
-            <EvaluationCard result={result} />
-          </div>
+          <>
+            <AnswerSheet
+              result={result}
+              action={
+                result.cached && (
+                  <button
+                    type="button"
+                    onClick={() => void run(result.query, { useCache: false, replace: true })}
+                    disabled={busy}
+                    className={buttonClass.secondary}
+                  >
+                    Run live (uses 1 of today&apos;s queries)
+                  </button>
+                )
+              }
+            />
+            <SourcesList chunks={result.used_chunks} />
+          </>
         )}
 
-        {search && <SourcesCard chunks={search.chunks} title={`Retrieved (${search.retrieval_mode})`} />}
+        {search && <SourcesList chunks={search.chunks} title={`Retrieved (${search.retrieval_mode})`} />}
       </div>
 
       {showHistory && token && (
-        <aside className="min-w-0">
+        <aside className="min-w-0" aria-label="Conversation history">
           <HistoryPanel
             token={token}
             version={historyVersion}

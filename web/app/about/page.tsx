@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Card } from "@/components/ui";
+import { LoopGlyph, Section, buttonClass } from "@/components/ui";
 
 export const metadata: Metadata = {
   title: "How it works",
@@ -33,66 +33,93 @@ const RESULTS = [
   { k: 5, mode: "hybrid", recall: "0.992", hit: "1.000", mrr: "0.966", ndcg: "0.965" },
 ];
 
+const prose = "max-w-[44rem] leading-relaxed";
+
 export default function AboutPage() {
   return (
-    <div className="space-y-6">
-      <Card title="The pipeline">
-        <ol className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {STAGES.map((stage, i) => (
-            <li key={stage.name} className="rounded-xl border border-slate-200 p-3 dark:border-slate-800">
-              <p className="text-xs font-medium text-slate-400">Step {i + 1}</p>
-              <p className="font-medium">{stage.name}</p>
-              <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">{stage.text}</p>
-            </li>
-          ))}
-        </ol>
-        <p className="mt-4 text-sm text-slate-600 dark:text-slate-300">
-          The <span className="font-medium">Agent</span> tab adds a bounded planner: it picks tools (document search, a
-          safe calculator, read-only SQL over a catalog of the knowledge base), runs them in parallel, writes an answer
-          that cites its evidence, and verifies it, within hard limits on steps, LLM calls and time.
-        </p>
-      </Card>
+    <div className="space-y-12">
+      <div className="space-y-5">
+        <h1 className="text-[1.375rem] font-bold tracking-[-0.015em]">How it works</h1>
 
-      <Card title="Measured retrieval quality">
-        <p className="mb-3 text-sm text-slate-600 dark:text-slate-300">
+        <Section title="The pipeline">
+          {/* The self-correction loop, drawn from the last stage back to the generator (wide screens only). */}
+          <div className="hidden lg:grid lg:grid-cols-4 lg:gap-x-8" aria-hidden="true">
+            <div className="col-span-2 col-start-3 mb-2">
+              <p className="mb-1.5 text-center text-sm text-pencil">Below the threshold, the critique goes back</p>
+              <div className="relative mx-[25%] h-5 rounded-t-[10px] border-x-[1.5px] border-t-[1.5px] border-mark">
+                <svg viewBox="0 0 10 8" className="absolute -bottom-1.5 -left-[5.5px] h-2 w-2.5 text-mark">
+                  <path d="M0 0h10L5 8z" fill="currentColor" />
+                </svg>
+              </div>
+            </div>
+          </div>
+          <ol className="grid gap-x-8 gap-y-6 sm:grid-cols-2 lg:grid-cols-4">
+            {STAGES.map((stage, i) => {
+              const loop = i === STAGES.length - 1;
+              return (
+                <li key={stage.name} className={`border-t-2 pt-3 ${loop ? "border-mark" : "border-ink"}`}>
+                  <p className={`flex gap-2 font-semibold ${loop ? "text-pencil" : ""}`}>
+                    <span className="text-muted">{i + 1}</span>
+                    <span>
+                      {stage.name}
+                      {loop && <LoopGlyph className="ml-1.5 inline-block align-[-2px] lg:hidden" />}
+                    </span>
+                  </p>
+                  <p className="mt-1.5 text-[0.9375rem] leading-relaxed text-muted">{stage.text}</p>
+                </li>
+              );
+            })}
+          </ol>
+          <p className={`mt-6 ${prose}`}>
+            The <span className="font-semibold">Agent</span> tab adds a bounded planner: it picks tools (document search, a
+            safe calculator, read-only SQL over a catalog of the knowledge base), runs them in parallel, writes an answer
+            that cites its evidence, and verifies it, within hard limits on steps, LLM calls and time.
+          </p>
+        </Section>
+      </div>
+
+      <Section title="Measured retrieval quality">
+        <p className={`mb-4 ${prose}`}>
           60 labelled questions over the 16 sample documents, at k = 5. Every number was measured (2026-11-10) and can
-          be reproduced with <code className="font-mono text-xs">scrag eval</code>.
+          be reproduced with <code className="rounded-[3px] bg-sheet px-1 py-0.5 font-mono text-[0.875rem]">scrag eval</code>.
         </p>
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[420px] text-left text-sm">
-            <thead className="text-xs uppercase tracking-wide text-slate-500">
-              <tr>
-                <th className="py-1.5 pr-4 font-medium">Retrieval</th>
-                <th className="py-1.5 pr-4 font-medium">Recall@5</th>
-                <th className="py-1.5 pr-4 font-medium">Hit@5</th>
-                <th className="py-1.5 pr-4 font-medium">MRR</th>
-                <th className="py-1.5 font-medium">nDCG@5</th>
+        <div className="max-w-[44rem] overflow-x-auto" tabIndex={0} role="region" aria-label="Retrieval quality table">
+          <table className="w-full min-w-[20rem] border-b border-rule text-left text-sm sm:text-[0.9375rem]">
+            <thead>
+              <tr className="border-b border-ink">
+                <th scope="col" className="py-2 pr-3 sm:pr-4 font-semibold">Retrieval</th>
+                <th scope="col" className="py-2 pr-3 sm:pr-4 text-right font-semibold">Recall@5</th>
+                <th scope="col" className="py-2 pr-3 sm:pr-4 text-right font-semibold">Hit@5</th>
+                <th scope="col" className="py-2 pr-3 sm:pr-4 text-right font-semibold">MRR</th>
+                <th scope="col" className="py-2 text-right font-semibold">nDCG@5</th>
               </tr>
             </thead>
-            <tbody className="font-mono">
+            <tbody>
               {RESULTS.map((row) => (
-                <tr key={row.mode} className={row.mode === "hybrid" ? "font-semibold text-brand-700 dark:text-brand-100" : ""}>
-                  <td className="py-1.5 pr-4 font-sans">{row.mode === "hybrid" ? "Hybrid (default)" : "Dense only"}</td>
-                  <td className="py-1.5 pr-4">{row.recall}</td>
-                  <td className="py-1.5 pr-4">{row.hit}</td>
-                  <td className="py-1.5 pr-4">{row.mrr}</td>
-                  <td className="py-1.5">{row.ndcg}</td>
+                <tr key={row.mode} className={`border-t border-rule ${row.mode === "hybrid" ? "font-semibold" : "text-muted"}`}>
+                  <th scope="row" className="py-2 pr-3 sm:pr-4 font-[inherit]">
+                    {row.mode === "hybrid" ? "Hybrid (default)" : "Dense only"}
+                  </th>
+                  <td className="py-2 pr-3 sm:pr-4 text-right">{row.recall}</td>
+                  <td className="py-2 pr-3 sm:pr-4 text-right">{row.hit}</td>
+                  <td className="py-2 pr-3 sm:pr-4 text-right">{row.mrr}</td>
+                  <td className="py-2 text-right">{row.ndcg}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
-        <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
-          Hybrid search helps most on questions with exact terms (lexical MRR 0.883 → 0.938) at the same latency (under
-          3 ms). Two hard questions stay in the set as known weak spots.{" "}
-          <a href={`${REPO}/blob/main/docs/evaluation.md`} className="text-brand-600 hover:underline dark:text-brand-100">
+        <p className="mt-4 max-w-[44rem] text-[0.9375rem] leading-relaxed text-muted">
+          Hybrid search helps most on questions with exact terms (lexical MRR from 0.883 to 0.938) at the same latency
+          (under 3 ms). Two hard questions stay in the set as known weak spots.{" "}
+          <a href={`${REPO}/blob/main/docs/evaluation.md`} className={buttonClass.link}>
             Methodology and full results
           </a>
         </p>
-      </Card>
+      </Section>
 
-      <Card title="What the comparison showed">
-        <ul className="list-disc space-y-1.5 pl-5 text-sm text-slate-600 dark:text-slate-300">
+      <Section title="What the comparison showed">
+        <ul className={`list-disc space-y-2 pl-5 ${prose}`}>
           <li>
             On 8 answerable questions, a single hybrid generation, the self-correcting pipeline and the agent all
             scored perfectly. Self-correction used about 2.6 times the tokens without changing an outcome on this clean
@@ -107,17 +134,17 @@ export default function AboutPage() {
             system declined every time instead of hallucinating.
           </li>
         </ul>
-        <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
+        <p className="mt-4 max-w-[44rem] text-[0.9375rem] leading-relaxed text-muted">
           Small samples (indicative), measured 2026-11-10 with one LLM judge plus keyword checks.{" "}
-          <a href={`${REPO}/blob/main/docs/evaluation.md`} className="text-brand-600 hover:underline dark:text-brand-100">
+          <a href={`${REPO}/blob/main/docs/evaluation.md`} className={buttonClass.link}>
             Full results and caveats
           </a>
         </p>
-      </Card>
+      </Section>
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Card title="Runs on free tiers">
-          <ul className="list-disc space-y-1.5 pl-5 text-sm text-slate-600 dark:text-slate-300">
+      <div className="grid gap-x-12 gap-y-12 lg:grid-cols-2">
+        <Section title="Runs on free tiers">
+          <ul className="list-disc space-y-2 pl-5 leading-relaxed">
             <li>API: FastAPI in Docker on Render Free (512 MB, sleeps when idle; the first request wakes it).</li>
             <li>Database: Neon Free Postgres with pgvector, for sessions, uploads, history and jobs.</li>
             <li>Web UI: a static export on a CDN. No secrets in the browser.</li>
@@ -126,9 +153,9 @@ export default function AboutPage() {
               free model as a fallback if the first is rate limited or retired.
             </li>
           </ul>
-        </Card>
-        <Card title="Privacy and limits">
-          <ul className="list-disc space-y-1.5 pl-5 text-sm text-slate-600 dark:text-slate-300">
+        </Section>
+        <Section title="Privacy and limits">
+          <ul className="list-disc space-y-2 pl-5 leading-relaxed">
             <li>No accounts and no tracking cookies. A session is an anonymous token kept in your browser.</li>
             <li>
               To share the daily AI budget fairly, a keyed hash of your IP address (never the address itself) is
@@ -138,12 +165,12 @@ export default function AboutPage() {
             <li>Only extracted text is stored, and other sessions can never read it.</li>
             <li>Questions and document text are sent to the LLM provider: don&apos;t use personal data.</li>
           </ul>
-        </Card>
+        </Section>
       </div>
 
-      <p className="text-sm text-slate-600 dark:text-slate-300">
+      <p className="leading-relaxed">
         Source code, architecture decisions and the roadmap are on{" "}
-        <a href={REPO} className="text-brand-600 hover:underline dark:text-brand-100">
+        <a href={REPO} className={buttonClass.link}>
           GitHub
         </a>{" "}
         (MIT licensed).

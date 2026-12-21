@@ -6,7 +6,18 @@ import { evidenceFromSteps } from "@/lib/agent";
 import { api, describeError, type AgentRunResult, type Scope, type TraceEvent } from "@/lib/api";
 import { Markdown } from "./markdown";
 import { ScopeSelector } from "./scope";
-import { Card, Pill, ScoreBar, Spinner, buttonClass } from "./ui";
+import {
+  CheckGlyph,
+  ErrorNote,
+  LogRow,
+  MarginRow,
+  ScoreMark,
+  Section,
+  Sheet,
+  Spinner,
+  Tag,
+  buttonClass,
+} from "./ui";
 
 const EXAMPLES = [
   "What RRF constant does hybrid retrieval use, and what is that constant multiplied by 3?",
@@ -23,6 +34,8 @@ const STAGE_LABEL: Record<TraceEvent["stage"], string> = {
   verify: "Verify",
   limit: "Limit",
 };
+
+const FAILED = new Set(["error", "timeout", "denied", "invalid_input", "limit reached", "LLM unavailable"]);
 
 export function AgentView() {
   const { connection, demo, refreshDemo, session, handleSessionError } = useApp();
@@ -61,21 +74,26 @@ export function AgentView() {
 
   const online = connection === "online";
   return (
-    <div className="space-y-6">
-      <Card title="Agent workspace" aside={<Pill>uses 2 of today&apos;s live runs</Pill>}>
-        <p className="mb-4 max-w-3xl text-sm text-slate-600 dark:text-slate-300">
+    <div className="space-y-10">
+      <section aria-labelledby="agent-heading">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+          <h1 id="agent-heading" className="text-[1.375rem] font-bold tracking-[-0.015em]">
+            Agent workspace
+          </h1>
+          <span className="text-sm text-muted">Uses 2 of today&apos;s live runs</span>
+        </div>
+        <p className="mt-2 max-w-[44rem] leading-relaxed text-muted">
           A bounded agent: a planner picks tools (document search, a safe calculator, read-only SQL over a catalog of
-          the knowledge base), the tools run in parallel, a
-          writer answers only from the tools&apos; evidence with citations, and the evaluator verifies the answer,
-          allowing one correction. Hard limits apply to steps, LLM calls and time, and retrieved text is treated as
-          data, never as instructions.
+          the knowledge base), the tools run in parallel, a writer answers only from the tools&apos; evidence with
+          citations, and the evaluator verifies the answer, allowing one correction. Hard limits apply to steps, LLM
+          calls and time, and retrieved text is treated as data, never as instructions.
         </p>
         <form
           onSubmit={(e) => {
             e.preventDefault();
             void run(task);
           }}
-          className="flex flex-col gap-3 sm:flex-row"
+          className="mt-5 flex flex-col gap-3 sm:flex-row"
         >
           <label htmlFor="task" className="sr-only">
             Task
@@ -92,7 +110,7 @@ export function AgentView() {
             {busy ? "Running…" : "Run agent"}
           </button>
         </form>
-        <div className="mt-3">
+        <div className="mt-4">
           <ScopeSelector
             value={scope}
             onChange={setScope}
@@ -101,159 +119,216 @@ export function AgentView() {
             disabled={busy}
           />
         </div>
-        <div className="mt-4 flex flex-wrap gap-2">
-          {EXAMPLES.map((example) => (
-            <button key={example} type="button" disabled={busy || !online} onClick={() => void run(example)} className={buttonClass.chip}>
-              {example}
-            </button>
-          ))}
+        <div className="mt-8">
+          <h2 className="mb-2 text-[0.9375rem] font-semibold">Try an example task</h2>
+          <ul className="grid border-b border-rule sm:grid-cols-2 sm:gap-x-8">
+            {EXAMPLES.map((example) => (
+              <li key={example} className="flex">
+                <button type="button" disabled={busy || !online} onClick={() => void run(example)} className={buttonClass.pick}>
+                  {example}
+                </button>
+              </li>
+            ))}
+          </ul>
         </div>
-      </Card>
+      </section>
 
-      {error && (
-        <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-900 dark:border-red-900 dark:bg-red-950 dark:text-red-200">
-          {error}
-        </div>
-      )}
+      {error && <ErrorNote>{error}</ErrorNote>}
 
-      {(busy || trace.length > 0) && <TraceCard trace={trace} busy={busy} />}
+      {(busy || trace.length > 0) && <TraceLog trace={trace} busy={busy} />}
       {result && <AgentResult result={result} />}
     </div>
   );
 }
 
-function TraceCard({ trace, busy }: { trace: TraceEvent[]; busy: boolean }) {
+/** The agent's trace as a run log. A verification that sends the answer back, and the rewrite it causes, are marked in pencil. */
+function TraceLog({ trace, busy }: { trace: TraceEvent[]; busy: boolean }) {
   return (
-    <Card title="Trace" aside={busy ? <Spinner label="Running" /> : <span className="text-xs text-slate-400">{trace.length} events</span>}>
-      <ol className="space-y-1.5 text-sm" aria-live="polite">
-        {trace.map((event) => (
-          <li key={event.seq} className="flex flex-wrap items-center gap-2">
-            <span className="w-16 text-xs font-medium uppercase tracking-wide text-slate-400">{STAGE_LABEL[event.stage]}</span>
-            <span className="font-mono text-xs text-slate-700 dark:text-slate-200">{event.name}</span>
-            <Pill tone={event.status === "ok" ? "brand" : event.status === "fallback" ? "amber" : "slate"}>{event.status}</Pill>
-            {event.detail && <span className="text-xs text-slate-500">{event.detail}</span>}
-            <span className="ml-auto font-mono text-xs text-slate-400">{Math.round(event.latency_ms)} ms</span>
-          </li>
-        ))}
-        {busy && (
-          <li className="flex items-center gap-2 text-slate-500">
-            <Spinner label="Waiting" /> {trace.length === 0 ? "Planning…" : "Working…"}
-          </li>
-        )}
+    <Section
+      title="Trace"
+      aside={
+        busy ? (
+          <span className="inline-flex items-center gap-2 text-sm text-muted">
+            <Spinner label="Running" /> Running
+          </span>
+        ) : (
+          <span className="text-sm text-muted">
+            {trace.length} event{trace.length === 1 ? "" : "s"}
+          </span>
+        )
+      }
+    >
+      <ol className="border-b border-rule" aria-live="polite">
+        {trace.map((event, i) => {
+          const writes = trace.slice(0, i).filter((e) => e.stage === "synthesize").length;
+          const sentBack = event.stage === "verify" && trace.slice(i + 1).some((e) => e.stage === "synthesize");
+          const correction = event.stage === "synthesize" && writes > 0;
+          const fallback = event.status === "fallback";
+          const pencil = sentBack || correction || fallback;
+          const details = [
+            event.detail,
+            event.status !== "ok" && event.status !== "fallback" ? event.status.replace("_", " ") : "",
+            sentBack ? "sent back for one correction" : "",
+            correction ? "the correction" : "",
+          ].filter(Boolean);
+          return (
+            <LogRow
+              key={event.seq}
+              state={FAILED.has(event.status) ? "error" : "done"}
+              tone={pencil ? "pencil" : "plain"}
+              label={
+                <>
+                  <span className="font-medium">{STAGE_LABEL[event.stage]}</span>{" "}
+                  <span className="font-mono text-sm">{event.name}</span>
+                </>
+              }
+              detail={details.length > 0 ? details.join(", ") : undefined}
+              time={`${Math.round(event.latency_ms)} ms`}
+            />
+          );
+        })}
+        {busy && <LogRow state="running" label={trace.length === 0 ? "Planning" : "Working"} />}
       </ol>
-    </Card>
+    </Section>
   );
 }
+
+const RESULT_LABEL: Record<AgentRunResult["status"], string> = {
+  completed: "Completed",
+  awaiting_approval: "Awaiting approval",
+  failed: "Failed",
+};
 
 function AgentResult({ result }: { result: AgentRunResult }) {
   const evidence = evidenceFromSteps(result.steps);
   const v = result.verification;
   return (
-    <div className="grid gap-6 lg:grid-cols-[3fr_2fr]">
-      <div className="min-w-0 space-y-6">
-        <Card
-          title="Answer"
-          aside={
-            <Pill tone={result.status === "completed" ? "brand" : "amber"}>
-              {result.status === "completed" ? "completed" : result.status.replace("_", " ")}
-            </Pill>
+    <>
+      <Sheet label="Agent answer">
+        <MarginRow
+          margin={
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 sm:flex-col sm:items-end sm:gap-y-1.5">
+              {v ? <ScoreMark value={v.score} /> : <span>Not verified</span>}
+              {v &&
+                (v.passed ? (
+                  <span className="inline-flex items-center gap-1.5 font-medium text-ink">
+                    <CheckGlyph /> Passed verification
+                  </span>
+                ) : (
+                  <span className={`font-medium ${v.status === "ok" ? "text-pencil" : "text-muted"}`}>
+                    {v.status === "ok" ? "Below threshold" : `Evaluator ${v.status}`}
+                  </span>
+                ))}
+              {result.attempts > 1 && <span className="text-pencil">Corrected once</span>}
+            </div>
           }
         >
+          <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
+            <h2 className="text-lg font-semibold tracking-[-0.01em]">Answer</h2>
+            <Tag tone={result.status === "completed" ? "plain" : "notice"}>{RESULT_LABEL[result.status]}</Tag>
+          </div>
           {result.answer ? (
             <Markdown text={result.answer} />
           ) : (
-            <p className="text-sm text-slate-600 dark:text-slate-300">
+            <p className="max-w-[42rem] leading-relaxed">
               {result.status === "awaiting_approval"
                 ? `The plan needs a sensitive tool (${result.pending_approval.map((s) => s.tool).join(", ")}), which only the operator can approve. Nothing ran.`
                 : (result.error ?? "No answer was produced.")}
             </p>
           )}
-        </Card>
-
-        <Card title="Plan and tool calls" aside={<Pill>{result.plan_source === "planner" ? "planned by the LLM" : "fallback plan"}</Pill>}>
-          <ol className="space-y-3">
-            {result.plan.map((step, i) => {
-              const executed = result.steps[i];
-              return (
-                <li key={i} className="rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-800">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-mono text-xs text-slate-400">#{i + 1}</span>
-                    <span className="font-medium">{step.tool}</span>
-                    {executed && (
-                      <>
-                        <Pill tone={executed.call.status === "ok" ? "brand" : "amber"}>{executed.call.status}</Pill>
-                        <span className="ml-auto font-mono text-xs text-slate-400">{Math.round(executed.call.latency_ms)} ms</span>
-                      </>
-                    )}
-                  </div>
-                  {step.purpose && <p className="mt-1 text-xs text-slate-500">{step.purpose}</p>}
-                  <pre className="mt-2 overflow-x-auto rounded-lg bg-slate-50 p-2 font-mono text-xs text-slate-700 dark:bg-slate-950 dark:text-slate-300">
-                    {JSON.stringify(step.input)}
-                  </pre>
-                  {executed?.call.error && <p className="mt-1 text-xs text-red-600">{executed.call.error}</p>}
-                </li>
-              );
-            })}
-          </ol>
-        </Card>
-
-        {evidence.length > 0 && (
-          <Card title="Evidence" aside={<span className="text-xs text-slate-400">cited as S1, S2, …</span>}>
-            <ul className="space-y-2">
-              {evidence.map((item) => (
-                <li key={item.id} className="text-sm">
-                  <span className="mr-2 rounded bg-brand-50 px-1 font-mono text-xs text-brand-700 dark:bg-slate-800 dark:text-brand-100">
-                    {item.id}
-                  </span>
-                  <span className="font-medium text-slate-700 dark:text-slate-200">{item.source}</span>
-                  <p className="mt-0.5 line-clamp-3 text-xs text-slate-500 dark:text-slate-400">{item.text}</p>
-                </li>
-              ))}
-            </ul>
-          </Card>
-        )}
-      </div>
-
-      <div className="min-w-0 space-y-6">
-        <Card title="Verification" aside={v ? <Pill tone={v.passed ? "brand" : "amber"}>{v.passed ? "passed" : v.status}</Pill> : null}>
-          {v ? (
-            <>
-              <div className="flex items-center gap-2 text-sm">
-                <span className="text-slate-500">Score</span>
-                <ScoreBar value={v.score} label="Evaluator score" />
-                <span className="ml-auto text-slate-500">attempts {result.attempts}</span>
-              </div>
-              {v.explanation && <p className="mt-3 text-sm text-slate-600 dark:text-slate-300">{v.explanation}</p>}
-              <p className="mt-3 text-xs text-slate-500">Scored by an LLM judge against the evidence: a heuristic, not proof.</p>
-            </>
-          ) : (
-            <p className="text-sm text-slate-500">Not verified (no answer was written).</p>
+          {v?.explanation && (
+            <p className="mt-5 max-w-[42rem] text-[0.9375rem] leading-relaxed text-muted">
+              <span className="font-semibold text-ink">Evaluator:</span> {v.explanation}
+            </p>
           )}
-        </Card>
-
-        <Card title="Usage and limits">
-          <dl className="grid grid-cols-2 gap-y-1.5 text-sm">
-            <dt className="text-slate-500">Tokens</dt>
-            <dd className="text-right font-mono">{result.usage.total_tokens ?? "n/a"}</dd>
-            <dt className="text-slate-500">LLM calls</dt>
-            <dd className="text-right font-mono">
-              {result.usage.llm_calls_made ?? "?"} / {result.limits.max_llm_calls ?? "?"}
+        </MarginRow>
+        <MarginRow margin={<span className="font-medium text-ink">Usage and limits</span>}>
+          <dl className="grid max-w-[42rem] grid-cols-[auto_minmax(0,1fr)] gap-x-5 gap-y-1.5 text-[0.9375rem]">
+            <dt className="text-muted">Tokens</dt>
+            <dd>{result.usage.total_tokens?.toLocaleString() ?? "n/a"}</dd>
+            <dt className="text-muted">LLM calls</dt>
+            <dd>
+              {result.usage.llm_calls_made ?? "?"} of {result.limits.max_llm_calls ?? "?"}
             </dd>
-            <dt className="text-slate-500">Plan steps</dt>
-            <dd className="text-right font-mono">
-              {result.plan.length} / {result.limits.max_steps ?? "?"}
+            <dt className="text-muted">Plan steps</dt>
+            <dd>
+              {result.plan.length} of {result.limits.max_steps ?? "?"}
             </dd>
             {typeof result.usage.estimated_cost_usd === "number" && (
               <>
-                <dt className="text-slate-500">Est. cost</dt>
-                <dd className="text-right font-mono">${result.usage.estimated_cost_usd.toFixed(5)}</dd>
+                <dt className="text-muted">Estimated cost</dt>
+                <dd>${result.usage.estimated_cost_usd.toFixed(5)}</dd>
               </>
             )}
-            <dt className="text-slate-500">Time limit</dt>
-            <dd className="text-right font-mono">{result.limits.timeout_s ?? "?"} s</dd>
+            <dt className="text-muted">Time limit</dt>
+            <dd>{result.limits.timeout_s ?? "?"} s</dd>
           </dl>
-        </Card>
-      </div>
-    </div>
+          <p className="mt-4 max-w-[42rem] text-sm leading-relaxed text-muted">
+            Scored by an LLM judge against the evidence: a heuristic, not proof.
+          </p>
+        </MarginRow>
+      </Sheet>
+
+      <Section
+        title="Plan and tool calls"
+        aside={
+          <span className="text-sm text-muted">
+            {result.plan_source === "planner" ? "Planned by the LLM" : "Fallback plan"}
+          </span>
+        }
+      >
+        <ol className="border-b border-rule">
+          {result.plan.map((step, i) => {
+            const executed = result.steps[i];
+            const failed = executed && executed.call.status !== "ok";
+            return (
+              <li key={i} className="grid grid-cols-[1.75rem_minmax(0,1fr)] gap-x-2 border-t border-rule py-4">
+                <span className="pt-px text-[0.9375rem] font-semibold text-muted">{i + 1}</span>
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+                    <span className="font-mono text-[0.9375rem] font-semibold">{step.tool}</span>
+                    {executed && (
+                      <>
+                        <span className={`text-sm ${failed ? "font-medium text-error" : "text-muted"}`}>
+                          {executed.call.status.replace("_", " ")}
+                        </span>
+                        <span className="ml-auto text-sm text-muted">
+                          {Math.round(executed.call.latency_ms)} ms
+                        </span>
+                      </>
+                    )}
+                  </div>
+                  {step.purpose && <p className="mt-1 text-[0.9375rem] text-muted">{step.purpose}</p>}
+                  <pre className="mt-2 overflow-x-auto rounded-[4px] border border-rule bg-sheet px-3 py-2 font-mono text-sm">
+                    {JSON.stringify(step.input)}
+                  </pre>
+                  {executed?.call.error && <p className="mt-1.5 text-sm text-error">{executed.call.error}</p>}
+                </div>
+              </li>
+            );
+          })}
+        </ol>
+      </Section>
+
+      {evidence.length > 0 && (
+        <Section title="Evidence" aside={<span className="text-sm text-muted">Cited as S1, S2 and so on</span>}>
+          <ul className="border-b border-rule">
+            {evidence.map((item) => (
+              <li key={item.id} className="grid grid-cols-[2.5rem_minmax(0,1fr)] gap-x-2 border-t border-rule py-3.5">
+                <span className="self-start justify-self-start rounded-[3px] border border-rule px-1.5 text-sm font-semibold text-muted">
+                  {item.id}
+                </span>
+                <div className="min-w-0">
+                  <span className="break-all font-semibold">{item.source}</span>
+                  <p className="mt-1 line-clamp-3 max-w-[42rem] font-serif text-base leading-relaxed text-ink">
+                    {item.text}
+                  </p>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
+    </>
   );
 }
