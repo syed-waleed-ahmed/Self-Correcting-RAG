@@ -61,29 +61,15 @@ repair its own mistakes:
 
 ## Architecture
 
-```text
-   query
-     |
-     v
-  +---------------------+
-  |      Retriever      |   hybrid: BM25 keywords + local embeddings,
-  |   (vector store)    |   fused with Reciprocal Rank Fusion -> top-k
-  +----------+----------+
-             |
-             v
-  +---------------------+
-  |      Guardrail      |   LLM relevance score per chunk (one batched call)
-  |        agent        |   -> keep >= threshold (fallback: raw retrieval)
-  +----------+----------+
-             |
-             v
-  +---------------------------------+
-  |     Generator <-> Evaluator     |   generate grounded answer, score it,
-  |     self-correction loop        |   correct up to N times, keep best
-  +----------------+----------------+
-                   |
-                   v
-       final answer + evaluation + citations
+```mermaid
+flowchart TB
+  query([query]) --> retriever["Retriever (vector store)<br/>hybrid: BM25 keywords + local embeddings,<br/>fused with Reciprocal Rank Fusion, top-k"]
+  retriever --> guardrail["Guardrail agent<br/>LLM relevance score per chunk (one batched call),<br/>keep at or above threshold (fallback: raw retrieval)"]
+  guardrail --> loop
+  subgraph loop["Self-correction loop"]
+    generator[Generator] <--> evaluator[Evaluator]
+  end
+  loop -->|"generate a grounded answer, score it,<br/>correct up to N times, keep the best"| answer([final answer + evaluation + citations])
 ```
 
 Each stage is a small, independently testable component wired together by a
