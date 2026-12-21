@@ -3,9 +3,9 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useApp } from "@/app/providers";
-import { api, describeError, type DocumentRecord, type DocumentStatus } from "@/lib/api";
+import { api, describeError, type DocumentRecord } from "@/lib/api";
 import { Banner } from "./shell";
-import { Card, Pill, Spinner, buttonClass, formatBytes, timeUntil } from "./ui";
+import { CheckGlyph, ErrorNote, Section, Spinner, buttonClass, formatBytes, timeUntil } from "./ui";
 
 const ACCEPT = [".txt", ".md", ".markdown", ".html", ".htm", ".csv", ".json", ".pdf", ".docx"];
 
@@ -16,12 +16,31 @@ const FAILURE_TEXT: Record<string, string> = {
   lease_expired: "processing was interrupted",
 };
 
-const STATUS_STYLE: Record<DocumentStatus, string> = {
-  queued: "border-slate-200 text-slate-600 dark:border-slate-700 dark:text-slate-300",
-  processing: "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200",
-  ready: "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-300",
-  failed: "border-red-200 bg-red-50 text-red-800 dark:border-red-900 dark:bg-red-950 dark:text-red-300",
-};
+function DocumentStatus({ doc }: { doc: DocumentRecord }) {
+  switch (doc.status) {
+    case "ready":
+      return (
+        <span className="inline-flex items-center gap-1.5 text-ink">
+          <CheckGlyph className="text-muted" />
+          Ready, {doc.chunk_count} chunk{doc.chunk_count === 1 ? "" : "s"}
+        </span>
+      );
+    case "failed":
+      return (
+        <span className="font-medium text-error">
+          Failed: {FAILURE_TEXT[doc.error ?? ""] ?? doc.error ?? "unknown"}
+        </span>
+      );
+    case "processing":
+      return (
+        <span className="inline-flex items-center gap-2 text-muted">
+          <Spinner label="Processing" /> Processing
+        </span>
+      );
+    default:
+      return <span className="text-muted">Queued</span>;
+  }
+}
 
 export function DocumentsView() {
   const { connection, demo, session, sessionLoaded, sessionLimits, startSession, deleteSession, handleSessionError } =
@@ -63,12 +82,25 @@ export function DocumentsView() {
     return () => clearTimeout(timer);
   }, [pending, docs, load]);
 
+  const heading = (
+    <h1 id="documents-heading" className="text-[1.375rem] font-bold tracking-[-0.015em]">
+      Your documents
+    </h1>
+  );
+
   if (demo && !demo.features?.sessions) {
     return (
-      <Banner tone="slate">
-        Uploads and history need a database, and this server runs without one. Questions about the sample documents
-        still work on the <Link href="/" className="text-brand-600 underline">Ask</Link> page.
-      </Banner>
+      <section aria-labelledby="documents-heading" className="space-y-4">
+        {heading}
+        <Banner tone="plain">
+          Uploads and history need a database, and this server runs without one. Questions about the sample documents
+          still work on the{" "}
+          <Link href="/" className={buttonClass.link}>
+            Ask
+          </Link>{" "}
+          page.
+        </Banner>
+      </section>
     );
   }
 
@@ -144,63 +176,69 @@ export function DocumentsView() {
 
   const online = connection === "online";
   const ready = docs?.filter((d) => d.status === "ready").length ?? 0;
+  const full = (docs?.length ?? 0) >= maxDocs;
 
   return (
-    <div className="space-y-6">
-      {error && (
-        <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-900 dark:border-red-900 dark:bg-red-950 dark:text-red-200">
-          {error}
+    <div className="space-y-10">
+      <section aria-labelledby="documents-heading">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+          {heading}
+          {session && <span className="text-sm text-muted">Session expires {timeUntil(session.expiresAt)}</span>}
         </div>
-      )}
-      {notice && <Banner tone="slate">{notice}</Banner>}
 
-      {!sessionLoaded ? null : !session ? (
-        <Card title="Your documents">
-          <p className="max-w-2xl text-sm text-slate-600 dark:text-slate-300">
-            Start a private session to upload your own documents (TXT, Markdown, HTML, CSV, JSON, PDF or DOCX) and ask
-            questions about them. Your session, uploads and history are deleted automatically after 24 hours, or
-            immediately when you choose. Only the extracted text is stored. Please don&apos;t upload personal or
-            confidential data: this is a public demo, and text is sent to the LLM provider to answer questions.
-          </p>
-          <button type="button" onClick={() => void begin()} disabled={starting || !online} className={`mt-4 ${buttonClass.primary}`}>
-            {starting ? "Starting…" : "Start a private session"}
-          </button>
-        </Card>
-      ) : (
-        <>
-          <Card
-            title="Session"
-            aside={<Pill>expires {timeUntil(session.expiresAt)}</Pill>}
-          >
-            <div className="flex flex-wrap items-center gap-3 text-sm text-slate-600 dark:text-slate-300">
-              <span>
-                {docs?.length ?? 0} of {maxDocs} documents · up to {formatBytes(maxBytes)} each
-              </span>
-              <span className="ml-auto flex gap-2">
-                {ready > 0 && (
-                  <Link href="/?scope=session" className={buttonClass.secondary}>
-                    Ask about my documents →
-                  </Link>
-                )}
-                {confirmDelete ? (
-                  <>
-                    <button type="button" onClick={() => void wipe()} disabled={deleting} className={buttonClass.danger}>
-                      {deleting ? "Deleting…" : "Confirm: delete everything"}
-                    </button>
-                    <button type="button" onClick={() => setConfirmDelete(false)} disabled={deleting} className="text-xs text-slate-500 hover:underline">
-                      Cancel
-                    </button>
-                  </>
-                ) : (
-                  <button type="button" onClick={() => setConfirmDelete(true)} className={buttonClass.danger}>
-                    Delete all my data
+        <div className="mt-4 space-y-4">
+          {error && <ErrorNote>{error}</ErrorNote>}
+          {notice && <Banner tone="plain">{notice}</Banner>}
+        </div>
+
+        {!sessionLoaded ? null : !session ? (
+          <div className="mt-2">
+            <p className="max-w-[44rem] leading-relaxed text-muted">
+              Start a private session to upload your own documents (TXT, Markdown, HTML, CSV, JSON, PDF or DOCX) and ask
+              questions about them. Your session, uploads and history are deleted automatically after 24 hours, or
+              immediately when you choose. Only the extracted text is stored. Please don&apos;t upload personal or
+              confidential data: this is a public demo, and text is sent to the LLM provider to answer questions.
+            </p>
+            <button type="button" onClick={() => void begin()} disabled={starting || !online} className={`mt-5 ${buttonClass.primary}`}>
+              {starting ? "Starting…" : "Start a private session"}
+            </button>
+          </div>
+        ) : (
+          <div className="mt-2 flex flex-wrap items-center gap-x-6 gap-y-3">
+            <p className="text-[0.9375rem]">
+              <span className="font-semibold">
+                {docs?.length ?? 0} of {maxDocs}
+              </span>{" "}
+              documents, up to {formatBytes(maxBytes)} each
+            </p>
+            <div className="flex flex-wrap items-center gap-3 sm:ml-auto">
+              {ready > 0 && (
+                <Link href="/?scope=session" className={buttonClass.secondary}>
+                  Ask about my documents
+                </Link>
+              )}
+              {confirmDelete ? (
+                <>
+                  <button type="button" onClick={() => void wipe()} disabled={deleting} className={buttonClass.danger}>
+                    {deleting ? "Deleting…" : "Confirm: delete everything"}
                   </button>
-                )}
-              </span>
+                  <button type="button" onClick={() => setConfirmDelete(false)} disabled={deleting} className={buttonClass.quiet}>
+                    Cancel
+                  </button>
+                </>
+              ) : (
+                <button type="button" onClick={() => setConfirmDelete(true)} className={buttonClass.danger}>
+                  Delete all my data
+                </button>
+              )}
             </div>
-          </Card>
+          </div>
+        )}
+      </section>
 
-          <Card title="Upload">
+      {session && (
+        <>
+          <Section title="Upload">
             <div
               onDragOver={(e) => {
                 e.preventDefault();
@@ -212,27 +250,27 @@ export function DocumentsView() {
                 setDragging(false);
                 void upload(Array.from(e.dataTransfer.files));
               }}
-              className={`flex flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed p-8 text-center text-sm transition ${
-                dragging ? "border-brand-500 bg-brand-50 dark:bg-slate-800" : "border-slate-300 dark:border-slate-700"
+              className={`flex flex-col items-center justify-center gap-3 rounded-[4px] border-2 border-dashed bg-sheet px-5 py-9 text-center ${
+                dragging ? "border-ink" : "border-line"
               }`}
             >
               {uploading ? (
-                <p className="flex items-center gap-2 text-slate-600 dark:text-slate-300">
+                <p className="flex items-center gap-2 text-[0.9375rem]">
                   <Spinner label="Uploading" /> Uploading {uploading}…
                 </p>
               ) : (
                 <>
-                  <p className="text-slate-600 dark:text-slate-300">Drop files here, or</p>
+                  <p className="text-[0.9375rem]">Drop files here, or</p>
                   <button
                     type="button"
                     onClick={() => fileInput.current?.click()}
-                    disabled={!online || (docs?.length ?? 0) >= maxDocs}
+                    disabled={!online || full}
                     className={buttonClass.secondary}
                   >
                     Choose files
                   </button>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
-                    {ACCEPT.join(" ")} · max {formatBytes(maxBytes)} · PDFs up to 50 pages
+                  <p className="max-w-[40rem] text-sm leading-relaxed text-muted">
+                    {ACCEPT.join(" ")}, up to {formatBytes(maxBytes)} each; PDFs up to 50 pages
                   </p>
                 </>
               )}
@@ -249,33 +287,32 @@ export function DocumentsView() {
                 }}
               />
             </div>
-          </Card>
+          </Section>
 
-          <Card title="Documents" aside={pending ? <Spinner label="Processing" /> : null}>
+          <Section title="Documents" aside={pending ? <Spinner label="Processing" /> : null}>
             {docs === null ? (
-              <p className="text-sm text-slate-500">Loading…</p>
+              <p className="text-[0.9375rem] text-muted">Loading…</p>
             ) : docs.length === 0 ? (
-              <p className="text-sm text-slate-500 dark:text-slate-400">No documents yet.</p>
+              <p className="text-[0.9375rem] text-muted">No documents yet.</p>
             ) : (
-              <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+              <ul className="border-b border-rule">
                 {docs.map((doc) => (
-                  <li key={doc.id} className="flex flex-wrap items-center gap-3 py-2.5 text-sm">
-                    <span className="min-w-0 flex-1 truncate font-medium text-slate-800 dark:text-slate-100" title={doc.filename}>
+                  <li
+                    key={doc.id}
+                    className="flex flex-wrap items-baseline gap-x-4 gap-y-1 border-t border-rule py-3 sm:grid sm:grid-cols-[minmax(0,1fr)_5rem_minmax(0,15rem)_auto]"
+                  >
+                    <span className="min-w-0 basis-full truncate font-medium sm:basis-auto" title={doc.filename}>
                       {doc.filename}
                     </span>
-                    <span className="text-xs text-slate-500">{formatBytes(doc.size_bytes)}</span>
-                    <span className={`rounded-full border px-2 py-0.5 text-xs ${STATUS_STYLE[doc.status]}`}>
-                      {doc.status === "ready"
-                        ? `ready · ${doc.chunk_count} chunk${doc.chunk_count === 1 ? "" : "s"}`
-                        : doc.status === "failed"
-                          ? `failed: ${FAILURE_TEXT[doc.error ?? ""] ?? doc.error ?? "unknown"}`
-                          : doc.status}
+                    <span className="text-sm text-muted sm:text-right">{formatBytes(doc.size_bytes)}</span>
+                    <span className="min-w-0 flex-1 text-[0.9375rem]">
+                      <DocumentStatus doc={doc} />
                     </span>
                     <button
                       type="button"
                       onClick={() => void remove(doc)}
                       aria-label={`Delete ${doc.filename}`}
-                      className="text-xs text-slate-400 hover:text-red-600"
+                      className="text-[0.9375rem] text-muted underline decoration-line underline-offset-[3px] hover:text-error"
                     >
                       Delete
                     </button>
@@ -283,7 +320,7 @@ export function DocumentsView() {
                 ))}
               </ul>
             )}
-          </Card>
+          </Section>
         </>
       )}
     </div>

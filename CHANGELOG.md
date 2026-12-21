@@ -13,6 +13,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **The web UI has a new design built around the self-check.** An answer is set on a
+  sheet whose margin carries the evaluator's grade; an attempt it sent back follows as
+  a struck draft with the critique that rejected it, and the pipeline log and the
+  agent's trace mark those moments in vermilion, the one colour kept for them. The
+  rest is quiet: blue-black ink on a light grey page (a dark variant follows the
+  system setting), Schibsted Grotesk for the interface and Newsreader for text a model
+  wrote or a document it read, both self-hosted through `next/font`. Every page has
+  one `h1`, text is at least 14px, and the colour roles hold WCAG AA contrast in both
+  themes. No behaviour, route or API call changed.
+- The web UI's link preview image (`web/public/og.jpg`) and the repository's social
+  preview image show the new design.
 - The local development setup in `CLAUDE.md` uses Python 3.12, the version CI and
   the Docker image run.
 - `.gitignore` also covers private keys and certificates, Claude Code's

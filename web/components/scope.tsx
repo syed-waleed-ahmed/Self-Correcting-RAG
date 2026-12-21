@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import type { Scope } from "@/lib/api";
+import { Choice, buttonClass } from "./ui";
 
 const OPTIONS: { value: Scope; label: string; needsSession: boolean }[] = [
   { value: "samples", label: "Sample docs", needsSession: false },
@@ -24,33 +25,28 @@ export function ScopeSelector({
   disabled?: boolean;
 }) {
   return (
-    <div className="flex flex-wrap items-center gap-2 text-xs">
-      <span className="text-slate-500 dark:text-slate-400">Search</span>
-      {OPTIONS.map((option) => {
+    <Choice
+      label="Search"
+      value={value}
+      onChange={onChange}
+      disabled={disabled}
+      options={OPTIONS.map((option) => {
         const unavailable = option.needsSession && (!sessionsAvailable || !hasSession);
-        return (
-          <button
-            key={option.value}
-            type="button"
-            onClick={() => onChange(option.value)}
-            aria-pressed={value === option.value}
-            disabled={disabled || unavailable}
-            title={unavailable ? "Upload documents first (My documents tab)" : undefined}
-            className={`rounded-full border px-3 py-1 disabled:cursor-not-allowed disabled:opacity-40 ${
-              value === option.value
-                ? "border-brand-500 bg-brand-50 text-brand-700 dark:bg-slate-800 dark:text-brand-100"
-                : "border-slate-200 text-slate-600 dark:border-slate-700 dark:text-slate-300"
-            }`}
-          >
-            {option.label}
-          </button>
-        );
+        return {
+          value: option.value,
+          label: option.label,
+          unavailable,
+          hint: unavailable ? "Upload documents first (My documents tab)" : undefined,
+        };
       })}
-      {sessionsAvailable && !hasSession && (
-        <Link href="/documents/" className="text-brand-600 hover:underline dark:text-brand-100">
-          Upload your own documents →
-        </Link>
-      )}
-    </div>
+      after={
+        sessionsAvailable &&
+        !hasSession && (
+          <Link href="/documents/" className={buttonClass.link}>
+            Upload your own documents
+          </Link>
+        )
+      }
+    />
   );
 }
