@@ -6,10 +6,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-21
+
 ### Added
 
-- **`CLAUDE.md`, a guide for AI coding agents**: setup, commands, an architecture map
-  and the conventions and pitfalls that are easy to miss.
+- CI measures test coverage and reports it to Codecov (#33).
 
 ### Changed
 
@@ -24,10 +25,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   themes. No behaviour, route or API call changed.
 - The web UI's link preview image (`web/public/og.jpg`) and the repository's social
   preview image show the new design.
-- The local development setup in `CLAUDE.md` uses Python 3.12, the version CI and
+- The local development setup uses Python 3.12, the version CI and
   the Docker image run.
-- `.gitignore` also covers private keys and certificates, Claude Code's
-  machine-local settings, editor and OS files, logs, and the caches and build
+- `.gitignore` also covers private keys and certificates, machine-local
+  tool settings, editor and OS files, logs, and the caches and build
   output of the project's toolchain.
 
 ### Security
@@ -578,7 +579,8 @@ deployable package with a REST API and CLI over a shared core.
 - Removed an f-string backslash that raised `SyntaxError` on Python < 3.12; the
   package now runs on Python 3.10+.
 
-[Unreleased]: https://github.com/syed-waleed-ahmed/Self-Correcting-RAG/compare/v0.6.1...HEAD
+[Unreleased]: https://github.com/syed-waleed-ahmed/Self-Correcting-RAG/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/syed-waleed-ahmed/Self-Correcting-RAG/compare/v0.6.1...v0.7.0
 [0.6.1]: https://github.com/syed-waleed-ahmed/Self-Correcting-RAG/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/syed-waleed-ahmed/Self-Correcting-RAG/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/syed-waleed-ahmed/Self-Correcting-RAG/releases/tag/v0.5.0
