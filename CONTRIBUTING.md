@@ -42,7 +42,11 @@ python scripts/verify.py --fix  # apply ruff fixes and formatting first
 
 CI also runs CodeQL and a dependency audit. To reproduce the audit locally, run
 `pip-audit` in a fresh environment with the image's extras
-(`.[onnx,docs,postgres,auth]`).
+(`.[onnx,docs,postgres,auth,otel]`). It lists one Pillow advisory that CI accepts
+([threat model](docs/threat-model.md), below C1 to C3).
+
+These checks also run once a week. Every job has a time limit, and every action
+is pinned to a full commit SHA; the repository's settings refuse an unpinned one.
 
 Two groups of tests skip locally unless their dependency is present. CI always
 runs both.
@@ -65,7 +69,7 @@ For the web UI (`web/`, Next.js static export):
 cd web
 npm ci
 NEXT_PUBLIC_API_BASE_URL=http://localhost:8000 npm run dev   # with `scrag serve` running
-npm run build && npm run lint                                # what CI runs
+npm run build && npm run lint && npm test                    # what CI runs
 ```
 
 ## What a good change looks like

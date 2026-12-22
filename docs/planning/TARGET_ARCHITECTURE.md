@@ -1,7 +1,10 @@
 # Target Architecture
 
-Status: **proposed** (2026-11-10). It replaces neither the code nor the README
-until each phase lands. Service limits come from `FREE_TIER_SERVICE_MATRIX.md`.
+Status: the original proposal (2026-11-10), kept as a record. Phases 0 to 8 are
+done, and what was built differs in places: Neon instead of Supabase, no file
+storage, and a Render static site instead of Vercel. The
+[ADRs](../decisions/README.md) and `DEPLOYMENT_PLAN.md` describe what runs.
+Service limits come from `FREE_TIER_SERVICE_MATRIX.md`.
 
 ## 1. Principles
 

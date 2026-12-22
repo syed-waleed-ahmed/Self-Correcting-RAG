@@ -40,12 +40,13 @@ URLs.
 
 1. Open https://dashboard.render.com and choose **Sign in with GitHub**.
 2. Choose **New -> Blueprint**, select the `Self-Correcting-RAG` repository,
-   and keep the branch `main`. Render reads `render.yaml`: one **Free** web
-   service in Frankfurt, built from the `Dockerfile`, with demo mode on and
-   CORS already set for the GitHub Pages origin.
-3. Render asks for a single value, `GROQ_API_KEY`. Paste your key from
+   and keep the branch `main`. Render reads `render.yaml`: the API, a **Free**
+   web service in Frankfurt built from the `Dockerfile`, with demo mode on and
+   CORS set for both web UI origins; and the web UI, a static site.
+3. Render asks for two values. For `GROQ_API_KEY`, paste your key from
    https://console.groq.com/keys. It stays on the server and is never sent to
-   the browser.
+   the browser. `SCRAG_DATABASE_URL` is optional: leave it empty until you set
+   up a database (section 2).
 4. Click **Apply**. The first build takes a few minutes.
 5. If the service URL is not `https://scrag-api.onrender.com` (Render adds a
    suffix when that name is taken), point the web UI at the real one:
@@ -160,7 +161,8 @@ example `["https://syed-waleed-ahmed.github.io", "https://<app>.vercel.app"]`.
 ## Leaving it unattended
 
 The demo is built to run without anyone watching it. This happens on its own:
-- **Deploys.** Every merge to `main` redeploys the API and both web hosts.
+- **Deploys.** Every merge to `main` redeploys the API. A merge that changes
+  `web/` also redeploys both web hosts.
 - **Monitoring.** The daily live check (07:17 UTC) emails you if it fails.
 - **Dependency updates.** Dependabot opens grouped update PRs once a month,
   and security fixes as soon as an advisory is published. CI (including the
@@ -179,7 +181,7 @@ This needs you:
 | A Dependabot PR is red | Open the failing check. It's usually a major version with breaking changes: close the PR, and Dependabot stops proposing that version |
 | The live check emails a failure | Open the run: the smoke output names the failing check. Retired models: set new ones (above). A Render, Neon or Groq outage: re-run the workflow later from the Actions tab |
 | On the 1st of each month | The cost check in `docs/planning/COST_ZERO_VERIFICATION.md`: Render billing (no card, $0), Neon usage, GitHub Actions billing |
-| After 60 days without commits | GitHub pauses scheduled workflows (the live check and CodeQL's weekly scan) in public repositories, and emails you first. Merging update PRs counts as activity. To restart one: Actions, then the workflow (**Live check**), then **Enable workflow** |
+| After 60 days without commits | GitHub pauses scheduled workflows (the live check and the weekly CI and CodeQL runs) in public repositories, and emails you first. Merging update PRs counts as activity. To restart one: Actions, then the workflow (**Live check**), then **Enable workflow** |
 | A key leaks | Rotate `GROQ_API_KEY` in the Groq console and update it on the Render service. A new `SCRAG_CLIENT_KEY_SECRET` only resets today's per-visitor shares |
 
 ## Updating the sample answers

@@ -1,6 +1,6 @@
 # Implementation Roadmap
 
-Last updated: 2026-11-10.
+Last updated: 2026-12-22.
 
 Every phase ends with the same gate:
 1. `python scripts/verify.py` is green.
@@ -36,9 +36,9 @@ adopted (see "Decisions taken" below):
 | 5 | Frontend | **Live** (2026-11-10): Ask, My documents, Agent and How it works, with SSE streaming |
 | 6 | Observability and evaluation | **Done** (2026-11-10): metrics, cost per answer, optional tracing, 60-question golden set, answer-quality comparison |
 | 7 | Security hardening, quotas, load tests | **Done** (2026-11-10): threat model, sniffed uploads, read-only SQL and SSRF-safe fetch tools, layered quotas, measured load tests |
-| 8 | Full free-tier deployment | **Live**: Render Free (API and static UI), Neon Free, GitHub Pages mirror; every merge to `main` deploys |
-| 9 | Live demo verification | **Ongoing**: `scripts/smoke.py` (with the Phase 7 checks and `--flood-check`) runs in CI against the image and against the live demo after each deploy; the cost log is in `COST_ZERO_VERIFICATION.md`. On 0.4.0 (2026-11-11): all 19 checks pass live, the flood guard refused a burst after 69 requests, rate limits key per visitor (3 of 30 rapid searches allowed), every service is at $0. Latest, before 0.5.0 (2026-11-11): each visitor's share survives a service restart, and the daily live check (`live-check.yml`) passes. What needs the maintainer from here is in `docs/deployment.md`, "Leaving it unattended" |
-| 10 | GitHub showcase release | **v0.4.0** released; **v0.5.0** prepared (fallback models, persistent visitor share, warm-up, daily live check); the maintainer publishes the release |
+| 8 | Full free-tier deployment | **Live**: Render Free (API and static UI), Neon Free, GitHub Pages mirror; merges to `main` deploy |
+| 9 | Live demo verification | **Ongoing**: `scripts/smoke.py` (with the Phase 7 checks and `--flood-check`) runs in CI against the image and once a day against the live demo; the cost log is in `COST_ZERO_VERIFICATION.md`. On 0.4.0 (2026-11-11): all 19 checks pass live, the flood guard refused a burst after 69 requests, rate limits key per visitor (3 of 30 rapid searches allowed), every service is at $0. Latest, before 0.5.0 (2026-11-11): each visitor's share survives a service restart, and the daily live check (`live-check.yml`) passes. What needs the maintainer from here is in `docs/deployment.md`, "Leaving it unattended" |
+| 10 | GitHub showcase release | **Done**: v0.3.0 to v0.7.1 are published as GitHub releases; what each one changed is in `CHANGELOG.md` |
 
 ## Phase 1: Core reliability (done)
 
@@ -68,8 +68,8 @@ Acceptance criteria, all met and covered by regression tests:
   a single `scripts/verify.py` command.
 
 Known limits accepted in Phase 1:
-- Separate hosts without a shared disk still don't share an index; Phase 2
-  (pgvector) fixes that.
+- Separate hosts without a shared disk didn't share an index; Phase 4 put
+  uploads in Postgres, which every host shares (risk R23).
 - Cross-process `reset=false` ingests are last-writer-wins.
 - The FAISS tests are skipped locally unless `faiss-cpu` is installed; CI runs
   them in a separate job.

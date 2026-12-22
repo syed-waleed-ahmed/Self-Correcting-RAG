@@ -37,7 +37,7 @@ flowchart LR
   8000 tokens/minute on the free tier).
 - **The operator token** (`SCRAG_API_AUTH_TOKEN`) and JWT admin rights.
 - **Visitors' uploads, questions and history**, and their session tokens.
-- **Free-tier capacity:** 0.1 CPU and 512 MB on Render, 0.5 GB on Neon.
+- **Free-tier capacity:** 0.1 CPU and 512 MB on Render, 1 GB on Neon.
 - **The repository and its deploy path:** `main` deploys automatically.
 
 ## Actors
@@ -103,7 +103,7 @@ flowchart LR
 | ID | Threat | Mitigations | Residual risk |
 | --- | --- | --- | --- |
 | C1 | A vulnerable dependency ships | `pip-audit` of the exact deployed dependency set and `npm audit` of production web dependencies in CI; Dependabot for pip, npm, GitHub Actions and the Docker base image; CodeQL | A vulnerability without a published fix |
-| C2 | A compromised workflow or action abuses the token | The CI token is read-only (`permissions: contents: read`); only first-party actions (`actions/*`, `github/codeql-action`); `main` changes only through pull requests with passing checks | Compromise of a first-party action |
+| C2 | A compromised workflow or action abuses the token | The CI token is read-only (`permissions: contents: read`); only first-party actions (`actions/*`, `github/codeql-action`) and Codecov's upload action, each pinned to a full commit SHA, which the repository's settings require; `main` changes only through pull requests with passing checks | A pinned version that is itself compromised |
 | C3 | A credential is committed | Secret scanning with push protection; `.env` is git-ignored | A secret in a format GitHub doesn't recognize |
 
 One advisory without a published fix is accepted under C1: `GHSA-rr9w-vmjp-9cg9`

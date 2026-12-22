@@ -12,6 +12,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   TypeScript 7.1.2), the pre-commit hooks to Ruff 0.17.8 and pre-commit-hooks 6.0.0,
   and the CodeQL and Pages actions to their latest patch releases.
 
+### Fixed
+
+- The docs match the code and the live setup again: the deployment guide names both
+  services of the Blueprint and both values it asks for, the deployment plan has the
+  client-IP header in use (`cf-connecting-ip`), the threat model lists Codecov's action
+  and Neon's 1 GB, the README's error table gains `embedding_error` and
+  `payload_too_large`, and the planning documents record finished work as done.
+
 ## [0.7.1] - 2026-12-22
 
 ### Fixed
