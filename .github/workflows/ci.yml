@@ -216,10 +216,14 @@ jobs:
           /tmp/deploy/bin/pip install --upgrade pip setuptools
           /tmp/deploy/bin/pip install ".[onnx,docs,postgres,auth,otel]" pip-audit
 
-      # Fails on any known vulnerability with a published fix. The project
-      # itself isn't on PyPI, so it is reported as "not audited" (not a failure).
+      # Fails on any known vulnerability, except one accepted advisory reviewed in
+      # docs/threat-model.md (C1): Pillow's ImageMath, unfixed and never called here.
+      # The project itself isn't on PyPI, so it is reported as "not audited" (not a failure).
       - name: pip-audit (Python)
-        run: /tmp/deploy/bin/pip-audit --progress-spinner off --skip-editable
+        run: >-
+          /tmp/deploy/bin/pip-audit --progress-spinner off --skip-editable
+          --ignore-vuln GHSA-rr9w-vmjp-9cg9
+          --ignore-vuln CVE-2026-137940
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
