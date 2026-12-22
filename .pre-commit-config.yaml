@@ -3,7 +3,7 @@
 # problems earlier, including committed secrets.
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
-    rev: v5.0.0
+    rev: v6.0.0
     hooks:
       - id: check-yaml
         args: [--unsafe]  # render.yaml and workflows only need parsing
@@ -24,7 +24,7 @@ repos:
         exclude: ^(graphify-out/|data/)
 
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.15.20
+    rev: v0.17.8
     hooks:
       - id: ruff-check
         args: [--fix]

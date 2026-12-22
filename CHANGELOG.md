@@ -6,6 +6,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- The web UI's dependencies move to their current releases (Next.js 16.5.3,
+  TypeScript 7.1.2), the pre-commit hooks to Ruff 0.17.8 and pre-commit-hooks 6.0.0,
+  and the CodeQL and Pages actions to their latest patch releases.
+
 ## [0.7.1] - 2026-12-22
 
 ### Fixed
