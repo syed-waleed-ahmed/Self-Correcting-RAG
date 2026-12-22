@@ -104,10 +104,15 @@ tiers change without notice: re-verify before each deployment (see
   replacement `qwen3.6-27b` was itself shut down on 2026-09-14.
 - **Free models confirmed for our key (2026-11-10):** `openai/gpt-oss-20b`,
   `openai/gpt-oss-120b` and `qwen/qwen3.8-27b`, among 11 models available.
-- **Rate limits:** the only published table is labelled "base limits for the
-  Developer plan". It gives these models 30 RPM, 1K RPD, 8K TPM and 200K TPD
-  each. The free plan's own numbers are shown only in the logged-in console (U).
-  Limits apply per organization, per model.
+- **Rate limits (V, checked 2026-12-22):** the console's limits page shows
+  10 RPM, 100 RPD, 8K TPM and 200K TPD for each of these models on our free
+  plan. The published table, labelled "base limits for the Developer plan", gives
+  the same numbers. On 2026-11-10 that table still said 30 RPM and 1K RPD. Limits
+  apply per organization, per model.
+- **What that means for the demo:** an answer takes 3 LLM calls, or 5 after a
+  correction, so the 30 live runs a day need 90 to 150 requests. The main model
+  covers 100; after that, requests go to the fallback model set in `render.yaml`,
+  which has its own 100.
 - **Card (V):** a payment method is needed only to upgrade to Developer.
 - **Sources:** https://console.groq.com/docs/deprecations,
   https://console.groq.com/docs/models, https://console.groq.com/docs/rate-limits
