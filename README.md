@@ -13,13 +13,13 @@ https://scrag-api.onrender.com, with interactive docs at
 first request can take about a minute. Uploads and history are deleted after 24
 hours; please don't upload personal data.
 
-![The live SCRAG demo after a live run: the pipeline panel lists retrieval, the
-guardrail keeping 3 of 3 chunks, the written answer and its grade of 1.00, next
-to the answer and a passed self-check](docs/images/live-demo.jpg)
+![The live SCRAG demo after a live run: the pipeline lists retrieval, the
+guardrail keeping 5 of 5 chunks, the written answer and its grade of 1.00, above
+the answer, the evaluator's note and the run's usage](docs/images/live-demo.jpg)
 
-*The deployed demo, captured 2026-11-10 during a live run: each pipeline stage
-streams in as it completes. The My documents and Agent tabs add private uploads
-and a tool-using agent.*
+*The deployed demo, captured 2026-12-22 during a live run: each pipeline stage
+streams in as it completes, and this run took 3 LLM calls and 3,345 tokens. The
+My documents and Agent tabs add private uploads and a tool-using agent.*
 
 [![CI](https://github.com/syed-waleed-ahmed/Self-Correcting-RAG/actions/workflows/ci.yml/badge.svg)](https://github.com/syed-waleed-ahmed/Self-Correcting-RAG/actions/workflows/ci.yml)
 [![Coverage](https://codecov.io/gh/syed-waleed-ahmed/Self-Correcting-RAG/graph/badge.svg)](https://codecov.io/gh/syed-waleed-ahmed/Self-Correcting-RAG)
@@ -107,10 +107,10 @@ without touching orchestration logic.
   - hard limits on steps, LLM calls and time, with token usage reported per run.
 
   ![The live Agent page: the planner wrote one SQL query over the corpus
-  catalog, the sql_query tool answered in 3 ms, and the cited answer passed
+  catalog, the sql_query tool answered in 1 ms, and the cited answer passed
   verification with a score of 1.00](docs/images/agent-sql-live.jpg)
 
-  *The live demo's agent, captured 2026-11-11. Asked which sample documents have
+  *The live demo's agent, captured 2026-12-21. Asked which sample documents have
   the most chunks, it planned one read-only SQL query, cited the rows it
   returned, and passed verification: 3 LLM calls, 1,089 tokens.*
 - Sessions, uploads and history (optional Postgres + pgvector, ADR 0008):
