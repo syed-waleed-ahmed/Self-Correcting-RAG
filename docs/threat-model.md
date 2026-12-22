@@ -33,8 +33,8 @@ flowchart LR
 
 ## Assets
 
-- **The provider key and quota** (`GROQ_API_KEY`; about 1000 requests/day and
-  8000 tokens/minute on the free tier).
+- **The provider key and quota** (`GROQ_API_KEY`; 100 requests/day and
+  8000 tokens/minute per model on the free tier).
 - **The operator token** (`SCRAG_API_AUTH_TOKEN`) and JWT admin rights.
 - **Visitors' uploads, questions and history**, and their session tokens.
 - **Free-tier capacity:** 0.1 CPU and 512 MB on Render, 1 GB on Neon.

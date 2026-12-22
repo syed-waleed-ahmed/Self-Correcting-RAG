@@ -6,6 +6,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- The planning documents and the threat model state Groq's current free limits
+  (10 requests per minute and 100 per day for each model, down from 30 and 1,000), and the
+  December cost check is recorded: every service in use is at $0.
+
 ## [0.7.2] - 2026-12-22
 
 ### Added

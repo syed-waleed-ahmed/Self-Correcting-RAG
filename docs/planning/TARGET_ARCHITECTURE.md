@@ -18,7 +18,7 @@ Service limits come from `FREE_TIER_SERVICE_MATRIX.md`.
    - 512 MB RAM at 0.1 CPU.
    - Sleeping instances.
    - A database that pauses after 7 idle days.
-   - LLM quotas of hundreds of requests per day.
+   - LLM quotas of about 100 requests per day and model.
 4. **Degrade, don't fail.** The demo must answer sample questions even when the
    database is paused or the LLM quota is exhausted, with an honest status
    message.
@@ -167,10 +167,11 @@ with a short chunk was 102 prompt tokens on qwen) and default settings
 | Evaluate | 1-2 | ~1.5K each |
 | **One query** | **7-9** | **~5K (one attempt) to ~8K (two)** |
 
-Against the published Developer base limits for one model (8K TPM, 200K TPD,
-1K RPD), that is roughly one full query per minute and a few dozen per day per
-model. The free plan may be lower: its numbers aren't published. The demo
-design therefore needs:
+Against the limits for one model at the time (8K TPM, 200K TPD, 1K RPD), that is
+roughly one full query per minute and a few dozen per day per model. Since then
+the daily limit has dropped to 100 requests per model (see
+[FREE_TIER_SERVICE_MATRIX.md](FREE_TIER_SERVICE_MATRIX.md)). The demo design
+therefore needs:
 - cached answers for the curated sample questions;
 - `top_k=5` in demo mode (3 until 2026-11-10; raised because k = 3 missed answers that k = 5 retrieves; measured cost about 2.5k tokens per self-corrected answer);
 - one batched guardrail call instead of one call per chunk;
