@@ -243,5 +243,7 @@ timeline whenever a retry happens.
 - The evaluator is an LLM judge. Its scores are heuristic signals, and the same
   model family also generates the answers (self-preference bias).
 - Answer-level evaluation (`--answers`) was not run on the full golden set,
-  because about 40 full pipeline runs would exceed the free-tier daily token
-  quota in one go. Run it in slices with `--limit`.
+  because it would not fit in a day: the 8-question sample above used 63.7k
+  tokens over its four configurations, so all 60 questions would need about
+  480k, and Groq publishes 200K a day for one model. Run it in slices with
+  `--limit`.

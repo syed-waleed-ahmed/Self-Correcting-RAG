@@ -21,6 +21,13 @@ the answer, the evaluator's note and the run's usage](docs/images/live-demo.jpg)
 streams in as it completes, and this run took 3 LLM calls and 3,345 tokens. The
 My documents and Agent tabs add private uploads and a tool-using agent.*
 
+[![Play the demo video: the live demo after a question, with the pipeline's stages
+and the graded answer](docs/images/demo-video.jpg)](https://www.syedwaleedahmed.me/work/self-correcting-rag/#demo)
+
+*The demo as a [silent video of 38 seconds](https://www.syedwaleedahmed.me/work/self-correcting-rag/#demo):
+a question answered live, then a task for the agent, which looks up the document
+catalog with a read-only SQL query. The agent's run is shown at twice its speed.*
+
 [![CI](https://github.com/syed-waleed-ahmed/Self-Correcting-RAG/actions/workflows/ci.yml/badge.svg)](https://github.com/syed-waleed-ahmed/Self-Correcting-RAG/actions/workflows/ci.yml)
 [![Coverage](https://codecov.io/gh/syed-waleed-ahmed/Self-Correcting-RAG/graph/badge.svg)](https://codecov.io/gh/syed-waleed-ahmed/Self-Correcting-RAG)
 [![CodeQL](https://github.com/syed-waleed-ahmed/Self-Correcting-RAG/actions/workflows/codeql.yml/badge.svg)](https://github.com/syed-waleed-ahmed/Self-Correcting-RAG/actions/workflows/codeql.yml)
