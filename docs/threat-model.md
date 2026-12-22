@@ -106,6 +106,13 @@ flowchart LR
 | C2 | A compromised workflow or action abuses the token | The CI token is read-only (`permissions: contents: read`); only first-party actions (`actions/*`, `github/codeql-action`); `main` changes only through pull requests with passing checks | Compromise of a first-party action |
 | C3 | A credential is committed | Secret scanning with push protection; `.env` is git-ignored | A secret in a format GitHub doesn't recognize |
 
+One advisory without a published fix is accepted under C1: `GHSA-rr9w-vmjp-9cg9`
+(CVE-2026-137940), where integer division or modulo in `PIL.ImageMath` can raise a
+hardware exception in Pillow 13.0.0 and earlier. Pillow comes in through fastembed,
+and nothing in the service calls `ImageMath`, so the code path is unreachable. CI's
+`pip-audit` ignores that one ID and fails on every other advisory; the exception goes
+when Pillow ships a fix, which Dependabot will propose.
+
 ## Out of scope
 
 - Denial of service beyond what one free instance can absorb. The demo is a
