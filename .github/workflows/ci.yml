@@ -4,6 +4,10 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Weekly as well: a new security advisory, or a dependency release that breaks the build,
+  # then shows up without waiting for the next push.
+  schedule:
+    - cron: "43 5 * * 1"
 
 # Least privilege: CI only reads the repository. (Without this block the token
 # gets the repository's default permissions, which can include write access.)
