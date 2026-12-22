@@ -316,9 +316,9 @@ response carries an `X-Request-ID` header that matches the server logs:
 | 403    | `forbidden`                                                                      |
 | 404    | `not_found` (also for another session's resources)                               |
 | 409    | `index_empty`, `ingest_in_progress`, `documents_not_found`, `no_documents`, `session_quota_exceeded` |
-| 411 / 413 / 415 / 422 | `length_required`, `upload_too_large` / `document_too_long`, `unsupported_file_type`, `unreadable_document` |
+| 411 / 413 / 415 / 422 | `length_required`, `upload_too_large` / `payload_too_large` / `document_too_long`, `unsupported_file_type`, `unreadable_document` |
 | 429    | `rate_limited`, `demo_budget_exhausted`, `client_quota_exceeded` (your daily share of the demo budget) |
-| 500    | `internal_error`, `configuration_error`, `embedding_dimension_mismatch`, `index_incompatible` |
+| 500    | `internal_error`, `configuration_error`, `embedding_dimension_mismatch`, `embedding_error`, `index_incompatible` |
 | 502    | `llm_error`, `llm_model_unavailable` (the provider no longer serves the model)   |
 | 503    | `llm_not_configured`, `llm_rate_limited`, `persistence_disabled`, `database_unavailable`, `storage_full`, `session_capacity` (too many active sessions) |
 

@@ -10,7 +10,7 @@ tiers change without notice: re-verify before each deployment (see
 
 | Need | Choice | Status |
 | --- | --- | --- |
-| Frontend hosting | Vercel Hobby | Use |
+| Frontend hosting | Render static site, with a GitHub Pages mirror; Vercel Hobby supported as an alternative | Use |
 | API hosting | Render Free Web Service | Use, with constraints (512 MB RAM, sleeps) |
 | Database + vectors | **Neon Free** (Postgres + pgvector), re-verified 2026-11-10; Supabase Free supported as an alternative | Use (ADR 0008). No file storage needed: only extracted text is kept |
 | LLM inference | Groq free tier | Use; the only free LLM usable for an EU-reachable public demo |
@@ -24,7 +24,7 @@ tiers change without notice: re-verify before each deployment (see
 
 ## Details
 
-### Vercel Hobby (frontend)
+### Vercel Hobby (frontend alternative, not used)
 
 - **Monthly allowance (V):**
   - 100 GB Fast Data Transfer and 10 GB Fast Origin Transfer
@@ -149,8 +149,8 @@ tiers change without notice: re-verify before each deployment (see
 
 - **Model support (V):** supports `sentence-transformers/all-MiniLM-L6-v2`
   (384 dimensions, Apache-2.0, 0.090 GB model) on ONNX Runtime, with no PyTorch.
-- **Memory (U):** no published RAM figure. Measure it in Phase 2 under a
-  512 MB container limit.
+- **Memory (U):** no published RAM figure. Measured in Phase 2: the deployment
+  image peaked at 210 MB under a 512 MB container limit (ADR 0001).
 - **Embedding compatibility:** this is the same model as the current default,
   so the 384-dim index format is unchanged. Re-ingest after switching anyway,
   because numerical output may differ slightly between runtimes.
