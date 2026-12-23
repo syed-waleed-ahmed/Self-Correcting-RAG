@@ -12,6 +12,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   (10 requests per minute and 100 per day for each model, down from 30 and 1,000), and the
   December cost check is recorded: every service in use is at $0.
 
+### Fixed
+
+- The deployment guide says that GitHub starts the daily live check hours after its
+  scheduled time and sometimes skips a day, and the README's project structure lists the
+  sample documents, the logging module and the bootstrap script.
+
 ## [0.7.2] - 2026-12-22
 
 ### Added

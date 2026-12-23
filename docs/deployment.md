@@ -133,9 +133,10 @@ example `["https://syed-waleed-ahmed.github.io", "https://<app>.vercel.app"]`.
   [threat model](threat-model.md) for what each layer protects, and
   [load-testing.md](load-testing.md) for measurements.
 - **Monitoring.** `.github/workflows/live-check.yml` smoke-tests the live API
-  and both web hosts once a day (07:17 UTC), using a recorded sample answer, so
-  it spends no live budget. A failed scheduled run makes GitHub email you. Run
-  it any time from the Actions tab.
+  and both web hosts once a day, using a recorded sample answer, so it spends no
+  live budget. It is scheduled for 07:17 UTC, but GitHub starts it hours later
+  (in December 2026 often after 13:00 UTC) and now and then skips a day. A failed
+  scheduled run makes GitHub email you. Run it any time from the Actions tab.
 - **Model availability.** Groq changes its free model list. A retired or
   rate-limited model falls back to `SCRAG_LLM_FALLBACK_MODELS` on its own (the
   logs say `falling back to ...`). To replace it for good, pick a current model
@@ -163,7 +164,7 @@ example `["https://syed-waleed-ahmed.github.io", "https://<app>.vercel.app"]`.
 The demo is built to run without anyone watching it. This happens on its own:
 - **Deploys.** Every merge to `main` redeploys the API. A merge that changes
   `web/` also redeploys both web hosts.
-- **Monitoring.** The daily live check (07:17 UTC) emails you if it fails.
+- **Monitoring.** The daily live check emails you if it fails.
 - **Dependency updates.** Dependabot opens grouped update PRs once a month,
   and security fixes as soon as an advisory is published. CI (including the
   container's memory check at 512 MB) and CodeQL run on each one, and the load
