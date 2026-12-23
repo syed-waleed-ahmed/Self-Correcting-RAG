@@ -443,6 +443,7 @@ src/scrag/
   llm/                 provider-agnostic OpenAI-compatible ChatClient
   agents/              guardrail, generator, evaluator (+ robust parsing)
   errors.py            domain errors -> HTTP status + client-safe message
+  logging_config.py    structured logging (optional JSON) with request IDs
   retriever.py         dense and hybrid (BM25 + dense, RRF) retrievers
   sparse.py            in-process BM25 index + Reciprocal Rank Fusion
   evaluation.py        golden-set retrieval/answer metrics (`scrag eval`)
@@ -462,8 +463,10 @@ src/scrag/
 scripts/verify.py      single command for every CI quality gate
 scripts/smoke.py       smoke test for a running API (local or deployed)
 scripts/record_samples.py  record real runs for the demo's sample questions
+scripts/paired_bootstrap.py  confidence intervals for hybrid vs dense retrieval
 loadtests/             Locust profiles, an LLM stand-in and a results summarizer
 web/                   Next.js + Tailwind UI (static export): ask, documents, agent, about
+data/docs/             the sample documents that `scrag ingest` indexes
 data/eval/             golden dataset for `scrag eval`
 data/demo/             recorded sample answers served by the demo
 docs/                  evaluation, deployment, threat model, load testing,
