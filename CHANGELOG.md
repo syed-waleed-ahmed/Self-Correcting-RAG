@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.7.3] - 2026-12-24
+
 ### Changed
 
 - The planning documents and the threat model state Groq's current free limits
@@ -637,7 +639,8 @@ deployable package with a REST API and CLI over a shared core.
 - Removed an f-string backslash that raised `SyntaxError` on Python < 3.12; the
   package now runs on Python 3.10+.
 
-[Unreleased]: https://github.com/syed-waleed-ahmed/Self-Correcting-RAG/compare/v0.7.2...HEAD
+[Unreleased]: https://github.com/syed-waleed-ahmed/Self-Correcting-RAG/compare/v0.7.3...HEAD
+[0.7.3]: https://github.com/syed-waleed-ahmed/Self-Correcting-RAG/compare/v0.7.2...v0.7.3
 [0.7.2]: https://github.com/syed-waleed-ahmed/Self-Correcting-RAG/compare/v0.7.1...v0.7.2
 [0.7.1]: https://github.com/syed-waleed-ahmed/Self-Correcting-RAG/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/syed-waleed-ahmed/Self-Correcting-RAG/compare/v0.6.1...v0.7.0
