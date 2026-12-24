@@ -14,6 +14,7 @@ fields) becomes a :class:`LoaderError` instead of an unhandled exception.
 
 from __future__ import annotations
 
+import codecs
 import csv
 import io
 import json
@@ -54,8 +55,10 @@ class LoaderError(Exception):
 
 def _read_text(path: Path, *, allow_windows: bool = False) -> str:
     data = path.read_bytes()
+    unicode_text = data.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE))
     try:
-        text = data.decode("utf-8-sig")  # without the mark that Windows programs put first
+        # Without the mark that Windows programs put first.
+        text = data.decode("utf-16" if unicode_text else "utf-8-sig")
     except UnicodeDecodeError as exc:
         windows = _windows_text(data) if allow_windows else None
         if windows is None:
@@ -81,6 +84,14 @@ def _windows_text(data: bytes) -> str | None:
     if accented * 3 > len(letters) or any(char < " " and char not in "\t\r\n" for char in text):
         return None
     return text
+
+
+def storable_text(text: str) -> str:
+    """``text`` without what a database refuses: NUL characters and lone surrogates.
+
+    PDF fonts and JSON escapes can produce both, and so can a model.
+    """
+    return text.replace("\x00", "").encode("utf-8", "replace").decode("utf-8")
 
 
 class _TextExtractor(HTMLParser):
@@ -192,7 +203,8 @@ def _flatten_json(value: Any, prefix: str = "", depth: int = 0) -> list[str]:
         for i, item in enumerate(value):
             out += _flatten_json(item, f"{prefix}[{i}]", depth + 1)
         return out
-    return [f"{prefix}: {value}" if prefix else str(value)]
+    text = value if isinstance(value, str) else json.dumps(value)  # null and true, not None
+    return [f"{prefix}: {text}" if prefix else text]
 
 
 def load_json(path: Path, **_: Any) -> str:
@@ -263,17 +275,18 @@ def load_docx(path: Path, **_: Any) -> str:
         document = docx.Document(io.BytesIO(data))
     except Exception as exc:  # noqa: BLE001 - python-docx raises assorted errors
         raise LoaderError(f"unreadable DOCX ({type(exc).__name__})") from exc
-    parts = [p.text for p in document.paragraphs if p.text.strip()]
-    for table in document.tables:
-        for row in table.rows:
-            cells = [cell.text.strip() for cell in row.cells if cell.text.strip()]
-            if cells:
-                parts.append(" | ".join(cells))
+    parts: list[str] = []
+    for block in document.iter_inner_content():  # in reading order
+        if isinstance(block, docx.table.Table):
+            rows = ([cell.text.strip() for cell in row.cells] for row in block.rows)
+            parts += [" | ".join(filter(None, cells)) for cells in rows if any(cells)]
+        elif block.text.strip():
+            parts.append(block.text)
     return "\n\n".join(parts)
 
 
 def _load_plain(path: Path, **_: Any) -> str:
-    return _read_text(path)
+    return _read_text(path, allow_windows=True)
 
 
 LOADERS: dict[str, Callable[..., str]] = {
@@ -352,7 +365,7 @@ def extract_text(path: Path, *, max_bytes: int, max_pdf_pages: int = 300) -> str
     size = path.stat().st_size
     if size > max_bytes:
         raise LoaderError(f"{size} bytes exceeds the {max_bytes}-byte limit")
-    text = loader(path, max_pdf_pages=max_pdf_pages)
+    text = storable_text(loader(path, max_pdf_pages=max_pdf_pages))
     # Normalize line endings so a document hashes (and chunks) identically on
     # Windows checkouts (CRLF) and Linux builds (LF).
     return text.replace("\r\n", "\n").replace("\r", "\n").strip()

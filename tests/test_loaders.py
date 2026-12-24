@@ -220,3 +220,36 @@ def test_line_endings_do_not_change_document_hashes(tmp_path):
     crlf = dict(load_documents(tmp_path / "crlf"))["a.txt"]
     assert lf == crlf
     assert content_hash(lf) == content_hash(crlf)
+
+
+def test_docx_tables_stay_where_they_are_in_the_text(tmp_path):
+    docx = pytest.importorskip("docx")
+    document = docx.Document()
+    document.add_paragraph("Prices in 2025:")
+    document.add_table(rows=1, cols=2).rows[0].cells[0].text = "Pump 90"
+    document.add_paragraph("Prices in 2026:")
+    document.add_table(rows=1, cols=2).rows[0].cells[0].text = "Pump 95"
+    path = tmp_path / "prices.docx"
+    document.save(str(path))
+    text = extract_text(path, max_bytes=1_000_000)
+    assert text.split("\n\n") == ["Prices in 2025:", "Pump 90", "Prices in 2026:", "Pump 95"]
+
+
+def test_json_keeps_its_own_words_for_missing_and_logical_values(tmp_path):
+    path = tmp_path / "data.json"
+    path.write_text(
+        '{"end": null, "active": true, "price": 12.5, "note": "None"}', encoding="utf-8"
+    )
+    assert extract_text(path, max_bytes=1_000).splitlines() == [
+        "end: null",
+        "active: true",
+        "price: 12.5",
+        "note: None",
+    ]
+
+
+@pytest.mark.parametrize("encoding", ["cp1252", "utf-16", "utf-8-sig"])
+def test_text_files_from_windows_programs_can_be_read(tmp_path, encoding):
+    path = tmp_path / "notes.txt"
+    path.write_bytes("Der Müller zahlt 12 €.".encode(encoding))
+    assert extract_text(path, max_bytes=1_000) == "Der Müller zahlt 12 €."

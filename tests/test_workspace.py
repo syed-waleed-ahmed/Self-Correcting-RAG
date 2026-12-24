@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 from scrag.api import create_app
 from scrag.container import build_container
 from scrag.errors import DatabaseUnavailableError
+from scrag.ingest import content_hash
 from scrag.loaders import LoaderError, extract_upload, safe_filename
 from scrag.persistence import Database
 from scrag.persistence.documents import keyword_query, vector_literal
@@ -141,6 +142,15 @@ def test_extract_upload_reuses_the_loaders():
 
 
 # --- SQL input builders --------------------------------------------------------------------
+def test_extracted_text_can_always_be_stored():
+    """PostgreSQL refuses NUL, and UTF-8 has no lone surrogates; PDF and JSON files contain both."""
+    data = b'{"name": "a\\u0000b", "emoji": "\\ud83d"}'
+    text = extract_upload(data, "x.json", max_bytes=1_000)
+    assert "\x00" not in text and "ab" in text
+    text.encode("utf-8")
+    assert content_hash(text)
+
+
 def test_keyword_query_cannot_inject_tsquery_operators():
     # Same tokenizer as the in-process BM25 index; Postgres' english config
     # drops leftovers such as "s" as stopwords.

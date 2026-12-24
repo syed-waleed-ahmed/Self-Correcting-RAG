@@ -108,8 +108,8 @@ def test_empty_docs_dir_raises_domain_error(store, tmp_path):
     assert isinstance(info.value, ValueError)  # backward compatible
 
 
-def test_non_utf8_file_is_skipped(store, docs):
-    (docs / "binary.txt").write_bytes(b"\xff\xfe\x00bad")
+def test_binary_file_is_skipped(store, docs):
+    (docs / "binary.txt").write_bytes(b"\x89PNG\r\n\x1a\n\x00\xff")
     stats = _run(store, docs, reset=True)
     assert stats.documents == 2
 

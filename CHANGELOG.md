@@ -6,6 +6,33 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- The agent no longer throws away a finished answer. When its one correction could not be
+  written or checked (provider down, call or time limit), the whole run was reported as
+  failed; now the first answer is returned with its own verdict.
+- An agent run that passes its time limit while planning ends as failed with
+  "limit reached". It answered with an internal error, and the visitor's share of the daily
+  budget stayed spent. Any run without an answer is now refunded.
+- Opening another conversation, or starting a new one, while a question is being answered no
+  longer mixes the two: the answer is saved where it was asked and does not appear in the
+  other conversation.
+- The documents page goes on refreshing after a failed request. One lost response left a
+  document at "Processing" until the page was reloaded.
+- Uploading a document again after its processing failed processes it again. Before, the
+  failed one was kept as a duplicate until it was deleted.
+- A PDF or JSON file whose text contains NUL characters or half of a surrogate pair can be
+  uploaded; it failed with an internal error.
+- Numbered lists in answers keep counting when an item has bullets under it, instead of
+  starting at 1 again.
+- Tables in a DOCX file stay between the paragraphs around them, instead of all moving to the
+  end. JSON files keep `null` and `true` (they became `None` and `True`), and text files in the
+  Windows encoding or in UTF-16 are read instead of refused.
+- `scrag eval`: questions the corpus cannot answer no longer count as retrieval misses or as
+  full keyword coverage, a sample never holds the same question twice, and an outage during an
+  agent run is reported as an error instead of a wrong answer. The published results do not
+  change: their question set has a source and keywords for every question.
+
 ## [0.7.3] - 2026-12-24
 
 ### Changed

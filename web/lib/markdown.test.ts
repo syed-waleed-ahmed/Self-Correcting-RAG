@@ -14,7 +14,7 @@ test("paragraphs keep their line breaks and lists end where prose resumes", () =
     markdownBlocks("**Trigger:**\nA score below 0.7.\n\n1. Retrieve\n2) Grade\nThen it returns."),
     [
       { kind: "paragraph", text: "**Trigger:**\nA score below 0.7." },
-      { kind: "numbers", items: ["Retrieve", "Grade"] },
+      { kind: "numbers", start: 1, items: ["Retrieve", "Grade"] },
       { kind: "paragraph", text: "Then it returns." },
     ],
   );
@@ -25,6 +25,14 @@ test("headings stand alone and blank lines inside a list do not split it", () =>
     { kind: "heading", text: "Result" },
     { kind: "paragraph", text: "Three documents:" },
     { kind: "bullets", items: ["a.md", "b.md"] },
+  ]);
+});
+
+test("a numbered list goes on counting after the bullets under an item", () => {
+  assert.deepEqual(markdownBlocks("1. Retrieve\n   - dense\n   - BM25\n2. Grade\n3. Answer"), [
+    { kind: "numbers", start: 1, items: ["Retrieve"] },
+    { kind: "bullets", items: ["dense", "BM25"] },
+    { kind: "numbers", start: 2, items: ["Grade", "Answer"] },
   ]);
 });
 

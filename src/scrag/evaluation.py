@@ -3,7 +3,8 @@
 Retrieval metrics are computed at the *source document* level: the top-k
 retrieved chunks are mapped to their source files (first occurrence wins) and
 compared with each question's ``relevant_sources``. These metrics need no LLM,
-so they are free and deterministic for a given index.
+so they are free and deterministic for a given index. Questions without a relevant
+source (the corpus cannot answer them) have no recall and are left out.
 
 Answer evaluation (optional) runs the full pipeline, so it spends LLM quota. It
 reports the evaluator's verdicts and a simple keyword-coverage check against
@@ -99,13 +100,17 @@ class RetrievalReport:
     mrr: float
     ndcg_at_k: float
     mean_latency_ms: float
+    without_answer: int = 0  # questions left out: no source in the corpus answers them
     by_kind: dict[str, dict[str, float]] = field(default_factory=dict)
     per_question: list[dict[str, Any]] = field(default_factory=list)
 
 
 def evaluate_retrieval(retriever: Retriever, items: list[GoldenItem], k: int) -> RetrievalReport:
+    labelled = [item for item in items if item.relevant_sources]
+    if not labelled:
+        raise ValueError("no question names a relevant source, so retrieval cannot be measured")
     rows: list[dict[str, Any]] = []
-    for item in items:
+    for item in labelled:
         start = time.perf_counter()
         results = retriever.retrieve(item.question, top_k=k)
         latency_ms = (time.perf_counter() - start) * 1000
@@ -146,6 +151,7 @@ def evaluate_retrieval(retriever: Retriever, items: list[GoldenItem], k: int) ->
         mrr=overall["mrr"],
         ndcg_at_k=overall["ndcg_at_k"],
         mean_latency_ms=round(mean(r["latency_ms"] for r in rows), 2),
+        without_answer=len(items) - len(labelled),
         by_kind={kind: summary([r for r in rows if r["kind"] == kind]) for kind in kinds},
         per_question=rows,
     )
@@ -158,7 +164,7 @@ class AnswerReport:
     mean_score: float | None
     mean_attempts: float
     corrected: int
-    keyword_coverage: float
+    keyword_coverage: float | None  # over the answerable questions that name keywords
     mean_latency_ms: float
     errors: int
     per_question: list[dict[str, Any]] = field(default_factory=list)
@@ -177,7 +183,11 @@ def evaluate_answers(pipeline: SelfCorrectingRAGPipeline, items: list[GoldenItem
         latency_ms = (time.perf_counter() - start) * 1000
         answer = result.answer.lower()
         needles = [n.lower() for n in item.answer_contains]
-        coverage = sum(n in answer for n in needles) / len(needles) if needles else 1.0
+        coverage = (
+            sum(n in answer for n in needles) / len(needles)
+            if needles and not item.expect_abstain
+            else None
+        )
         first = result.attempt_history[0].score if result.attempt_history else None
         rows.append(
             {
@@ -194,6 +204,7 @@ def evaluate_answers(pipeline: SelfCorrectingRAGPipeline, items: list[GoldenItem
 
     ok = [r for r in rows if "error" not in r]
     scores = [r["score"] for r in ok if r["score"] is not None]
+    coverages = [r["keyword_coverage"] for r in ok if r["keyword_coverage"] is not None]
     counts: dict[str, int] = {}
     for r in ok:
         counts[r["status"]] = counts.get(r["status"], 0) + 1
@@ -203,7 +214,7 @@ def evaluate_answers(pipeline: SelfCorrectingRAGPipeline, items: list[GoldenItem
         mean_score=round(mean(scores), 4) if scores else None,
         mean_attempts=round(mean(r["attempts"] for r in ok), 3) if ok else 0.0,
         corrected=sum(1 for r in ok if r["best_attempt"] > 1),
-        keyword_coverage=round(mean(r["keyword_coverage"] for r in ok), 4) if ok else 0.0,
+        keyword_coverage=round(mean(coverages), 4) if coverages else None,
         mean_latency_ms=round(mean(r["latency_ms"] for r in ok), 1) if ok else 0.0,
         errors=len(rows) - len(ok),
         per_question=rows,

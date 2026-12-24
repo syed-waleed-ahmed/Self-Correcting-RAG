@@ -169,6 +169,25 @@ def test_duplicate_upload_returns_the_existing_document(settings, database):
     assert job is not None and no_job is None and again.id == first.id
 
 
+def test_uploading_a_failed_document_again_starts_it_again(settings, database):
+    p = _persistence(settings, database)
+    session, _ = p.sessions.create()
+    first, _ = _upload(p, session.id, "same text")
+    p.documents.mark_failed(first.id, "worker stopped")
+    again, job_id = _upload(p, session.id, "same text")
+    assert again.id == first.id and job_id is not None
+    assert again.status == "queued" and again.error is None
+    assert _count(database, "documents") == 1
+
+
+def test_characters_postgres_cannot_store_never_break_a_turn(settings, database):
+    p = _persistence(settings, database)
+    session, _ = p.sessions.create()
+    conversation = p.conversations.append_turn(session.id, None, "a\x00b", "c\x00d \ud800", {})
+    messages = p.conversations.get(session.id, conversation).messages
+    assert [m.content for m in messages] == ["ab", "cd ?"]
+
+
 def test_per_session_and_global_document_quotas(settings, database):
     p = _persistence(settings, database, session_max_documents=1, persistence_max_documents=2)
     a, _ = p.sessions.create()

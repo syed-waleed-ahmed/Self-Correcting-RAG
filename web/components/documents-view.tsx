@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useApp } from "@/app/providers";
 import { api, describeError, type DocumentRecord } from "@/lib/api";
+import { repeat } from "@/lib/tasks";
 import { Banner } from "./shell";
 import { CheckGlyph, ErrorNote, Section, Spinner, buttonClass, formatBytes, timeUntil } from "./ui";
 
@@ -47,6 +48,7 @@ export function DocumentsView() {
     useApp();
   const [docs, setDocs] = useState<DocumentRecord[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [uploading, setUploading] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
@@ -63,9 +65,10 @@ export function DocumentsView() {
     if (!token) return;
     try {
       setDocs(await api.documents(token));
+      setLoadError(null);
     } catch (err) {
       handleSessionError(err);
-      setError(describeError(err));
+      setLoadError(describeError(err));
     }
   }, [token, handleSessionError]);
 
@@ -74,13 +77,9 @@ export function DocumentsView() {
     void load();
   }, [load]);
 
-  // Refresh while anything is still being ingested.
+  // Refresh while anything is still being ingested, also after a refresh that failed.
   const pending = docs?.some((d) => d.status === "queued" || d.status === "processing") ?? false;
-  useEffect(() => {
-    if (!pending) return;
-    const timer = setTimeout(() => void load(), 1500);
-    return () => clearTimeout(timer);
-  }, [pending, docs, load]);
+  useEffect(() => (pending ? repeat(load, 1500) : undefined), [pending, load]);
 
   const heading = (
     <h1 id="documents-heading" className="text-[1.375rem] font-bold tracking-[-0.015em]">
@@ -120,7 +119,7 @@ export function DocumentsView() {
     if (!token || files.length === 0) return;
     setError(null);
     setNotice(null);
-    let count = docs?.length ?? 0;
+    const stored = new Set(docs?.map((d) => d.id));
     for (const file of files) {
       const suffix = file.name.includes(".") ? `.${file.name.split(".").pop()!.toLowerCase()}` : "";
       if (!ACCEPT.includes(suffix)) {
@@ -131,7 +130,7 @@ export function DocumentsView() {
         setError(`${file.name} is ${formatBytes(file.size)}; the limit is ${formatBytes(maxBytes)}.`);
         continue;
       }
-      if (count >= maxDocs) {
+      if (stored.size >= maxDocs) {
         setError(`This session holds at most ${maxDocs} documents. Delete one to add more.`);
         break;
       }
@@ -139,7 +138,7 @@ export function DocumentsView() {
       try {
         const result = await api.upload(token, file);
         if (result.duplicate) setNotice(`${file.name} has the same content as ${result.document.filename}; kept the existing one.`);
-        else count += 1;
+        stored.add(result.document.id);
       } catch (err) {
         handleSessionError(err);
         setError(`${file.name}: ${describeError(err)}`);
@@ -187,7 +186,7 @@ export function DocumentsView() {
         </div>
 
         <div className="mt-4 space-y-4">
-          {error && <ErrorNote>{error}</ErrorNote>}
+          {(error ?? loadError) && <ErrorNote>{error ?? loadError}</ErrorNote>}
           {notice && <Banner tone="plain">{notice}</Banner>}
         </div>
 

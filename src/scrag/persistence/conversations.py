@@ -10,6 +10,7 @@ import uuid
 from typing import Any
 
 from ..errors import NotFoundError
+from ..loaders import storable_text
 from .database import Database
 from .records import ConversationDetail, ConversationRecord, MessageRecord
 
@@ -89,6 +90,7 @@ class ConversationStore:
         session's message quota is used up (nothing is recorded then)."""
         from psycopg.types.json import Jsonb
 
+        question, answer = storable_text(question), storable_text(answer)
         with self.db.connection() as conn:
             # Serialize turns per session so the quota check can't be raced.
             conn.execute("SELECT 1 FROM scrag.sessions WHERE id = %s FOR UPDATE", (session_id,))
