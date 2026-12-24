@@ -101,8 +101,9 @@ without touching orchestration logic.
   - `scrag eval --compare N` compares answers across a dense baseline, hybrid
     search, the self-correcting pipeline and the agent, paced to provider
     limits.
-- Formats: TXT, Markdown, HTML, CSV, JSON, and PDF/DOCX with the `docs` extra,
-  with size and page limits; uploads are content-sniffed and zip-bomb checked.
+- Formats: TXT, Markdown, HTML, CSV (separated by commas, semicolons, tabs or
+  `|`), JSON, and PDF/DOCX with the `docs` extra, with size and page limits;
+  uploads are content-sniffed and zip-bomb checked.
 - Bounded agent workflow (`POST /agent/run`, `scrag agent`):
   - a planner chooses tools from a typed, permissioned registry: document
     search, a safe calculator, read-only SQL over a catalog of the corpus, an

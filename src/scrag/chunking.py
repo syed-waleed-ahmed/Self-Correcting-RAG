@@ -9,6 +9,7 @@ break on paragraph/sentence boundaries and falls back to hard character cuts.
 from __future__ import annotations
 
 import re
+from collections import deque
 from collections.abc import Iterator
 from dataclasses import dataclass
 
@@ -49,12 +50,12 @@ class Chunker:
         current = ""
         for sent in self._sentences(text):
             if len(sent) > self.chunk_size:
-                # A single over-long unit (e.g. a boundary-less blob): flush and
-                # hard-split it. Those pieces already carry their own overlap.
+                # A single over-long unit (e.g. a table or a boundary-less blob): flush
+                # and split it. Those pieces already carry their own overlap.
                 if current:
                     chunks.append(current)
                     current = ""
-                chunks.extend(self._hard_split(sent))
+                chunks.extend(self._split_lines(sent))
                 continue
             if not current:
                 current = sent
@@ -77,6 +78,30 @@ class Chunker:
                 sent = sent.strip()
                 if sent:
                     yield sent
+
+    def _split_lines(self, text: str) -> list[str]:
+        """Split between lines, so that a table's rows stay whole; the overlap is whole
+        lines too. Only a line that is itself too long is cut."""
+        pieces: list[str] = []
+        lines: deque[str] = deque()
+        size = 0  # of ``lines``, each with its line break
+        for line in text.split("\n"):
+            if len(line) > self.chunk_size:
+                if lines:
+                    pieces.append("\n".join(lines))
+                    lines.clear()
+                    size = 0
+                pieces.extend(self._hard_split(line))
+                continue
+            if lines and size + len(line) > self.chunk_size:
+                pieces.append("\n".join(lines))
+                while lines and (size - 1 > self.overlap or size + len(line) > self.chunk_size):
+                    size -= len(lines.popleft()) + 1
+            lines.append(line)
+            size += len(line) + 1
+        if lines:
+            pieces.append("\n".join(lines))
+        return pieces
 
     def _hard_split(self, text: str) -> list[str]:
         step = self.chunk_size - self.overlap  # > 0: overlap < chunk_size (enforced)
