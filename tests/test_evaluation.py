@@ -89,6 +89,35 @@ def test_evaluate_answers_counts_corrections_and_coverage(settings, sample_chunk
     assert report.status_counts == {"passed": 1}
 
 
+def test_questions_without_an_answer_do_not_change_the_means(settings, sample_chunks, tmp_path):
+    golden = tmp_path / "g.jsonl"
+    golden.write_text(
+        '{"id": "1", "question": "one", "relevant_sources": ["a"], "answer_contains": ["filter"]}\n'
+        '{"id": "2", "question": "two", "relevant_sources": [], "expect_abstain": true}\n',
+        encoding="utf-8",
+    )
+    items = load_golden(golden)
+    retrieval = evaluate_retrieval(_ScriptedRetriever({"one": ["a"], "two": ["b"]}), items, k=2)
+    assert (retrieval.recall_at_k, retrieval.hit_rate_at_k, retrieval.mrr) == (1.0, 1.0, 1.0)
+    assert retrieval.questions == 1 and retrieval.without_answer == 1
+
+    client = FakeChatClient(
+        guardrail="0.9",
+        generator=["nothing useful", "The context does not say."],
+        evaluator='{"score": 0.9, "explanation": "ok"}',
+    )
+    answers = evaluate_answers(_pipeline(settings, client, sample_chunks), items)
+    assert answers.keyword_coverage == 0.0  # question 2 has no keywords to cover
+    assert [row["keyword_coverage"] for row in answers.per_question] == [0.0, None]
+
+
+def test_retrieval_cannot_be_measured_without_any_labelled_source(tmp_path):
+    golden = tmp_path / "g.jsonl"
+    golden.write_text('{"id": "1", "question": "q", "relevant_sources": []}\n', encoding="utf-8")
+    with pytest.raises(ValueError, match="relevant source"):
+        evaluate_retrieval(_ScriptedRetriever({"q": ["b"]}), load_golden(golden), k=2)
+
+
 def test_repository_golden_set_is_consistent():
     """Every golden label must point at a real, ingestable sample document."""
     items = load_golden(ROOT / "data" / "eval" / "golden.jsonl")

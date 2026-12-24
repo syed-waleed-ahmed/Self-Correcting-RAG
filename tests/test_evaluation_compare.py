@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 
 from scrag.container import build_container
+from scrag.errors import LLMError
 from scrag.evaluation import GoldenItem, load_golden
 from scrag.evaluation_compare import CONFIGS, TokenPacer, compare_answers, stratified
 from scrag.vectorstore.numpy_store import NumpyVectorStore
@@ -83,6 +84,27 @@ def test_stratified_sample_covers_both_kinds_deterministically():
     assert [i.kind for i in sample][:2] in (["semantic", "lexical"], ["lexical", "semantic"])
     assert stratified(items, 8) == sample
     assert stratified(items, 0) == items
+
+
+def test_stratified_sample_never_repeats_a_question():
+    def items(kind, n):
+        return [GoldenItem(f"{kind}{i}", "q", ("a",), (), kind) for i in range(n)]
+
+    pool = items("lexical", 3) + items("semantic", 20)
+    for n in range(1, len(pool)):
+        sample = stratified(pool, n)
+        assert len(sample) == n == len({i.id for i in sample})
+    assert [i.kind for i in stratified(pool, 6)].count("lexical") == 3
+
+
+def test_an_outage_of_the_agent_is_an_error_not_a_wrong_answer(settings, sample_chunks):
+    chat = MeteredChat(generator=[PLAN, LLMError("down")], evaluator='{"score": 0.0}')
+    container = _container(settings, sample_chunks, chat)
+    item = GoldenItem("g1", "q?", ("doc1.txt",), ("filter",), "semantic")
+    report = compare_answers(container, [item], ("agent",), pacer=TokenPacer(10**9))
+    assert report.per_question[0]["error"] == "llm_error"
+    assert report.summary["agent"]["answered"] == 0 and report.summary["agent"]["errors"] == 1
+    assert report.summary["agent"]["keyword_coverage"] is None
 
 
 def test_cli_compare_runs_end_to_end(settings, sample_chunks, monkeypatch, tmp_path):

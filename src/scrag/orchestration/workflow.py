@@ -14,7 +14,7 @@ Stages (each recorded in the run's ``trace``):
    evidence ids ``[S1]``.
 5. **Verify** - the evaluator judges the answer against the evidence; below the
    threshold the writer gets one corrective attempt (feedback included) and the
-   best-scoring answer is kept.
+   best-scoring answer is kept, also when the second attempt cannot be finished.
 
 Hard limits: steps, LLM calls and wall-clock time. There is no open-ended loop.
 
@@ -200,25 +200,22 @@ class AgentWorkflow:
                 pending_approval=pending,
             )
 
-        steps = self._execute(plan, approved, run, registry)
-        evidence = _evidence(steps)
-        if not evidence:
-            return AgentRunResult(
-                task=task,
-                status="completed",
-                answer="The tools returned no usable evidence, so no answer was written.",
-                plan=plan,
-                plan_source=source,
-                steps=steps,
-            )
-
+        steps: list[StepResult] = []
         try:
+            steps = self._execute(plan, approved, run, registry)
+            evidence = _evidence(steps)
+            if not evidence:
+                return AgentRunResult(
+                    task=task,
+                    status="completed",
+                    answer="The tools returned no usable evidence, so no answer was written.",
+                    plan=plan,
+                    plan_source=source,
+                    steps=steps,
+                )
             answer, verification, attempts = self._write_and_verify(task, evidence, run)
         except (BudgetExceeded, LLMError) as exc:
-            reason = "limit reached" if isinstance(exc, BudgetExceeded) else "LLM unavailable"
-            run.event(
-                "limit" if isinstance(exc, BudgetExceeded) else "synthesize", "writer", reason
-            )
+            reason = run.stopped(exc, "writer" if steps else "tools")
             return AgentRunResult(
                 task=task,
                 status="failed",
@@ -324,24 +321,29 @@ class AgentWorkflow:
         feedback = ""
         attempts = 0
         for attempt in (1, 2):
-            run.check_time()
             user = f"Task:\n{task}\n\nEvidence:\n{blocks}"
             if feedback:
                 user += (
                     "\n\nA reviewer found problems with the previous answer:\n"
                     f"{feedback}\nFix them."
                 )
-            start = time.perf_counter()
-            answer = run.llm(
-                lambda u=user: self.client.complete(
-                    model=self.model, system=_WRITER_SYSTEM, user=u, temperature=0.2
+            try:
+                start = time.perf_counter()
+                answer = run.llm(
+                    lambda u=user: self.client.complete(
+                        model=self.model, system=_WRITER_SYSTEM, user=u, temperature=0.2
+                    )
                 )
-            )
-            attempts = attempt
-            run.event("synthesize", "writer", "ok", (time.perf_counter() - start) * 1000)
+                run.event("synthesize", "writer", "ok", (time.perf_counter() - start) * 1000)
 
-            start = time.perf_counter()
-            evaluation = run.llm(lambda a=answer: self.evaluator.evaluate(task, a, chunks))
+                start = time.perf_counter()
+                evaluation = run.llm(lambda a=answer: self.evaluator.evaluate(task, a, chunks))
+            except (BudgetExceeded, LLMError) as exc:
+                if best is None:
+                    raise
+                run.stopped(exc, "writer")  # the first answer and its verdict still stand
+                break
+            attempts = attempt
             verification = Verification(
                 score=evaluation.score,
                 explanation=evaluation.explanation,
@@ -393,6 +395,13 @@ class _Run:
                 self.listener(event.model_dump())
             except Exception:  # noqa: BLE001 - progress reporting is best effort
                 logger.warning("Agent progress listener failed", exc_info=True)
+
+    def stopped(self, exc: Exception, name: str) -> str:
+        """Record why ``name`` could not go on; returns the reason."""
+        limit = isinstance(exc, BudgetExceeded)
+        reason = "limit reached" if limit else "LLM unavailable"
+        self.event("limit" if limit else "synthesize", name, reason)
+        return reason
 
     def check_time(self) -> None:
         if time.monotonic() > self.deadline:

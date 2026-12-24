@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useApp } from "@/app/providers";
 import { HistoryPanel, TurnList } from "@/components/history";
 import { PipelineLog } from "@/components/progress";
@@ -16,6 +16,7 @@ import {
   type Scope,
   type SearchResponse,
 } from "@/lib/api";
+import { latestOnly } from "@/lib/tasks";
 import { turnFromResponse, turnsFromMessages, type Turn } from "@/lib/turns";
 
 type Mode = "answer" | "search";
@@ -37,6 +38,7 @@ export default function AskPage() {
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [turns, setTurns] = useState<Turn[]>([]);
   const [historyVersion, setHistoryVersion] = useState(0);
+  const runs = useRef(latestOnly()).current;
 
   // Deep link from the documents page: /?scope=session
   useEffect(() => {
@@ -52,18 +54,26 @@ export default function AskPage() {
     }
   }, [session, sessionLoaded]);
 
-  const newConversation = () => {
-    setConversationId(null);
-    setTurns([]);
-    setResult(null);
-    setSearch(null);
-    setEvents([]);
-    setError(null);
-  };
+  // Show another conversation. A question that is still being answered belongs to the one
+  // shown before: its answer is saved there and must not appear in this one.
+  const show = useCallback(
+    (id: string | null, shown: Turn[]) => {
+      runs.cancel();
+      setBusy(false);
+      setConversationId(id);
+      setTurns(shown);
+      setResult(null);
+      setSearch(null);
+      setEvents([]);
+      setError(null);
+    },
+    [runs],
+  );
 
   const run = async (text: string, { useCache = true, replace = false } = {}) => {
     const query = text.trim();
     if (!query || busy) return;
+    const current = runs.start();
     setQuestion(query);
     setBusy(true);
     setError(null);
@@ -71,46 +81,39 @@ export default function AskPage() {
     try {
       if (mode === "search") {
         setResult(null);
-        setSearch(await api.search({ query, scope }, token));
+        const found = await api.search({ query, scope }, token);
+        if (current()) setSearch(found);
         return;
       }
       setSearch(null);
       const body = { query, use_cache: useCache, scope, conversation_id: token ? conversationId : null };
       const response = streaming
-        ? await api.queryStream(body, { token, onProgress: (e) => setEvents((prev) => [...prev, e]) })
+        ? await api.queryStream(body, { token, onProgress: (e) => current() && setEvents((prev) => [...prev, e]) })
         : await api.query(body, token);
+      if (response.conversation_id) setHistoryVersion((v) => v + 1);
+      if (!current()) return;
       if (result && !replace) setTurns((prev) => [...prev, turnFromResponse(result)]);
       setResult(response);
-      if (response.conversation_id) {
-        setConversationId(response.conversation_id);
-        setHistoryVersion((v) => v + 1);
-      }
+      if (response.conversation_id) setConversationId(response.conversation_id);
     } catch (err) {
       handleSessionError(err);
-      setError(describeError(err));
+      if (current()) setError(describeError(err));
     } finally {
-      setBusy(false);
+      if (current()) setBusy(false);
       void refreshDemo();
     }
   };
 
-  const openConversation = useCallback((detail: ConversationDetail) => {
-    setConversationId(detail.id);
-    setTurns(turnsFromMessages(detail.messages));
-    setResult(null);
-    setSearch(null);
-    setEvents([]);
-    setError(null);
-  }, []);
+  const openConversation = useCallback(
+    (detail: ConversationDetail) => show(detail.id, turnsFromMessages(detail.messages)),
+    [show],
+  );
 
   const onConversationDeleted = useCallback(
     (id: string) => {
-      if (id === conversationId) {
-        setConversationId(null);
-        setTurns([]);
-      }
+      if (id === conversationId) show(null, []);
     },
-    [conversationId],
+    [conversationId, show],
   );
 
   const maxChars = demo?.limits?.max_query_chars ?? 4000;
@@ -126,7 +129,7 @@ export default function AskPage() {
               Ask the knowledge base
             </h1>
             {(turns.length > 0 || result) && (
-              <button type="button" onClick={newConversation} className={buttonClass.quiet}>
+              <button type="button" onClick={() => show(null, [])} className={buttonClass.quiet}>
                 New conversation
               </button>
             )}

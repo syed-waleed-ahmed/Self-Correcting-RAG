@@ -46,6 +46,7 @@ export function Markdown({ text, size = "base" }: { text: string; size?: "base" 
           return (
             <List
               key={i}
+              start={block.kind === "numbers" ? block.start : undefined}
               className={`${block.kind === "bullets" ? "list-disc" : "list-decimal"} space-y-1 pl-5`}
             >
               {block.items.map((item, j) => (

@@ -30,10 +30,11 @@ import time
 from collections import deque
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
+from itertools import zip_longest
 from statistics import mean
 from typing import TYPE_CHECKING, Any
 
-from .errors import LLMRateLimitError, ScragError
+from .errors import LLMError, LLMRateLimitError, ScragError
 from .evaluation import GoldenItem
 from .logging_config import get_logger
 from .models import RetrievedChunk
@@ -102,16 +103,13 @@ def stratified(items: list[GoldenItem], n: int) -> list[GoldenItem]:
     for item in items:
         by_kind.setdefault(item.kind, []).append(item)
     share = -(-n // len(by_kind))  # ceil
+    while sum(min(share, len(group)) for group in by_kind.values()) < n:
+        share += 1  # a kind with few questions leaves its places to the others
     picks = []
     for group in by_kind.values():
-        step = len(group) / share
-        picks.append(
-            [group[min(len(group) - 1, int(i * step))] for i in range(min(share, len(group)))]
-        )
-    out: list[GoldenItem] = []
-    for row in zip(*picks, strict=False):
-        out.extend(row)
-    return out[:n]
+        size = min(share, len(group))
+        picks.append([group[i * len(group) // size] for i in range(size)])
+    return [item for row in zip_longest(*picks) for item in row if item is not None][:n]
 
 
 def _evidence_chunks(steps: list[Any]) -> list[RetrievedChunk]:
@@ -141,7 +139,9 @@ def _answer(container: Container, config: str, question: str, top_k: int) -> tup
     if config == "agent":
         assert container.agent is not None
         run = container.agent.run(question)
-        return run.answer or "", _evidence_chunks(run.steps)
+        if run.status != "completed" or run.answer is None:  # an outage is not a wrong answer
+            raise LLMError(f"agent run {run.status}: {run.error}")
+        return run.answer, _evidence_chunks(run.steps)
     raise ValueError(f"unknown configuration {config!r}")
 
 

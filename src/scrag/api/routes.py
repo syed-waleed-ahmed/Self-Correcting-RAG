@@ -370,7 +370,7 @@ def _answer(c: Container, plan: _QueryPlan, emit: Emit | None = None) -> QueryRe
             result = c.pipeline.run(
                 body.query, top_k=plan.top_k, retriever=plan.retriever, on_event=emit
             )
-        except ScragError:
+        except Exception:
             # The visitor got no answer (e.g. the provider was down or rate limited
             # us), so the run doesn't count against the daily budget.
             refund()
@@ -467,7 +467,7 @@ def _run_agent(c: Container, plan: _AgentPlan, emit: Emit | None = None) -> Agen
         result = c.agent.run(
             plan.task, approved=plan.approved, registry=plan.registry, on_event=emit
         )
-    except ScragError:
+    except Exception:
         refund()
         raise
     if result.status != "completed":

@@ -263,7 +263,12 @@ def evaluate(
 
     report: dict[str, object] = {"golden": str(golden), "index_size": len(container.store)}
     if retrieval:
-        typer.secho(f"\nRetrieval @k={k} over {len(items)} questions", bold=True)
+        labelled = sum(bool(item.relevant_sources) for item in items)
+        if not labelled:
+            _fail("No question names a relevant source. Use --no-retrieval.")
+        skipped = len(items) - labelled
+        note = f" ({skipped} unanswerable left out)" if skipped else ""
+        typer.secho(f"\nRetrieval @k={k} over {labelled} questions{note}", bold=True)
         typer.echo(f"{'mode':<8} {'recall':>7} {'hit':>7} {'MRR':>7} {'nDCG':>7} {'ms':>7}")
     for m in modes if retrieval else []:
         retriever = build_retriever(settings, container.embedder, container.store, mode=m)
@@ -279,11 +284,12 @@ def evaluate(
             _fail("--answers needs an LLM key (GROQ_API_KEY).")
         a = evaluate_answers(container.pipeline, items)
         report["answers"] = to_jsonable(a)
+        coverage = "n/a" if a.keyword_coverage is None else f"{a.keyword_coverage:.3f}"
         typer.secho(f"\nAnswers ({settings.retrieval_mode} retrieval)", bold=True)
         typer.echo(f"statuses: {a.status_counts}  errors: {a.errors}")
         typer.echo(
             f"mean score: {a.mean_score}  mean attempts: {a.mean_attempts}  "
-            f"corrected: {a.corrected}  keyword coverage: {a.keyword_coverage:.3f}  "
+            f"corrected: {a.corrected}  keyword coverage: {coverage}  "
             f"mean latency: {a.mean_latency_ms:.0f} ms"
         )
 

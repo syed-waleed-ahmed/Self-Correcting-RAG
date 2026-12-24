@@ -5,16 +5,17 @@ export type Block =
   | { kind: "paragraph"; text: string }
   | { kind: "heading"; text: string }
   | { kind: "bullets"; items: string[] }
-  | { kind: "numbers"; items: string[] };
+  | { kind: "numbers"; start: number; items: string[] };
 
 const BULLET = /^[-*]\s+/;
-const NUMBER = /^\d+[.)]\s+/;
+const NUMBER = /^(\d+)[.)]\s+/;
 const HEADING = /^#{1,6}\s+/;
 
 /**
  * Splits an answer into paragraphs, headings and lists. A list may follow a lead-in line
  * with no blank line between them ("It returns:\n* the answer\n* the score"), as models
- * often write it, so lists are found line by line, not only as whole blocks.
+ * often write it, so lists are found line by line, not only as whole blocks. A numbered
+ * list keeps its first number: bullets under an item split it, and it has to go on counting.
  */
 export function markdownBlocks(text: string): Block[] {
   const blocks: Block[] = [];
@@ -29,13 +30,15 @@ export function markdownBlocks(text: string): Block[] {
       prose = [];
     };
     for (const line of lines) {
-      const kind = BULLET.test(line) ? "bullets" : NUMBER.test(line) ? "numbers" : null;
+      const number = NUMBER.exec(line);
+      const kind = BULLET.test(line) ? "bullets" : number ? "numbers" : null;
       if (kind) {
         flush();
         const item = line.replace(kind === "bullets" ? BULLET : NUMBER, "");
         const last = blocks[blocks.length - 1];
         if (last && last.kind === kind) last.items.push(item);
-        else blocks.push({ kind, items: [item] });
+        else if (number) blocks.push({ kind: "numbers", start: Number(number[1]), items: [item] });
+        else blocks.push({ kind: "bullets", items: [item] });
       } else if (HEADING.test(line)) {
         flush();
         blocks.push({ kind: "heading", text: line.replace(HEADING, "") });

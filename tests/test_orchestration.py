@@ -239,6 +239,46 @@ def test_writer_outage_fails_cleanly():
     assert result.status == "failed" and result.error == "LLM unavailable"
 
 
+@pytest.mark.parametrize("failure", [LLMError("429"), "timeout"])
+def test_a_failed_correction_keeps_the_answer_that_was_already_checked(failure, monkeypatch):
+    client = FakeChatClient(
+        generator=[
+            _plan({"tool": "document_search", "input": {"query": "q"}}),
+            "draft",
+            failure if isinstance(failure, Exception) else "too late",
+        ],
+        evaluator=[FAIL, PASS],
+    )
+    workflow = _workflow(client)
+    if failure == "timeout":
+        original = workflow.evaluator.evaluate
+
+        def slow_evaluation(*args):
+            verdict = original(*args)
+            monkeypatch.setattr(time, "monotonic", lambda: float("inf"))
+            return verdict
+
+        workflow.evaluator.evaluate = slow_evaluation
+    result = workflow.run("task")
+    assert result.status == "completed" and result.answer == "draft"
+    assert result.verification and result.verification.score == 0.3
+    assert not result.verification.passed  # shown as below the threshold
+    assert result.attempts == 1
+    assert result.trace[-1].status in ("LLM unavailable", "limit reached")
+
+
+def test_planning_past_the_time_limit_fails_cleanly():
+    class SlowPlanner(FakeChatClient):
+        def complete(self, **kwargs):
+            time.sleep(0.05)
+            return super().complete(**kwargs)
+
+    client = SlowPlanner(generator=[_plan({"tool": "document_search", "input": {"query": "q"}})])
+    result = _workflow(client, timeout_s=0.01).run("task")
+    assert result.status == "failed" and result.error == "limit reached"
+    assert result.answer is None and result.steps == []
+
+
 # --- usage ledger --------------------------------------------------------------------------
 def test_openai_client_records_provider_usage(monkeypatch):
     from scrag.llm.client import OpenAICompatibleClient
@@ -311,4 +351,20 @@ def test_agent_api_refunds_budget_when_awaiting_approval(settings, sample_chunks
             json={"task": "reindex", "approved_tools": ["reindex_documents"]},  # ignored: no token
         ).json()
     assert body["status"] == "awaiting_approval"
+    assert container.budget.status()["remaining"] == settings.demo_daily_query_budget
+
+
+def test_agent_api_refunds_the_budget_after_any_failure(settings, sample_chunks, monkeypatch):
+    client, container = _app(
+        settings, sample_chunks, FakeChatClient(), demo_mode=True, demo_rate_limit_burst=10
+    )
+
+    def broken(*args, **kwargs):
+        raise RuntimeError("a bug, not an expected error")
+
+    monkeypatch.setattr(container.agent, "run", broken)
+    monkeypatch.setattr(container.pipeline, "run", broken)
+    with TestClient(client.app, raise_server_exceptions=False) as quiet:
+        assert quiet.post("/api/v1/agent/run", json={"task": "t"}).status_code == 500
+        assert quiet.post("/api/v1/query", json={"query": "q"}).status_code == 500
     assert container.budget.status()["remaining"] == settings.demo_daily_query_budget

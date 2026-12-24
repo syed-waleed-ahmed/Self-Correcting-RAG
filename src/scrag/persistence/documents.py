@@ -12,6 +12,7 @@ import re
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import Any
 
 import numpy as np
 
@@ -86,7 +87,8 @@ class DocumentStore:
         """Store an upload and enqueue its ingestion in one transaction.
 
         Returns ``(document, job_id)``. Uploading the same content twice in a
-        session returns the existing document and ``job_id=None``.
+        session returns the existing document and ``job_id=None``, unless its
+        ingestion had failed: then it is tried again.
         """
         with self.db.connection() as conn:
             # Serialize uploads per session so the quota check can't be raced.
@@ -96,24 +98,23 @@ class DocumentStore:
                 " WHERE session_id = %s AND content_hash = %s",
                 (session_id, content_hash),
             ).fetchone()
-            if existing is not None:
+            if existing is not None and existing["status"] != "failed":
                 return DocumentRecord(**existing), None
-            counts = conn.execute(
-                "SELECT (SELECT count(*) FROM scrag.documents WHERE session_id = %s) AS mine,"
-                " (SELECT count(*) FROM scrag.documents) AS total",
-                (session_id,),
-            ).fetchone()
-            if counts["mine"] >= self.max_per_session:
-                raise SessionQuotaExceededError(f"session has {counts['mine']} documents")
-            if counts["total"] >= self.max_total:
-                raise StorageFullError(f"{counts['total']} documents stored in total")
-            row = conn.execute(
-                "INSERT INTO scrag.documents"
-                " (id, session_id, filename, content_hash, size_bytes, content)"
-                " VALUES (%s, %s, %s, %s, %s, %s)"
-                f" RETURNING {_DOC_COLUMNS}",
-                (uuid.uuid4(), session_id, filename, content_hash, size_bytes, content),
-            ).fetchone()
+            if existing is not None:
+                row = conn.execute(
+                    "UPDATE scrag.documents SET status = 'queued', error = NULL,"
+                    f" updated_at = now() WHERE id = %s RETURNING {_DOC_COLUMNS}",
+                    (existing["id"],),
+                ).fetchone()
+            else:
+                self._check_quotas(conn, session_id)
+                row = conn.execute(
+                    "INSERT INTO scrag.documents"
+                    " (id, session_id, filename, content_hash, size_bytes, content)"
+                    " VALUES (%s, %s, %s, %s, %s, %s)"
+                    f" RETURNING {_DOC_COLUMNS}",
+                    (uuid.uuid4(), session_id, filename, content_hash, size_bytes, content),
+                ).fetchone()
             document = DocumentRecord(**row)
             job_id = self.jobs.enqueue(
                 INGEST_JOB,
@@ -123,6 +124,17 @@ class DocumentStore:
             )
         self.jobs.notify()  # after commit: the worker can now see the job
         return document, job_id
+
+    def _check_quotas(self, conn: Any, session_id: uuid.UUID) -> None:
+        counts = conn.execute(
+            "SELECT (SELECT count(*) FROM scrag.documents WHERE session_id = %s) AS mine,"
+            " (SELECT count(*) FROM scrag.documents) AS total",
+            (session_id,),
+        ).fetchone()
+        if counts["mine"] >= self.max_per_session:
+            raise SessionQuotaExceededError(f"session has {counts['mine']} documents")
+        if counts["total"] >= self.max_total:
+            raise StorageFullError(f"{counts['total']} documents stored in total")
 
     def for_session(self, session_id: uuid.UUID) -> list[DocumentRecord]:
         with self.db.connection() as conn:
