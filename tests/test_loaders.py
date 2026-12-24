@@ -7,7 +7,7 @@ import json
 import pytest
 
 from scrag.ingest import load_documents
-from scrag.loaders import LoaderError, extract_text
+from scrag.loaders import LoaderError, extract_text, extract_upload
 
 LIMIT = 1_000_000
 
@@ -55,6 +55,94 @@ def test_csv_rows_become_labelled_lines(tmp_path):
     path = tmp_path / "models.csv"
     path.write_text("model,dim\nall-MiniLM-L6-v2,384\n", encoding="utf-8")
     assert extract_text(path, max_bytes=LIMIT) == "model: all-MiniLM-L6-v2; dim: 384"
+
+
+def _csv(text: str, encoding: str = "utf-8") -> list[str]:
+    return extract_upload(text.encode(encoding), "table.csv", max_bytes=LIMIT).splitlines()
+
+
+def test_a_semicolon_csv_keeps_its_decimal_commas_and_every_column():
+    # What Excel writes where the comma is the decimal mark (Italy, Germany, France, ...).
+    assert _csv("Prodotto;Prezzo;Scorte\nCaffè;12,50;3\nTè;1.250,00;40\n") == [
+        "Prodotto: Caffè; Prezzo: 12,50; Scorte: 3",
+        "Prodotto: Tè; Prezzo: 1.250,00; Scorte: 40",
+    ]
+
+
+@pytest.mark.parametrize("delimiter", ["\t", "|"])
+def test_other_delimiters_are_recognised(delimiter):
+    table = "Product,Price,Stock\nCoffee,12.50,3\n".replace(",", delimiter)
+    assert _csv(table) == ["Product: Coffee; Price: 12.50; Stock: 3"]
+
+
+def test_the_delimiter_line_that_excel_understands_is_used_and_dropped():
+    assert _csv("sep=;\nProduct;Price\nCoffee;12,50\n") == ["Product: Coffee; Price: 12,50"]
+
+
+def test_semicolons_and_commas_inside_a_comma_csv_stay_text():
+    assert _csv('Product,Tags,Note\nCoffee,hot;dark,"strong, bitter"\nTea,hot;green,mild\n') == [
+        "Product: Coffee; Tags: hot;dark; Note: strong, bitter",
+        "Product: Tea; Tags: hot;green; Note: mild",
+    ]
+
+
+@pytest.mark.parametrize("title", ["Sales report", "Sales report,,", "Sales report 2026,,,"])
+def test_a_title_above_the_table_does_not_replace_the_header(title):
+    assert _csv(f"{title}\n\nProduct,Price,Stock\nCoffee,12.50,3\n") == [
+        title.rstrip(","),
+        "Product: Coffee; Price: 12.50; Stock: 3",
+    ]
+
+
+def test_a_title_with_a_comma_does_not_hide_the_semicolons():
+    assert _csv("Vendite, 2026\nProdotto;Prezzo\nCaffè;12,50\n") == [
+        "Vendite, 2026",
+        "Prodotto: Caffè; Prezzo: 12,50",
+    ]
+
+
+def test_cells_without_a_column_name_are_kept():
+    assert _csv("Product,Price\nCoffee,12.50,sold out\nTea,3\n") == [
+        "Product: Coffee; Price: 12.50; column 3: sold out",
+        "Product: Tea; Price: 3",
+    ]
+    assert _csv(",price\n0,12\n1,13\n") == ["column 1: 0; price: 12", "column 1: 1; price: 13"]
+
+
+def test_a_row_of_data_never_becomes_the_header():
+    assert _csv("Name,,\nCoffee,12.50,3\nTea,3.20,40\n") == [
+        "Name: Coffee; column 2: 12.50; column 3: 3",
+        "Name: Tea; column 2: 3.20; column 3: 40",
+    ]
+
+
+def test_a_csv_in_the_western_windows_encoding_is_read():
+    assert _csv("Prodotto;Prezzo\nCaffè;5 €\n", "cp1252") == ["Prodotto: Caffè; Prezzo: 5 €"]
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        "Продукт;Цена\nКофе;12,50\n".encode("cp1251"),  # would turn into "Ïðîäóêò"
+        b"a;b\n\x01\x02\xff;1\n",
+        b"a;b\n\x81;1\n",
+    ],
+)
+def test_a_csv_that_would_be_misread_is_refused(data):
+    with pytest.raises(LoaderError, match="UTF-8"):
+        extract_upload(data, "table.csv", max_bytes=LIMIT)
+
+
+@pytest.mark.parametrize(
+    ("name", "content", "expected"),
+    [
+        ("t.csv", "Product,Price\nCoffee,12\n", "Product: Coffee; Price: 12"),
+        ("t.json", '{"price": 12}', "price: 12"),
+        ("t.txt", "Refunds take 30 days.", "Refunds take 30 days."),
+    ],
+)
+def test_the_byte_order_mark_of_windows_programs_is_dropped(name, content, expected):
+    assert extract_upload(content.encode("utf-8-sig"), name, max_bytes=LIMIT) == expected
 
 
 def test_json_is_flattened_to_paths(tmp_path):

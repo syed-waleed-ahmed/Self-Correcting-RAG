@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 from scrag import loaders
 from scrag.api import create_app
 from scrag.api.deps import client_address
+from scrag.chunking import Chunker
 from scrag.config import Settings
 from scrag.container import build_container
 from scrag.demo import ClientQuota
@@ -73,6 +74,14 @@ def test_deeply_nested_json_and_huge_csv_fields_are_loader_errors():
     big_field = b"a,b\n" + b"x" * 200_000 + b",1\n"
     with pytest.raises(LoaderError, match="invalid CSV"):
         extract_upload(big_field, "big.csv", max_bytes=1_000_000)
+
+
+def test_a_hostile_table_does_not_take_long():
+    start = time.perf_counter()
+    digits = b"1" * 100_000 + b"x,b\n1,2\n"
+    assert extract_upload(digits, "digits.csv", max_bytes=1_000_000)
+    assert Chunker().split("a\n" * 500_000)
+    assert time.perf_counter() - start < 5  # the cost must not grow with the square of the size
 
 
 def test_docx_zip_bombs_are_refused_before_inflating(monkeypatch):

@@ -17,6 +17,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The deployment guide says that GitHub starts the daily live check hours after its
   scheduled time and sometimes skips a day, and the README's project structure lists the
   sample documents, the logging module and the bootstrap script.
+- A CSV file no longer loses columns without a word. Only commas were understood, so a
+  semicolon file such as Excel writes in much of Europe kept `12` of the price `12,50` and
+  dropped the columns after it; tab-separated files and files with a title above the table
+  lost cells too. The separator is now recognised, a title stays a line of its own, and a cell
+  without a column name is kept as `column 3: ...`. Documents uploaded before this release
+  keep their old text: delete them and upload them again.
+- The rows of a long table are no longer cut in the middle. With 14 columns, 26 of 120 rows
+  were in no chunk as a whole, so values could lose the row they belong to.
+- CSV files in the Western European Windows encoding are read instead of refused, and the
+  byte order mark that Windows programs write no longer breaks JSON files or ends up in the
+  first column's name.
 
 ## [0.7.2] - 2026-12-22
 

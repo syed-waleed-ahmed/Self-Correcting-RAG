@@ -21,8 +21,10 @@ import re
 import tempfile
 import time
 import zipfile
+from collections import Counter
 from collections.abc import Callable
 from html.parser import HTMLParser
+from itertools import islice
 from pathlib import Path
 from typing import Any
 
@@ -38,18 +40,46 @@ PDF_EXTRACTION_BUDGET_S = 30.0
 _PDF_MAGIC = b"%PDF-"
 _ZIP_MAGIC = b"PK\x03\x04"
 
+# Excel writes semicolons where the comma is the decimal mark. The comma is last: a
+# file that would also split evenly at another mark has decimal commas in every row.
+_CSV_DELIMITERS = ";\t|,"
+_CSV_SAMPLE_ROWS = 200
+_CSV_SEP_LINE = re.compile(r"sep=([;,|\t])\n", re.IGNORECASE)
+_NUMBER_CHARS = frozenset("0123456789.,+-% ")
+
 
 class LoaderError(Exception):
     """A file could not be turned into text (reason is in the message)."""
 
 
-def _read_text(path: Path) -> str:
+def _read_text(path: Path, *, allow_windows: bool = False) -> str:
+    data = path.read_bytes()
     try:
-        text = path.read_text(encoding="utf-8")
+        text = data.decode("utf-8-sig")  # without the mark that Windows programs put first
     except UnicodeDecodeError as exc:
-        raise LoaderError("not valid UTF-8 text") from exc
+        windows = _windows_text(data) if allow_windows else None
+        if windows is None:
+            raise LoaderError("not valid UTF-8 text") from exc
+        text = windows
     if "\x00" in text:  # valid UTF-8, but a binary file renamed to a text type
         raise LoaderError("binary content (NUL bytes) in a text file")
+    return text.replace("\r\n", "\n").replace("\r", "\n")
+
+
+def _windows_text(data: bytes) -> str | None:
+    """``data`` as Windows-1252, or None where that would only produce wrong letters.
+
+    Nearly every byte is some character there, so binary data (control characters) and
+    other alphabets (mostly accented letters) have to be told apart by the result.
+    """
+    try:
+        text = data.decode("cp1252")
+    except UnicodeDecodeError:
+        return None
+    letters = [char for char in text if char.isalpha()]
+    accented = sum(char > "\x7f" for char in letters)
+    if accented * 3 > len(letters) or any(char < " " and char not in "\t\r\n" for char in text):
+        return None
     return text
 
 
@@ -92,18 +122,61 @@ def load_html(path: Path, **_: Any) -> str:
 
 
 def load_csv(path: Path, **_: Any) -> str:
+    """One line per row, every cell under its column's name; no cell is left out."""
+    text = _read_text(path, allow_windows=True)  # Excel's plain "CSV" is not UTF-8
+    stated = _CSV_SEP_LINE.match(text)
+    if stated:
+        text = text[stated.end() :]
+    delimiter = stated[1] if stated else _csv_delimiter(text)
     try:
-        rows = list(csv.reader(io.StringIO(_read_text(path))))
+        read = csv.reader(io.StringIO(text), delimiter=delimiter)
+        rows = [cells for row in read if any(cells := [cell.strip() for cell in row])]
     except csv.Error as exc:  # e.g. a field over csv.field_size_limit()
         raise LoaderError(f"invalid CSV ({exc})") from exc
     if not rows:
         return ""
-    header, body = rows[0], rows[1:]
+    start = _csv_header_index(rows)
+    header, body = rows[start], rows[start + 1 :]
+    lines = [", ".join(filter(None, row)) for row in rows[:start]]
     if not body:
-        return ", ".join(header)
-    return "\n".join(
-        "; ".join(f"{h}: {v}" for h, v in zip(header, row, strict=False) if v) for row in body
-    )
+        return "\n".join([*lines, ", ".join(header)])
+    names = dict(enumerate(header))
+    for row in body:
+        named = ((names.get(i) or f"column {i + 1}", cell) for i, cell in enumerate(row))
+        lines.append("; ".join(f"{name}: {cell}" for name, cell in named if cell))
+    return "\n".join(lines)
+
+
+def _csv_delimiter(text: str) -> str:
+    """The delimiter that gives most rows the same number of cells, and more than one."""
+    best, best_fit = ",", (0.0, 0)
+    for delimiter in _CSV_DELIMITERS:
+        try:
+            sample = islice(csv.reader(io.StringIO(text), delimiter=delimiter), _CSV_SAMPLE_ROWS)
+            widths = [len(row) for row in sample if row]
+        except csv.Error:
+            continue
+        counts = Counter(width for width in widths if width > 1)
+        if not counts:
+            continue
+        width, count = max(counts.items(), key=lambda item: (item[1], item[0]))
+        fit = (count / len(widths), width)
+        if fit > best_fit:
+            best, best_fit = delimiter, fit
+    return best
+
+
+def _csv_header_index(rows: list[list[str]]) -> int:
+    """Where the header is: the first row, unless that is a title above the table."""
+    counts = Counter(len(row) for row in rows)
+    width = max(counts, key=lambda size: (counts[size], size))
+    for index, row in enumerate(rows):
+        filled = sum(map(bool, row))
+        if row[0] and width > 1 and (filled == 1 or filled * 2 < width):
+            continue  # a title, or a line such as "Period:;2026"
+        has_names = not any(cell and _NUMBER_CHARS.issuperset(cell) for cell in row)
+        return index if has_names else 0
+    return 0
 
 
 def _flatten_json(value: Any, prefix: str = "", depth: int = 0) -> list[str]:
