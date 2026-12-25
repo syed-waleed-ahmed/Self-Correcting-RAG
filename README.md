@@ -4,13 +4,18 @@ A multi-agent Retrieval-Augmented Generation pipeline that retrieves context,
 guardrails it for relevance, generates a grounded answer, and then evaluates and
 self-corrects its own output - exposed as a REST API, a CLI and a web UI.
 
-**Live demo:** https://scrag-web.onrender.com (mirror:
-https://syed-waleed-ahmed.github.io/Self-Correcting-RAG/). The API is at
-https://scrag-api.onrender.com, with interactive docs at
-[`/docs`](https://scrag-api.onrender.com/docs). Everything runs on free tiers
-(Render, Neon Postgres, Groq). The API sleeps after 15 idle minutes, so the
-first request can take about a minute. Uploads and history are deleted after 24
-hours; please don't upload personal data.
+[![CI](https://github.com/syed-waleed-ahmed/Self-Correcting-RAG/actions/workflows/ci.yml/badge.svg)](https://github.com/syed-waleed-ahmed/Self-Correcting-RAG/actions/workflows/ci.yml)
+[![Coverage](https://codecov.io/gh/syed-waleed-ahmed/Self-Correcting-RAG/graph/badge.svg)](https://codecov.io/gh/syed-waleed-ahmed/Self-Correcting-RAG)
+[![CodeQL](https://github.com/syed-waleed-ahmed/Self-Correcting-RAG/actions/workflows/codeql.yml/badge.svg)](https://github.com/syed-waleed-ahmed/Self-Correcting-RAG/actions/workflows/codeql.yml)
+![Python](https://img.shields.io/badge/python-3.10%2B-blue)
+![License](https://img.shields.io/badge/license-MIT-green)
+[![Ruff](https://img.shields.io/badge/lint-ruff-261230)](https://github.com/astral-sh/ruff)
+
+[Live demo](https://scrag-web.onrender.com) |
+[API docs](https://scrag-api.onrender.com/docs) |
+[Documentation](docs/) |
+[Changelog](CHANGELOG.md) |
+[Contributing](CONTRIBUTING.md)
 
 ![The live SCRAG demo after a live run: the pipeline lists retrieval, the
 guardrail keeping 5 of 5 chunks, the written answer and its grade of 1.00, above
@@ -20,25 +25,9 @@ the answer, the evaluator's note and the run's usage](docs/images/live-demo.jpg)
 streams in as it completes, and this run took 3 LLM calls and 3,345 tokens. The
 My documents and Agent tabs add private uploads and a tool-using agent.*
 
-[![Play the demo video: the live demo after a question, with the pipeline's stages
-and the graded answer](docs/images/demo-video.jpg)](https://www.syedwaleedahmed.me/work/self-correcting-rag/#demo)
-
-*The demo as a [silent video of 38 seconds](https://www.syedwaleedahmed.me/work/self-correcting-rag/#demo):
-a question answered live, then a task for the agent, which looks up the document
-catalog with a read-only SQL query. The agent's run is shown at twice its speed.*
-
-[![CI](https://github.com/syed-waleed-ahmed/Self-Correcting-RAG/actions/workflows/ci.yml/badge.svg)](https://github.com/syed-waleed-ahmed/Self-Correcting-RAG/actions/workflows/ci.yml)
-[![Coverage](https://codecov.io/gh/syed-waleed-ahmed/Self-Correcting-RAG/graph/badge.svg)](https://codecov.io/gh/syed-waleed-ahmed/Self-Correcting-RAG)
-[![CodeQL](https://github.com/syed-waleed-ahmed/Self-Correcting-RAG/actions/workflows/codeql.yml/badge.svg)](https://github.com/syed-waleed-ahmed/Self-Correcting-RAG/actions/workflows/codeql.yml)
-![Python](https://img.shields.io/badge/python-3.10%2B-blue)
-![License](https://img.shields.io/badge/license-MIT-green)
-[![Ruff](https://img.shields.io/badge/lint-ruff-261230)](https://github.com/astral-sh/ruff)
-[![Live demo](https://img.shields.io/badge/demo-live-blue)](https://scrag-web.onrender.com)
-
----
-
 ## Contents
 
+- [Live demo](#live-demo)
 - [Why this exists](#why-this-exists)
 - [Architecture](#architecture)
 - [Features](#features)
@@ -46,12 +35,30 @@ catalog with a read-only SQL query. The agent's run is shown at twice its speed.
 - [Quickstart](#quickstart)
 - [API reference](#api-reference)
 - [Configuration](#configuration)
-- [Security](#security)
 - [Project structure](#project-structure)
 - [Development](#development)
 - [Scaling notes](#scaling-notes)
 - [Contributing](#contributing)
+- [Security](#security)
 - [License](#license)
+
+## Live demo
+
+- **Web UI:** https://scrag-web.onrender.com (mirror:
+  https://syed-waleed-ahmed.github.io/Self-Correcting-RAG/)
+- **API:** https://scrag-api.onrender.com, with interactive docs at
+  [`/docs`](https://scrag-api.onrender.com/docs)
+
+Everything runs on free tiers (Render, Neon Postgres, Groq). The API sleeps
+after 15 idle minutes, so the first request can take about a minute. Uploads and
+history are deleted after 24 hours; please don't upload personal data.
+
+[![Play the demo video: the live demo after a question, with the pipeline's stages
+and the graded answer](docs/images/demo-video.jpg)](https://www.syedwaleedahmed.me/work/self-correcting-rag/#demo)
+
+*The demo as a [silent video of 38 seconds](https://www.syedwaleedahmed.me/work/self-correcting-rag/#demo):
+a question answered live, then a task for the agent, which looks up the document
+catalog with a read-only SQL query. The agent's run is shown at twice its speed.*
 
 ## Why this exists
 
@@ -172,9 +179,9 @@ without touching orchestration logic.
 - Typed configuration (pydantic-settings), structured logging (optional JSON)
   with per-request IDs, robust output parsing (decimals, percentages,
   fractions), and a sanitized error contract that never leaks internals.
-- Tests: 416 tests run with fakes (no network, no torch) and in CI across
-  Python 3.10-3.12, plus a job against a real Postgres with pgvector, and lint,
-  format and type checks.
+- Tests run with fakes (no network, no torch), in CI across Python 3.10-3.12,
+  plus a job against a real Postgres with pgvector, and lint, format and type
+  checks.
 - Dockerfile and docker-compose included.
 
 ## Install
@@ -375,63 +382,6 @@ Highlights:
 | `SCRAG_OTEL_EXPORTER`          | `none`                           | Tracing: `none`, `console` or `otlp` (needs the `otel` extra) |
 | `SCRAG_LLM_PRICES`             | `{}`                             | List prices per model (USD per million tokens) for cost estimates |
 
-## Security
-
-- Secrets are read from the environment / `.env` only - never hard-coded and
-  never logged. `.env` is git-ignored; commit `.env.example` instead.
-- Optional API auth: set `SCRAG_API_AUTH_TOKEN` to require a shared secret
-  (`Authorization: Bearer ...` or `X-API-Key: ...`), compared in constant time.
-  Outside demo mode it protects `/search`, `/query`, `/agent/run` and their
-  `/stream` variants, `/ingest`, and the operator routes `/metrics` and
-  `/admin/stats`. In demo mode, search, query and agent runs are open to
-  visitors (behind the rate limits and budget), and the rest still need it.
-  `/health` stays open for probes.
-- Found a vulnerability? Report it privately, as described in
-  [SECURITY.md](SECURITY.md), not in a public issue. The
-  [threat model](docs/threat-model.md) lists every control and its residual
-  risk; [ADR 0011](docs/decisions/0011-security-hardening.md) explains the
-  design.
-- Restrict CORS in production via `SCRAG_CORS_ALLOW_ORIGINS` (defaults to all
-  origins for easy local use).
-- No arbitrary file access: ingestion only reads the server-configured
-  `docs_dir`. Uploads are size-checked before the body is parsed, their bytes
-  must match their extension, DOCX containers are checked for zip bombs before
-  inflating, their names are reduced to a safe base name, and only extracted
-  text is stored. Every other request body is capped too.
-- Agent tools are read-only by construction:
-  - SQL runs on a private in-memory catalog under an authorizer that allows
-    only SELECT over two tables, with a time budget;
-  - web fetching is off unless hosts are allow-listed, and never reaches
-    private or internal addresses (checked after DNS and pinned for the
-    connection, so DNS rebinding can't get around it).
-- Layered quotas on the demo: a flood guard before routing, per-client rate
-  limits, each visitor's daily share, a global daily budget, and caps on
-  stored documents and live sessions.
-- API responses carry `Cache-Control: no-store`, `nosniff`, a deny-all CSP and
-  `X-Frame-Options: DENY`; secrets never appear in `repr(settings)` or logs.
-- Questions, uploads and answers are sent to the configured LLM provider
-  (Groq on the demo). The UI says so.
-- With a database, each visitor's daily share is stored under a keyed hash
-  (HMAC-SHA256) of their address, never the address itself, and deleted after
-  a day. The UI says so.
-- A daily GitHub Actions run (`live-check.yml`) smoke-tests the live demo; a
-  failure emails the maintainer.
-- Sessions: tokens are 256-bit random values stored only as SHA-256 hashes;
-  every query is scoped by session, and other sessions' data answers 404.
-- Optional JWT admin auth (e.g. Supabase Auth): algorithms come from the
-  configuration, never from the token, and `exp`, `sub` and `aud` are required.
-- The container image runs as a non-root user.
-- The web UI is a static export with no secrets. The Render site sends a
-  Content-Security-Policy that allows network calls only to the API, plus
-  `X-Frame-Options: DENY`, `Referrer-Policy` and `Permissions-Policy`.
-- Repository protections:
-  - secret scanning with push protection, so a commit containing a credential
-    is rejected;
-  - CodeQL code scanning;
-  - Dependabot alerts and security updates;
-  - a CI dependency audit (`pip-audit`, `npm audit`);
-  - `main` only changes through pull requests with passing CI.
-
 ## Project structure
 
 ```text
@@ -500,10 +450,10 @@ SCRAG_LLM_API_KEY=mock SCRAG_LLM_BASE_URL=http://127.0.0.1:8090/v1 scrag serve &
 locust -f loadtests/locustfile.py --headless -u 20 -r 5 -t 2m --host http://127.0.0.1:8000 Visitor
 ```
 
-The 416 tests run in seconds with no network or API key. Two groups skip
+The tests run in seconds with no network or API key. Two groups skip
 unless their dependency is present, and CI runs both:
-- the 10 FAISS tests need `faiss-cpu`;
-- the 34 Postgres tests need `TEST_DATABASE_URL` pointing at a disposable
+- the FAISS tests need `faiss-cpu`;
+- the Postgres tests need `TEST_DATABASE_URL` pointing at a disposable
   Postgres with pgvector, e.g.
   `docker run -e POSTGRES_PASSWORD=pg -p 5432:5432 pgvector/pgvector:pg17` and
   `TEST_DATABASE_URL=postgresql://postgres:pg@localhost:5432/postgres`.
@@ -546,6 +496,63 @@ To run your own copy of the demo, follow
 fork, a free Render account and a free Groq key. What runs on its own after
 that, and what needs a maintainer, is in
 [Leaving it unattended](docs/deployment.md#leaving-it-unattended).
+
+## Security
+
+- Secrets are read from the environment / `.env` only - never hard-coded and
+  never logged. `.env` is git-ignored; commit `.env.example` instead.
+- Optional API auth: set `SCRAG_API_AUTH_TOKEN` to require a shared secret
+  (`Authorization: Bearer ...` or `X-API-Key: ...`), compared in constant time.
+  Outside demo mode it protects `/search`, `/query`, `/agent/run` and their
+  `/stream` variants, `/ingest`, and the operator routes `/metrics` and
+  `/admin/stats`. In demo mode, search, query and agent runs are open to
+  visitors (behind the rate limits and budget), and the rest still need it.
+  `/health` stays open for probes.
+- Found a vulnerability? Report it privately, as described in
+  [SECURITY.md](SECURITY.md), not in a public issue. The
+  [threat model](docs/threat-model.md) lists every control and its residual
+  risk; [ADR 0011](docs/decisions/0011-security-hardening.md) explains the
+  design.
+- Restrict CORS in production via `SCRAG_CORS_ALLOW_ORIGINS` (defaults to all
+  origins for easy local use).
+- No arbitrary file access: ingestion only reads the server-configured
+  `docs_dir`. Uploads are size-checked before the body is parsed, their bytes
+  must match their extension, DOCX containers are checked for zip bombs before
+  inflating, their names are reduced to a safe base name, and only extracted
+  text is stored. Every other request body is capped too.
+- Agent tools are read-only by construction:
+  - SQL runs on a private in-memory catalog under an authorizer that allows
+    only SELECT over two tables, with a time budget;
+  - web fetching is off unless hosts are allow-listed, and never reaches
+    private or internal addresses (checked after DNS and pinned for the
+    connection, so DNS rebinding can't get around it).
+- Layered quotas on the demo: a flood guard before routing, per-client rate
+  limits, each visitor's daily share, a global daily budget, and caps on
+  stored documents and live sessions.
+- API responses carry `Cache-Control: no-store`, `nosniff`, a deny-all CSP and
+  `X-Frame-Options: DENY`; secrets never appear in `repr(settings)` or logs.
+- Questions, uploads and answers are sent to the configured LLM provider
+  (Groq on the demo). The UI says so.
+- With a database, each visitor's daily share is stored under a keyed hash
+  (HMAC-SHA256) of their address, never the address itself, and deleted after
+  a day. The UI says so.
+- A daily GitHub Actions run (`live-check.yml`) smoke-tests the live demo; a
+  failure emails the maintainer.
+- Sessions: tokens are 256-bit random values stored only as SHA-256 hashes;
+  every query is scoped by session, and other sessions' data answers 404.
+- Optional JWT admin auth (e.g. Supabase Auth): algorithms come from the
+  configuration, never from the token, and `exp`, `sub` and `aud` are required.
+- The container image runs as a non-root user.
+- The web UI is a static export with no secrets. The Render site sends a
+  Content-Security-Policy that allows network calls only to the API, plus
+  `X-Frame-Options: DENY`, `Referrer-Policy` and `Permissions-Policy`.
+- Repository protections:
+  - secret scanning with push protection, so a commit containing a credential
+    is rejected;
+  - CodeQL code scanning;
+  - Dependabot alerts and security updates;
+  - a CI dependency audit (`pip-audit`, `npm audit`);
+  - `main` only changes through pull requests with passing CI.
 
 ## License
 
