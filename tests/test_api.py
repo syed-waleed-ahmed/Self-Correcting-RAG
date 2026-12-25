@@ -6,21 +6,11 @@ from scrag.api import create_app
 from scrag.container import build_container
 from scrag.vectorstore.numpy_store import NumpyVectorStore
 
-from .conftest import FAKE_DIM, FakeChatClient, FakeEmbedder
+from .conftest import FAKE_DIM, FakeChatClient, FakeEmbedder, make_client, make_container
 
 
 def _client(settings, chat_client=None, chunks=None) -> TestClient:
-    embedder = FakeEmbedder()
-    store = NumpyVectorStore(dim=FAKE_DIM, path=settings.index_dir)
-    if chunks:
-        store.add(embedder.embed([c.text for c in chunks]), chunks)
-    container = build_container(
-        settings,
-        embedder=embedder,
-        store=store,
-        chat_client=chat_client or FakeChatClient(),
-    )
-    return TestClient(create_app(settings, container=container))
+    return make_client(make_container(settings, chunks, chat_client))
 
 
 def test_health(settings):

@@ -11,12 +11,21 @@ from __future__ import annotations
 
 import os
 import re
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import pytest
+from fastapi.testclient import TestClient
 
+from scrag.api import create_app
 from scrag.config import Settings
+from scrag.container import Container, build_container
 from scrag.models import Chunk
+from scrag.vectorstore.numpy_store import NumpyVectorStore
+
+if TYPE_CHECKING:
+    from scrag.llm.client import ChatClient
+    from scrag.persistence import Database
 
 VOCAB = [
     "rag",
@@ -102,6 +111,37 @@ class FakeChatClient:
 
     def prompts_for(self, role: str) -> list[str]:
         return [user for r, user in self.prompts if r == role]
+
+
+def make_container(
+    settings: Settings,
+    chunks: list[Chunk] | None = None,
+    chat: ChatClient | None = None,
+    *,
+    database: Database | None = None,
+    **overrides: Any,
+) -> Container:
+    """A real container over an index of ``chunks``, with fakes for the models.
+
+    ``overrides`` are set on ``settings`` first, e.g. ``demo_mode=True``.
+    """
+    for name, value in overrides.items():
+        setattr(settings, name, value)
+    embedder = FakeEmbedder()
+    store = NumpyVectorStore(dim=FAKE_DIM, path=settings.index_dir)
+    if chunks:
+        store.add(embedder.embed([c.text for c in chunks]), chunks)
+    return build_container(
+        settings,
+        embedder=embedder,
+        store=store,
+        chat_client=chat or FakeChatClient(),
+        database=database,
+    )
+
+
+def make_client(container: Container) -> TestClient:
+    return TestClient(create_app(container.settings, container=container))
 
 
 # Postgres tests run only when this points at a disposable Postgres with pgvector

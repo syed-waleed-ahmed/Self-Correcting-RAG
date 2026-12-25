@@ -7,10 +7,7 @@ import socket
 import ssl
 
 import pytest
-from fastapi.testclient import TestClient
 
-from scrag.api import create_app
-from scrag.container import build_container
 from scrag.models import Chunk
 from scrag.orchestration import CorpusCatalog, SqlRejected, WebFetcher, web_fetch_tool
 from scrag.orchestration.web_fetch import (
@@ -20,9 +17,8 @@ from scrag.orchestration.web_fetch import (
     host_allowed,
     is_public_address,
 )
-from scrag.vectorstore.numpy_store import NumpyVectorStore
 
-from .conftest import FAKE_DIM, FakeChatClient, FakeEmbedder
+from .conftest import FakeChatClient, make_client, make_container
 
 PASS = '{"score": 0.9, "explanation": "supported"}'
 
@@ -156,11 +152,7 @@ def test_agent_uses_sql_over_the_sample_catalog(settings, sample_chunks):
         }
     )
     chat = FakeChatClient(generator=[plan, "Three documents [S1]."], evaluator=PASS)
-    embedder = FakeEmbedder()
-    store = NumpyVectorStore(dim=FAKE_DIM, path=settings.index_dir)
-    store.add(embedder.embed([c.text for c in sample_chunks]), sample_chunks)
-    container = build_container(settings, embedder=embedder, store=store, chat_client=chat)
-    with TestClient(create_app(settings, container=container)) as client:
+    with make_client(make_container(settings, sample_chunks, chat)) as client:
         body = client.post("/api/v1/agent/run", json={"task": "How many documents?"}).json()
     assert body["status"] == "completed"
     output = body["steps"][0]["call"]["output"]
@@ -386,14 +378,10 @@ def test_web_fetch_tool_is_disabled_without_an_allow_list(settings, sample_chunk
     output = blocked.run(blocked.input_model(url="https://docs.example.com/"))
     assert "non-public" in output["error"]
 
-    settings.http_tool_allowed_hosts = ["docs.example.com"]
-    embedder = FakeEmbedder()
-    store = NumpyVectorStore(dim=FAKE_DIM, path=settings.index_dir)
-    store.add(embedder.embed([c.text for c in sample_chunks]), sample_chunks)
-    container = build_container(
-        settings, embedder=embedder, store=store, chat_client=FakeChatClient()
+    container = make_container(
+        settings, sample_chunks, http_tool_allowed_hosts=["docs.example.com"]
     )
-    with TestClient(create_app(settings, container=container)) as client:
+    with make_client(container) as client:
         tools = {t["name"]: t for t in client.get("/api/v1/agent/tools").json()}
     assert tools["web_fetch"]["enabled"] is True
     assert tools["web_fetch"]["description"] == (

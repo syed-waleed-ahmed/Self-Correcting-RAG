@@ -5,16 +5,12 @@ from __future__ import annotations
 import types
 
 import pytest
-from fastapi.testclient import TestClient
 
-from scrag.api import create_app
-from scrag.container import build_container
 from scrag.observability import configure_tracing, metrics, shutdown_tracing
 from scrag.orchestration import ToolRegistry, calculator_tool
 from scrag.usage import UsageLedger, current_ledger, estimate_cost, track_usage
-from scrag.vectorstore.numpy_store import NumpyVectorStore
 
-from .conftest import FAKE_DIM, FakeChatClient, FakeEmbedder
+from .conftest import FakeChatClient, make_client, make_container
 
 MODEL = "qwen/qwen3.8-27b"  # the configured default for every agent
 
@@ -30,15 +26,7 @@ class MeteredChat(FakeChatClient):
 
 
 def _app(settings, sample_chunks, chat=None, **overrides):
-    for key, value in overrides.items():
-        setattr(settings, key, value)
-    embedder = FakeEmbedder()
-    store = NumpyVectorStore(dim=FAKE_DIM, path=settings.index_dir)
-    store.add(embedder.embed([c.text for c in sample_chunks]), sample_chunks)
-    container = build_container(
-        settings, embedder=embedder, store=store, chat_client=chat or FakeChatClient()
-    )
-    return TestClient(create_app(settings, container=container))
+    return make_client(make_container(settings, sample_chunks, chat, **overrides))
 
 
 # --- /metrics ----------------------------------------------------------------------------

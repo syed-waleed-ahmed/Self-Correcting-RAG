@@ -5,21 +5,13 @@ from __future__ import annotations
 from fastapi.testclient import TestClient
 
 from scrag.api import create_app
-from scrag.container import build_container
 from scrag.errors import LLMError
-from scrag.vectorstore.numpy_store import NumpyVectorStore
 
-from .conftest import FAKE_DIM, FakeChatClient, FakeEmbedder
+from .conftest import FakeChatClient, make_container
 
 
-def _app(settings, chat_client=None, chunks=None, store=None):
-    embedder = FakeEmbedder()
-    store = store or NumpyVectorStore(dim=FAKE_DIM, path=settings.index_dir)
-    if chunks:
-        store.add(embedder.embed([c.text for c in chunks]), chunks)
-    container = build_container(
-        settings, embedder=embedder, store=store, chat_client=chat_client or FakeChatClient()
-    )
+def _app(settings, chat_client=None, chunks=None):
+    container = make_container(settings, chunks, chat_client)
     return create_app(settings, container=container), container
 
 
