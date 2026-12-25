@@ -2,9 +2,9 @@
 
 The session's chunks are ranked twice in Postgres (pgvector cosine distance and
 full-text ``ts_rank_cd``) and fused with Reciprocal Rank Fusion, mirroring the
-in-process hybrid retriever. With ``include_samples`` that fused list is fused
-once more with the sample-corpus ranking, so each source counts as one ranking
-and neither drowns out the other.
+in-process hybrid retriever. Given a ``samples`` retriever, that fused list is
+fused once more with the sample-corpus ranking, so each source counts as one
+ranking and neither drowns out the other.
 """
 
 from __future__ import annotations

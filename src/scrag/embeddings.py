@@ -1,10 +1,10 @@
 """Text embedding abstraction.
 
 The rest of the system depends only on the :class:`Embedder` protocol, so the
-backend can be swapped (or faked in tests) without touching retrieval logic. The
-default implementation uses a local ``sentence-transformers`` model; importing
-torch is deferred until the first embedding call so the package stays importable
-without the heavy stack installed.
+backend can be swapped (or faked in tests) without touching retrieval logic. Two
+local backends run the same models: ``fastembed`` (ONNX Runtime, preferred when
+installed) and ``sentence-transformers`` (PyTorch). Both are imported on the first
+embedding call, so the package stays importable without either of them.
 
 Every embedding that reaches the vector store passes through
 :func:`embed_checked`, which verifies the real output shape against the

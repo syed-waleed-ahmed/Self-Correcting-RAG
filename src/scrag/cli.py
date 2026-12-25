@@ -237,7 +237,7 @@ def evaluate(
     configs: str = typer.Option(
         "baseline,hybrid,self_correcting,agent", help="Configurations for --compare."
     ),
-    answer_top_k: int = typer.Option(3, help="Chunks per answer in --compare (demo uses 3)."),
+    answer_top_k: int = typer.Option(3, help="Chunks per answer in --compare (demo uses 5)."),
     tpm: int = typer.Option(6000, help="Tokens-per-minute budget for --compare pacing."),
     retrieval: bool = typer.Option(
         True, "--retrieval/--no-retrieval", help="Also measure retrieval (needs labels)."

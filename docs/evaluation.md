@@ -107,8 +107,8 @@ To regenerate the reports (the embedding backend changes latency but not the
 vectors, see [Embedding backends](#embedding-backends)):
 
 ```bash
-python main.py eval --k 3 --output data/eval/reports/retrieval-k3.json
-python main.py eval --k 5 --output data/eval/reports/retrieval-k5.json
+scrag eval --k 3 --output data/eval/reports/retrieval-k3.json
+scrag eval --k 5 --output data/eval/reports/retrieval-k5.json
 python scripts/paired_bootstrap.py data/eval/reports/retrieval-k3.json data/eval/reports/retrieval-k5.json
 ```
 
