@@ -71,7 +71,7 @@ _ERRORS: dict[int | str, dict[str, Any]] = {
 }
 
 # Fields of a QueryResponse that describe one delivery, not the answer itself.
-_DELIVERY_FIELDS = {"cached", "cached_at", "cache_source", "conversation_id", "history_saved"}
+DELIVERY_FIELDS = {"cached", "cached_at", "cache_source", "conversation_id", "history_saved"}
 
 
 def _demo_limits(request: Request, query: str) -> None:
@@ -140,7 +140,8 @@ def _usage(raw: dict[str, Any] | None, prices: dict[str, dict[str, float]]) -> U
     )
 
 
-def _to_response(result: PipelineResult, prices: dict[str, dict[str, float]]) -> QueryResponse:
+def to_query_response(result: PipelineResult, prices: dict[str, dict[str, float]]) -> QueryResponse:
+    """The API's answer for one pipeline run, with its cost at ``prices``."""
     return QueryResponse(
         query=result.query,
         answer=result.answer,
@@ -377,7 +378,7 @@ def _answer(c: Container, plan: _QueryPlan, emit: Emit | None = None) -> QueryRe
             raise
         if result.attempts == 0:
             refund()  # nothing was retrieved, so no LLM call was made
-        response = _to_response(result, c.settings.llm_prices).model_copy(
+        response = to_query_response(result, c.settings.llm_prices).model_copy(
             update={"scope": body.scope}
         )
         if plan.fingerprint is not None:
@@ -385,7 +386,7 @@ def _answer(c: Container, plan: _QueryPlan, emit: Emit | None = None) -> QueryRe
                 body.query,
                 plan.top_k,
                 plan.fingerprint,
-                response.model_dump(exclude=_DELIVERY_FIELDS),
+                response.model_dump(exclude=DELIVERY_FIELDS),
             )
 
     if plan.session is not None:
