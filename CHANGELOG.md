@@ -6,6 +6,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- A document that contains an invisible line separator (U+2028, U+2029 or U+0085) no longer
+  makes the whole saved index unreadable. `scrag ingest` reported success, but after a restart
+  the index was empty. Indexes that are already saved can be read again without a new ingest.
+  `scrag eval` accepts these characters in its question files too.
+
 ## [0.7.4] - 2026-12-24
 
 ### Fixed

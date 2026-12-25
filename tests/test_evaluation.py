@@ -71,6 +71,16 @@ def test_load_golden_rejects_bad_lines(tmp_path):
         load_golden(golden)
 
 
+def test_load_golden_ends_a_line_only_at_a_newline(tmp_path):
+    golden = tmp_path / "g.jsonl"
+    item = '{"id": "1", "question": "one\u2028two\x85three", "relevant_sources": ["a"]}'
+    golden.write_bytes(f'{item}\r\n\r\n{{"id": "2"}}\r\n'.encode())
+    with pytest.raises(ValueError, match="g.jsonl:3"):  # the line number an editor shows
+        load_golden(golden)
+    golden.write_bytes(f"{item}\r\n".encode())
+    assert [i.question for i in load_golden(golden)] == ["one\u2028two\x85three"]
+
+
 def test_evaluate_answers_counts_corrections_and_coverage(settings, sample_chunks, tmp_path):
     golden = tmp_path / "g.jsonl"
     golden.write_text(
