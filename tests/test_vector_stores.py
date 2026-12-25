@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import threading
+from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 import pytest
@@ -169,26 +170,25 @@ def test_searches_never_observe_a_mixed_index(make_store, tmp_path):
     generations = [(_vectors(50, seed=s), _chunks(p, 50)) for s, p in ((1, "a"), (2, "b"))]
     store.replace(*generations[0])
 
-    errors: list[str] = []
-    stop = threading.Event()
+    finished = threading.Event()
 
-    def writer() -> None:
-        for i in range(200):
-            store.replace(*generations[i % 2])
-        stop.set()
+    def write() -> None:
+        try:
+            for i in range(200):
+                store.replace(*generations[i % 2])
+        finally:
+            finished.set()
 
-    def reader() -> None:
+    def read() -> set[str]:
+        """The generations that the searches found, "ab" if one found both."""
         query = _vectors(1, seed=7)
-        while not stop.is_set():
-            prefixes = {r.chunk.id[0] for r in store.search(query, 10)}
-            if len(prefixes) != 1:
-                errors.append(f"mixed result: {prefixes}")
+        found = set()
+        while not finished.is_set():
+            found.add("".join(sorted({r.chunk.id[0] for r in store.search(query, 10)})))
+        return found
 
-    threads = [threading.Thread(target=writer)] + [
-        threading.Thread(target=reader) for _ in range(4)
-    ]
-    for t in threads:
-        t.start()
-    for t in threads:
-        t.join(timeout=30)
-    assert not errors, errors[:3]
+    with ThreadPoolExecutor(max_workers=5) as pool:
+        readers = [pool.submit(read) for _ in range(4)]
+        pool.submit(write).result()
+        found = set().union(*(reader.result() for reader in readers))
+    assert found <= {"a", "b"}
