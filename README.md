@@ -204,7 +204,6 @@ cp .env.example .env                 # Windows: copy .env.example .env
 Optional extras: `.[local]` (torch-based embedder; same vectors, about twice the
 memory), `.[faiss]` (FAISS backend), `.[postgres]` (sessions, uploads, history),
 `.[auth]` (JWT admin auth), `.[dev]` (tests + lint), `.[all]`.
-VS Code users get a pre-wired interpreter/test config in `.vscode/settings.json`.
 
 > Get a free Groq API key at https://console.groq.com. Any OpenAI-compatible
 > endpoint works - set `SCRAG_LLM_BASE_URL` and the model names accordingly.

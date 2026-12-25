@@ -33,25 +33,15 @@ htmlcov/
 # --- Project data artifacts (rebuilt via `scrag ingest`) ------------------
 data/index/
 
-# --- Generated tooling output ---------------------------------------------
-# A local code-graph tool's output, regenerable and unused by the project.
-graphify-out/
-
 # --- Model / HuggingFace caches -------------------------------------------
 .cache/
 *.log
-
-# --- Editors / IDEs -------------------------------------------------------
-.idea/
-# Ignore local VS Code state but keep the shared interpreter/test config.
-.vscode/*
-!.vscode/settings.json
-*.swp
 
 # --- OS and scratch files -------------------------------------------------
 .DS_Store
 Thumbs.db
 desktop.ini
+*.swp
 *.bak
 *.tmp
 *.pid
