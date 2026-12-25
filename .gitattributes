@@ -10,18 +10,12 @@ data/docs/** text eol=lf
 data/eval/** text eol=lf
 data/demo/** text eol=lf
 
-# Shell scripts and container/CI files must keep LF even on Windows.
-*.sh text eol=lf
+# The image build must see LF even on Windows.
 Dockerfile text eol=lf
 
 # Binary assets: never diff or normalize.
 *.jpg binary
-*.jpeg binary
 *.png binary
-*.ico binary
-*.pdf binary
-*.npy binary
 
 # Generated files: collapse in diffs and keep out of language statistics.
 web/package-lock.json linguist-generated=true -diff
-graphify-out/** linguist-generated=true

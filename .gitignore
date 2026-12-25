@@ -1,33 +1,30 @@
 # --- Python ---------------------------------------------------------------
 __pycache__/
 *.py[cod]
-*$py.class
 *.egg-info/
-*.egg
 build/
 dist/
-.eggs/
-pip-wheel-metadata/
 .python-version
-.ipynb_checkpoints/
 
 # --- Virtual environments -------------------------------------------------
 .venv/
 venv/
-env/
-ENV/
 
-# --- Secrets / environment ------------------------------------------------
-# Never commit real secrets. Commit .env.example instead.
+# --- Secrets and keys (.env.example documents the variables) --------------
 .env
 .env.*
 !.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
 
 # --- Tooling caches / reports ---------------------------------------------
 .pytest_cache/
 .ruff_cache/
 .mypy_cache/
-.hypothesis/
 .coverage
 .coverage.*
 coverage.xml
@@ -49,33 +46,12 @@ graphify-out/
 # Ignore local VS Code state but keep the shared interpreter/test config.
 .vscode/*
 !.vscode/settings.json
-!.vscode/extensions.json
 *.swp
 
-# --- Misc -----------------------------------------------------------------
+# --- OS and scratch files -------------------------------------------------
+.DS_Store
+Thumbs.db
+desktop.ini
 *.bak
 *.tmp
 *.pid
-
-# --- OS-specific ----------------------------------------------------------
-.DS_Store
-Thumbs.db
-
-# Secrets, keys and machine-local settings: never commit them (.env.example documents the variables)
-*.pem
-*.key
-*.p12
-*.pfx
-id_rsa*
-id_ed25519*
-
-# OS, editor and log files
-desktop.ini
-
-# Node dependencies and build output
-node_modules/
-*.tsbuildinfo
-coverage/
-
-# Next.js build output
-.next/
