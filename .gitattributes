@@ -1,21 +1,12 @@
-# Normalize line endings: text files are stored with LF in the repository and
-# checked out natively, so a Windows checkout and the Linux image build see the
-# same bytes.
-* text=auto
+# Text files have LF in the repository and on every platform.
+# The recorded demo answers and the index depend on the exact bytes of the files in data/.
+* text=auto eol=lf
 
-# Keep sample documents, golden set and recorded demo answers byte-identical
-# across platforms: their content hashes must match between a Windows checkout
-# and the Linux image build (recorded answers are keyed by a corpus fingerprint).
-data/docs/** text eol=lf
-data/eval/** text eol=lf
-data/demo/** text eol=lf
-
-# The image build must see LF even on Windows.
-Dockerfile text eol=lf
-
-# Binary assets: never diff or normalize.
+# Never converted or shown as text.
 *.jpg binary
+*.npy binary
+*.pdf binary
 *.png binary
 
-# Generated files: collapse in diffs and keep out of language statistics.
-web/package-lock.json linguist-generated=true -diff
+# Generated: left out of the language statistics and folded in diffs.
+package-lock.json linguist-generated=true

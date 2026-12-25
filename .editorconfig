@@ -1,4 +1,4 @@
-# https://editorconfig.org - shared editor settings for every contributor.
+# Editor settings for every contributor: https://editorconfig.org
 root = true
 
 [*]
@@ -9,10 +9,14 @@ trim_trailing_whitespace = true
 indent_style = space
 indent_size = 2
 
-[*.py]
+[*.{py,pyi}]
 indent_size = 4
-max_line_length = 100
 
-[*.{md,markdown}]
-# Two trailing spaces are a Markdown line break.
+# Two spaces at the end of a line are a line break in Markdown.
+[*.md]
 trim_trailing_whitespace = false
+
+# Written by npm.
+[package-lock.json]
+indent_size = unset
+insert_final_newline = unset
