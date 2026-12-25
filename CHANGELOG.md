@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.7.6] - 2026-12-25
+
 ### Fixed
 
 - The agent's `sql_query` tool counts the rows of a subquery named in a `WITH` clause, and
@@ -700,7 +702,8 @@ deployable package with a REST API and CLI over a shared core.
 - Removed an f-string backslash that raised `SyntaxError` on Python < 3.12; the
   package now runs on Python 3.10+.
 
-[Unreleased]: https://github.com/syed-waleed-ahmed/Self-Correcting-RAG/compare/v0.7.5...HEAD
+[Unreleased]: https://github.com/syed-waleed-ahmed/Self-Correcting-RAG/compare/v0.7.6...HEAD
+[0.7.6]: https://github.com/syed-waleed-ahmed/Self-Correcting-RAG/compare/v0.7.5...v0.7.6
 [0.7.5]: https://github.com/syed-waleed-ahmed/Self-Correcting-RAG/compare/v0.7.4...v0.7.5
 [0.7.4]: https://github.com/syed-waleed-ahmed/Self-Correcting-RAG/compare/v0.7.3...v0.7.4
 [0.7.3]: https://github.com/syed-waleed-ahmed/Self-Correcting-RAG/compare/v0.7.2...v0.7.3

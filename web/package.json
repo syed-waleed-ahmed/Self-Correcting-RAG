@@ -1,6 +1,6 @@
 {
   "name": "scrag-web",
-  "version": "0.7.5",
+  "version": "0.7.6",
   "private": true,
   "description": "Web UI for SCRAG (Self-Correcting RAG): ask, upload documents, run the agent. Static export.",
   "scripts": {
