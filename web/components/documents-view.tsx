@@ -192,7 +192,7 @@ export function DocumentsView() {
 
         {!sessionLoaded ? null : !session ? (
           <div className="mt-2">
-            <p className="max-w-[44rem] leading-relaxed text-muted">
+            <p className="max-w-176 leading-relaxed text-muted">
               Start a private session to upload your own documents (TXT, Markdown, HTML, CSV, JSON, PDF or DOCX) and ask
               questions about them. Your session, uploads and history are deleted automatically after 24 hours, or
               immediately when you choose. Only the extracted text is stored. Please don&apos;t upload personal or
@@ -249,7 +249,7 @@ export function DocumentsView() {
                 setDragging(false);
                 void upload(Array.from(e.dataTransfer.files));
               }}
-              className={`flex flex-col items-center justify-center gap-3 rounded-[4px] border-2 border-dashed bg-sheet px-5 py-9 text-center ${
+              className={`flex flex-col items-center justify-center gap-3 rounded-sm border-2 border-dashed bg-sheet px-5 py-9 text-center ${
                 dragging ? "border-ink" : "border-line"
               }`}
             >
@@ -268,7 +268,7 @@ export function DocumentsView() {
                   >
                     Choose files
                   </button>
-                  <p className="max-w-[40rem] text-sm leading-relaxed text-muted">
+                  <p className="max-w-160 text-sm leading-relaxed text-muted">
                     {ACCEPT.join(" ")}, up to {formatBytes(maxBytes)} each; PDFs up to 50 pages
                   </p>
                 </>

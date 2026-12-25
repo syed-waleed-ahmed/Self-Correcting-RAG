@@ -40,7 +40,7 @@ export function AnswerSheet({ result, action }: { result: QueryResponse; action?
         </div>
         <Markdown text={result.answer} />
         {result.evaluation_explanation && (
-          <p className="mt-5 max-w-[42rem] text-[0.9375rem] leading-relaxed text-muted">
+          <p className="mt-5 max-w-2xl text-[0.9375rem] leading-relaxed text-muted">
             <span className="font-semibold text-ink">Evaluator:</span> {result.evaluation_explanation}
           </p>
         )}
@@ -53,13 +53,13 @@ export function AnswerSheet({ result, action }: { result: QueryResponse; action?
       <MarginRow margin={<span className="font-medium text-ink">About this run</span>}>
         <RunFacts result={result} />
         {result.cached && (
-          <p className="mt-4 max-w-[42rem] text-[0.9375rem] leading-relaxed text-muted">
+          <p className="mt-4 max-w-2xl text-[0.9375rem] leading-relaxed text-muted">
             This is the stored result of a real earlier execution, shown to save the free-tier AI quota. Use{" "}
             <span className="font-medium text-ink">Run live</span> to execute it again.
           </p>
         )}
         {action && <div className="mt-4">{action}</div>}
-        <p className="mt-4 max-w-[42rem] text-sm leading-relaxed text-muted">
+        <p className="mt-4 max-w-2xl text-sm leading-relaxed text-muted">
           Scored by an LLM judge against the retrieved context. It is a heuristic signal, not verification.
         </p>
       </MarginRow>
@@ -80,8 +80,8 @@ function DraftRow({ attempt, returned }: { attempt: Attempt; returned: number })
         </div>
       }
     >
-      <p className="flex max-w-[42rem] gap-2 text-[0.9375rem] leading-relaxed text-pencil">
-        <LoopGlyph className="mt-[3px]" />
+      <p className="flex max-w-2xl gap-2 text-[0.9375rem] leading-relaxed text-pencil">
+        <LoopGlyph className="mt-0.75" />
         <span>
           {attempt.evaluation_status === "ok" ? (
             <>
@@ -124,7 +124,7 @@ function RunFacts({ result }: { result: QueryResponse }) {
         .join(", ")
     : "";
   return (
-    <dl className="grid max-w-[42rem] grid-cols-[auto_minmax(0,1fr)] gap-x-5 gap-y-1.5 text-[0.9375rem]">
+    <dl className="grid max-w-2xl grid-cols-[auto_minmax(0,1fr)] gap-x-5 gap-y-1.5 text-[0.9375rem]">
       <dt className="text-muted">Searched</dt>
       <dd>{SCOPE_LABEL[result.scope ?? "samples"]}</dd>
       {cost.length > 0 && (
@@ -196,7 +196,7 @@ function SourceItem({ chunk, rank }: { chunk: ChunkView; rank: number }) {
             ))}
           </dl>
         </div>
-        <p className="mt-2 max-w-[42rem] whitespace-pre-line font-serif text-base leading-relaxed">{preview}</p>
+        <p className="mt-2 max-w-2xl whitespace-pre-line font-serif text-base leading-relaxed">{preview}</p>
         {text.length > 220 && (
           <button type="button" onClick={() => setOpen((v) => !v)} className={`mt-1.5 ${buttonClass.quiet}`} aria-expanded={open}>
             {open ? "Show less" : "Show full chunk"}

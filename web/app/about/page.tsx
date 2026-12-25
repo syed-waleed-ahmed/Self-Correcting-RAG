@@ -33,7 +33,7 @@ const RESULTS = [
   { k: 5, mode: "hybrid", recall: "0.992", hit: "1.000", mrr: "0.966", ndcg: "0.965" },
 ];
 
-const prose = "max-w-[44rem] leading-relaxed";
+const prose = "max-w-176 leading-relaxed";
 
 export default function AboutPage() {
   return (
@@ -47,7 +47,7 @@ export default function AboutPage() {
             <div className="col-span-2 col-start-3 mb-2">
               <p className="mb-1.5 text-center text-sm text-pencil">Below the threshold, the critique goes back</p>
               <div className="relative mx-[25%] h-5 rounded-t-[10px] border-x-[1.5px] border-t-[1.5px] border-mark">
-                <svg viewBox="0 0 10 8" className="absolute -bottom-1.5 -left-[5.5px] h-2 w-2.5 text-mark">
+                <svg viewBox="0 0 10 8" className="absolute -bottom-1.5 left-[-5.5px] h-2 w-2.5 text-mark">
                   <path d="M0 0h10L5 8z" fill="currentColor" />
                 </svg>
               </div>
@@ -83,7 +83,7 @@ export default function AboutPage() {
           60 labelled questions over the 16 sample documents, at k = 5. Every number was measured (2026-11-10) and can
           be reproduced with <code className="rounded-[3px] bg-sheet px-1 py-0.5 font-mono text-[0.875rem]">scrag eval</code>.
         </p>
-        <div className="max-w-[44rem] overflow-x-auto" tabIndex={0} role="region" aria-label="Retrieval quality table">
+        <div className="max-w-176 overflow-x-auto" tabIndex={0} role="region" aria-label="Retrieval quality table">
           <table className="w-full min-w-[20rem] border-b border-rule text-left text-sm sm:text-[0.9375rem]">
             <thead>
               <tr className="border-b border-ink">
@@ -109,7 +109,7 @@ export default function AboutPage() {
             </tbody>
           </table>
         </div>
-        <p className="mt-4 max-w-[44rem] text-[0.9375rem] leading-relaxed text-muted">
+        <p className="mt-4 max-w-176 text-[0.9375rem] leading-relaxed text-muted">
           Hybrid search helps most on questions with exact terms (lexical MRR from 0.883 to 0.938) at the same latency
           (under 3 ms). Two hard questions stay in the set as known weak spots.{" "}
           <a href={`${REPO}/blob/main/docs/evaluation.md`} className={buttonClass.link}>
@@ -134,7 +134,7 @@ export default function AboutPage() {
             system declined every time instead of hallucinating.
           </li>
         </ul>
-        <p className="mt-4 max-w-[44rem] text-[0.9375rem] leading-relaxed text-muted">
+        <p className="mt-4 max-w-176 text-[0.9375rem] leading-relaxed text-muted">
           Small samples (indicative), measured 2026-11-10 with one LLM judge plus keyword checks.{" "}
           <a href={`${REPO}/blob/main/docs/evaluation.md`} className={buttonClass.link}>
             Full results and caveats

@@ -111,7 +111,7 @@ export function HistoryPanel({
                   disabled={busyId !== null}
                   aria-label={`Delete conversation: ${c.title}`}
                   title="Delete conversation"
-                  className="mt-2 rounded-[4px] p-1.5 text-muted hover:bg-error-tint hover:text-error"
+                  className="mt-2 rounded-sm p-1.5 text-muted hover:bg-error-tint hover:text-error"
                 >
                   <CrossGlyph />
                 </button>

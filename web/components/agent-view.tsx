@@ -82,7 +82,7 @@ export function AgentView() {
           </h1>
           <span className="text-sm text-muted">Uses 2 of today&apos;s live runs</span>
         </div>
-        <p className="mt-2 max-w-[44rem] leading-relaxed text-muted">
+        <p className="mt-2 max-w-176 leading-relaxed text-muted">
           A bounded agent: a planner picks tools (document search, a safe calculator, read-only SQL over a catalog of
           the knowledge base), the tools run in parallel, a writer answers only from the tools&apos; evidence with
           citations, and the evaluator verifies the answer, allowing one correction. Hard limits apply to steps, LLM
@@ -230,20 +230,20 @@ function AgentResult({ result }: { result: AgentRunResult }) {
           {result.answer ? (
             <Markdown text={result.answer} />
           ) : (
-            <p className="max-w-[42rem] leading-relaxed">
+            <p className="max-w-2xl leading-relaxed">
               {result.status === "awaiting_approval"
                 ? `The plan needs a sensitive tool (${result.pending_approval.map((s) => s.tool).join(", ")}), which only the operator can approve. Nothing ran.`
                 : (result.error ?? "No answer was produced.")}
             </p>
           )}
           {v?.explanation && (
-            <p className="mt-5 max-w-[42rem] text-[0.9375rem] leading-relaxed text-muted">
+            <p className="mt-5 max-w-2xl text-[0.9375rem] leading-relaxed text-muted">
               <span className="font-semibold text-ink">Evaluator:</span> {v.explanation}
             </p>
           )}
         </MarginRow>
         <MarginRow margin={<span className="font-medium text-ink">Usage and limits</span>}>
-          <dl className="grid max-w-[42rem] grid-cols-[auto_minmax(0,1fr)] gap-x-5 gap-y-1.5 text-[0.9375rem]">
+          <dl className="grid max-w-2xl grid-cols-[auto_minmax(0,1fr)] gap-x-5 gap-y-1.5 text-[0.9375rem]">
             <dt className="text-muted">Tokens</dt>
             <dd>{result.usage.total_tokens?.toLocaleString() ?? "n/a"}</dd>
             <dt className="text-muted">LLM calls</dt>
@@ -263,7 +263,7 @@ function AgentResult({ result }: { result: AgentRunResult }) {
             <dt className="text-muted">Time limit</dt>
             <dd>{result.limits.timeout_s ?? "?"} s</dd>
           </dl>
-          <p className="mt-4 max-w-[42rem] text-sm leading-relaxed text-muted">
+          <p className="mt-4 max-w-2xl text-sm leading-relaxed text-muted">
             Scored by an LLM judge against the evidence: a heuristic, not proof.
           </p>
         </MarginRow>
@@ -299,7 +299,7 @@ function AgentResult({ result }: { result: AgentRunResult }) {
                     )}
                   </div>
                   {step.purpose && <p className="mt-1 text-[0.9375rem] text-muted">{step.purpose}</p>}
-                  <pre className="mt-2 overflow-x-auto rounded-[4px] border border-rule bg-sheet px-3 py-2 font-mono text-sm">
+                  <pre className="mt-2 overflow-x-auto rounded-sm border border-rule bg-sheet px-3 py-2 font-mono text-sm">
                     {JSON.stringify(step.input)}
                   </pre>
                   {executed?.call.error && <p className="mt-1.5 text-sm text-error">{executed.call.error}</p>}
@@ -320,7 +320,7 @@ function AgentResult({ result }: { result: AgentRunResult }) {
                 </span>
                 <div className="min-w-0">
                   <span className="break-all font-semibold">{item.source}</span>
-                  <p className="mt-1 line-clamp-3 max-w-[42rem] font-serif text-base leading-relaxed text-ink">
+                  <p className="mt-1 line-clamp-3 max-w-2xl font-serif text-base leading-relaxed text-ink">
                     {item.text}
                   </p>
                 </div>
