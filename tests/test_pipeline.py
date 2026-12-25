@@ -52,7 +52,7 @@ def test_keeps_best_attempt_not_last(settings, sample_chunks):
 
     assert result.answer == "good first answer"
     assert result.evaluation_score == 0.5
-    assert result.attempts == 2  # attempts executed (was: number of the winner)
+    assert result.attempts == 2  # attempts executed, not the number of the winner
     assert result.best_attempt == 1  # the returned answer came from attempt 1
     assert [a.score for a in result.attempt_history] == [0.5, 0.3]
     assert result.evaluation_status == "below_threshold"

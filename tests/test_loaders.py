@@ -1,4 +1,4 @@
-"""Document format loaders and ingestion limits (Phase 2)."""
+"""Document format loaders and ingestion limits."""
 
 from __future__ import annotations
 

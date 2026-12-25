@@ -1,4 +1,4 @@
-"""Phase 6: the answer-quality comparison harness (fakes only, no network)."""
+"""The answer-quality comparison harness (fakes only, no network)."""
 
 from __future__ import annotations
 

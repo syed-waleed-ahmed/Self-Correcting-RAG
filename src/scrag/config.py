@@ -183,7 +183,7 @@ class Settings(BaseSettings):
     # them correctly (docs/evaluation.md), for about 40% more tokens per answer.
     demo_top_k: int = Field(default=5, ge=1, le=20)
 
-    # --- Persistence: sessions, uploads, history, jobs (Phase 4) --------------------
+    # --- Persistence: sessions, uploads, history, jobs ------------------------------
     # Unset (default) keeps the API stateless: sample-corpus Q&A works without a
     # database, and the session/upload/history endpoints answer 503
     # `persistence_disabled`. Any Postgres with pgvector works (Supabase: use the
@@ -224,7 +224,7 @@ class Settings(BaseSettings):
     auth_audience: str = "authenticated"
     admin_subjects: list[str] = Field(default_factory=list)
 
-    # --- Observability (Phase 6) -----------------------------------------------------
+    # --- Observability ---------------------------------------------------------------
     # OpenTelemetry tracing: "none" (default), "console" or "otlp" (configure the
     # collector with the standard OTEL_EXPORTER_OTLP_* variables). Needs [otel].
     otel_exporter: Literal["none", "console", "otlp"] = "none"

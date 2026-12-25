@@ -1,4 +1,4 @@
-"""Phase 6: Prometheus metrics, usage/timing reporting and OpenTelemetry spans."""
+"""Prometheus metrics, usage/timing reporting and OpenTelemetry spans."""
 
 from __future__ import annotations
 

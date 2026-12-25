@@ -1,4 +1,4 @@
-"""Phase 7 agent tools: read-only SQL (sql_query) and SSRF-safe fetching (web_fetch)."""
+"""Agent tools: read-only SQL (sql_query) and SSRF-safe fetching (web_fetch)."""
 
 from __future__ import annotations
 

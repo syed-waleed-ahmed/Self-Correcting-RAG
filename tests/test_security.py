@@ -1,4 +1,4 @@
-"""Phase 7 hardening: upload sniffing, request limits, headers, secrets, quotas."""
+"""Hardening: upload sniffing, request limits, headers, secrets, quotas."""
 
 from __future__ import annotations
 

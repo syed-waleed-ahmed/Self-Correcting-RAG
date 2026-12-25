@@ -1,4 +1,4 @@
-"""Server-Sent Events for long-running requests (D8).
+"""Server-Sent Events for long-running requests.
 
 The pipeline and the agent are synchronous and take seconds, so a streaming
 endpoint runs the work on a thread and relays its progress through a queue:

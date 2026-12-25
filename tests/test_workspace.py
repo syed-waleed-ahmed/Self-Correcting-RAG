@@ -1,4 +1,4 @@
-"""Phase 4 behaviour that needs no running database: disabled persistence, a
+"""Workspace behaviour that needs no running database: disabled persistence, a
 database that is down, upload guards and input sanitization."""
 
 from __future__ import annotations

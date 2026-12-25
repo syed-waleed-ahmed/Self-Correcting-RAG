@@ -1,4 +1,4 @@
-"""Postgres-backed persistence: sessions, uploads, history, jobs and quotas (Phase 4).
+"""Postgres-backed persistence: sessions, uploads, history, jobs and quotas.
 
 Optional: the API runs without it (``SCRAG_DATABASE_URL`` unset), and only the
 session, upload and history endpoints need it. Requires the ``postgres`` extra.

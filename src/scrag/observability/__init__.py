@@ -1,4 +1,4 @@
-"""Observability: Prometheus metrics and optional OpenTelemetry tracing (Phase 6)."""
+"""Observability: Prometheus metrics and optional OpenTelemetry tracing."""
 
 from . import metrics
 from .tracing import configure_tracing, set_attributes, shutdown_tracing, span, tracing_enabled

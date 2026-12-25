@@ -1,4 +1,4 @@
-"""Tool registry, bounded agent workflow, usage accounting and agent API (Phase 3)."""
+"""Tool registry, bounded agent workflow, usage accounting and agent API."""
 
 from __future__ import annotations
 

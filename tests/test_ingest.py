@@ -1,4 +1,4 @@
-"""Ingestion tests: incremental upsert, dedup, and failure handling (Phase 1)."""
+"""Ingestion tests: incremental upsert, dedup, and failure handling."""
 
 from __future__ import annotations
 
@@ -45,7 +45,6 @@ def test_reset_rebuilds_index(store, docs):
 
 
 def test_reingest_without_reset_does_not_duplicate(store, docs):
-    """Regression: reset=false used to append every chunk again."""
     _run(store, docs, reset=True)
     generation = store.generation
 

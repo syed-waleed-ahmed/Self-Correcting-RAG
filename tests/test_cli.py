@@ -36,7 +36,7 @@ def test_query_without_llm_key_fails_cleanly(isolated_env):
 
 
 def test_settings_accept_field_names_from_code():
-    """Regression: Settings(llm_api_key=...) used to be silently ignored."""
+    """A validation alias alone would make pydantic ignore the field's own name."""
     from scrag.config import Settings
 
     assert Settings(_env_file=None, llm_api_key="from-code").llm_api_key == "from-code"

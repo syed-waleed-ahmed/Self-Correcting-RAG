@@ -1,4 +1,4 @@
-"""API error contract, request IDs and multi-worker consistency (Phase 1)."""
+"""API error contract, request IDs and multi-worker consistency."""
 
 from __future__ import annotations
 
@@ -144,7 +144,7 @@ def test_unauthorized_uses_error_contract(settings, sample_chunks):
         )
     _assert_error(resp, 401, "unauthorized")
     assert resp.headers["WWW-Authenticate"] == "Bearer"
-    assert non_ascii.status_code == 401  # used to raise TypeError -> 500
+    assert non_ascii.status_code == 401  # not a TypeError from the comparison
 
 
 def test_worker_sees_index_ingested_by_another_worker(settings):

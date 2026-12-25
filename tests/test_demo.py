@@ -1,4 +1,4 @@
-"""Demo-mode protections, answer caching and the v1 API (Phase 2b)."""
+"""Demo-mode protections, answer caching and the v1 API."""
 
 from __future__ import annotations
 
@@ -255,8 +255,7 @@ def test_forwarded_ip_uses_trusted_hop(settings, sample_chunks):
 
 
 def test_demo_read_endpoints_are_public_even_with_operator_token(settings, sample_chunks):
-    """Regression (found on the first live deploy): the operator token must not
-    lock anonymous visitors out of /search and /query in demo mode."""
+    """The operator token must not lock anonymous visitors out of /search and /query."""
     client, _, _ = _client(
         settings,
         sample_chunks,

@@ -159,8 +159,8 @@ def _to_response(result: PipelineResult, prices: dict[str, dict[str, float]]) ->
 def _session_for(request: Request, scope: Scope) -> tuple[SessionRecord | None, bool]:
     """The caller's session (if a token was sent) and whether history is degraded.
 
-    Sample-corpus questions must keep working while the database is down (D2),
-    so for ``scope="samples"`` an unavailable database only means the turn
+    Sample-corpus questions must keep working while the database is down, so
+    for ``scope="samples"`` an unavailable database only means the turn
     can't be saved; the other scopes need the database and fail with 503.
     """
     if get_container(request).persistence is None:

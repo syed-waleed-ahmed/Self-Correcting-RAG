@@ -1,4 +1,4 @@
-"""Phase 5: progress events and the Server-Sent Events endpoints."""
+"""Progress events and the Server-Sent Events endpoints."""
 
 from __future__ import annotations
 

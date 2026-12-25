@@ -74,7 +74,7 @@ class QueryTooLongError(ScragError, ValueError):
     public_message = "The query is too long for the demo."
 
 
-# --- Sessions, uploads and persistence (Phase 4) ------------------------------------
+# --- Sessions, uploads and persistence ----------------------------------------------
 class SessionRequiredError(ScragError):
     code = "session_required"
     http_status = 401

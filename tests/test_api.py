@@ -116,7 +116,7 @@ def test_api_auth_enforced_when_token_configured(settings, sample_chunks):
 
 
 def test_bare_api_url_opens_the_docs(settings):
-    # The README links the bare API URL; it used to answer 404 not_found.
+    # The README links the bare API URL.
     with _client(settings) as client:
         response = client.get("/", follow_redirects=False)
         docs = client.get("/", follow_redirects=True)

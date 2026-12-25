@@ -1,4 +1,4 @@
-"""Regression tests for the self-correction loop's semantics (Phase 1)."""
+"""The self-correction loop: which attempt is returned, and what each attempt sees."""
 
 from __future__ import annotations
 

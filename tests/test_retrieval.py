@@ -1,4 +1,4 @@
-"""BM25, Reciprocal Rank Fusion and the hybrid retriever (Phase 2)."""
+"""BM25, Reciprocal Rank Fusion and the hybrid retriever."""
 
 from __future__ import annotations
 

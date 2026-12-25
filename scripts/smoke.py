@@ -7,7 +7,7 @@ Usage:
 
 Waits for a sleeping free-tier instance to wake up (up to --wake-timeout seconds),
 then checks health, the demo info, retrieval, validation, the error contract and
-the Phase 7 hardening (security headers, the body cap, each visitor's reported
+the hardening (security headers, the body cap, each visitor's reported
 share of the budget, the read-only SQL tool).
 ``--live-query`` additionally runs one sample question through /query (a
 recorded sample answer is fine; it must not be an error). ``--flood-check``

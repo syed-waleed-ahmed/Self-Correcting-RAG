@@ -1,6 +1,6 @@
 """Postgres connection management.
 
-Design constraints (free tier, see TARGET_ARCHITECTURE D2/D3):
+Design constraints of the free tier:
 
 * **The API must start without the database.** A paused free-tier project or a
   network blip must never break sample-corpus Q&A, so nothing here connects at

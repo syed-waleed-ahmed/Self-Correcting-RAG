@@ -1,4 +1,4 @@
-"""Session-scoped routes (Phase 4): sessions, uploads, jobs, conversation history.
+"""Session-scoped routes: sessions, uploads, jobs, conversation history.
 
 All of them need a configured database (else 503 ``persistence_disabled``) and,
 except ``POST /sessions``, an ``X-Session-Token``. Resources of other sessions

@@ -1,4 +1,4 @@
-"""Phase 4 persistence against a real Postgres + pgvector (needs TEST_DATABASE_URL).
+"""Persistence against a real Postgres + pgvector (needs TEST_DATABASE_URL).
 
 Acceptance criteria covered here:
 * data survives a backend restart;
