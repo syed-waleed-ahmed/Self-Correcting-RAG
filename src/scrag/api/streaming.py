@@ -54,8 +54,8 @@ def sse_response(work: Callable[[Emit], Any]) -> StreamingResponse:
         except ScragError as exc:
             log_failure(exc, "in stream")
             body = {**error_body(exc.code, exc.public_message), "status": exc.http_status}
-            if "Retry-After" in exc.headers:
-                body["retry_after"] = int(exc.headers["Retry-After"])
+            if exc.retry_after is not None:
+                body["retry_after"] = exc.retry_after
             events.put(("error", body))
         except Exception:
             logger.exception("Unhandled error in stream")
