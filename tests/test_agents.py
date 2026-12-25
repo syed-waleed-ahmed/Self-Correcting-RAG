@@ -80,6 +80,13 @@ def test_evaluator_parses_score_and_explanation():
     assert result.explanation == "grounded"
 
 
+def test_evaluator_without_an_explanation_reports_none():
+    client = FakeChatClient(evaluator='{"score": 1.0, "explanation": null}')
+    result = EvaluatorAgent(client, model="m").evaluate("q", "answer", [_rc("ctx")])
+    assert result.score == 1.0
+    assert result.explanation == ""
+
+
 def test_evaluator_handles_unparseable_output():
     client = FakeChatClient(evaluator="totally not json")
     agent = EvaluatorAgent(client, model="m")

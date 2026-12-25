@@ -13,6 +13,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   such as `WITH s AS (SELECT DISTINCT source FROM chunks) SELECT count(*) FROM s`.
 - Keyword search remembers at most 10,000 characters. Questions made of ever new Unicode
   characters could fill about 78 MB of the server's memory, which nothing released.
+- An evaluator that gives no explanation (`null`) no longer makes the answer's explanation
+  read "None", which was also sent to the generator as the critique.
 
 ## [0.7.5] - 2026-12-25
 

@@ -80,5 +80,5 @@ class EvaluatorAgent:
                 explanation="The evaluator's output could not be parsed into a score.",
                 status="invalid",
             )
-        explanation = str(obj.get("explanation", "")).strip()[:MAX_EXPLANATION_CHARS]
+        explanation = str(obj.get("explanation") or "").strip()[:MAX_EXPLANATION_CHARS]
         return Evaluation(score=score, explanation=explanation)
