@@ -32,7 +32,7 @@ alternative: use its transaction pooler URL on port 6543.
 
 ## Design decisions
 
-- **The database is optional and never on the startup path (extends D2).**
+- **The database is optional and never on the startup path (extends ADR 0002).**
   - Building the container connects nowhere.
   - The pool keeps no idle connections (`min_size=0`).
   - The first use connects and migrates.
@@ -80,7 +80,7 @@ alternative: use its transaction pooler URL on port 6543.
     work resumes after a restart.
   - Delivery is at-least-once, so handlers are idempotent: ingestion replaces
     a document's chunks.
-- **Vector search is an exact scan per session, not HNSW (revises D3).**
+- **Vector search is an exact scan per session, not HNSW as first planned.**
   - A session holds at most a few hundred chunks.
   - An HNSW index would post-filter by `session_id` and could silently return
     fewer than k results.
@@ -109,5 +109,4 @@ alternative: use its transaction pooler URL on port 6543.
   later increment.
 - A job is lost only if every attempt fails. Its document is then marked
   `failed` with a stable error code.
-- Database load is bounded by the document cap. Measured numbers belong in the
-  evidence log once deployed.
+- Database load is bounded by the document cap.

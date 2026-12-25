@@ -1,4 +1,4 @@
-# Free-Tier Service Matrix
+# Free-tier service matrix
 
 Everything below was checked against official vendor pages on **2026-11-10**.
 V means the number was confirmed on an official page. U means it could not be
@@ -60,7 +60,7 @@ tiers change without notice: re-verify before each deployment (see
 - **Sources:** https://render.com/docs/free, https://render.com/docs/docker,
   https://render.com/pricing
 
-### Neon Free (Postgres, pgvector): chosen for Phase 4 (checked 2026-11-10)
+### Neon Free (Postgres, pgvector): in use (checked 2026-11-10)
 
 - **Quotas (V, Neon FAQ updated 2026-10-01):**
   - 100 CU-hours of compute per project per month

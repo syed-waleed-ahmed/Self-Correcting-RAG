@@ -169,7 +169,7 @@ export default function AboutPage() {
       </div>
 
       <p className="leading-relaxed">
-        Source code, architecture decisions and the roadmap are on{" "}
+        Source code and architecture decisions are on{" "}
         <a href={REPO} className={buttonClass.link}>
           GitHub
         </a>{" "}

@@ -424,7 +424,7 @@ data/docs/             the sample documents that `scrag ingest` indexes
 data/eval/             golden dataset for `scrag eval`
 data/demo/             recorded sample answers served by the demo
 docs/                  evaluation, deployment, threat model, load testing,
-                       decisions (ADRs), planning
+                       decisions (ADRs), risks and free-tier limits (planning/)
 tests/                 pytest suite (fakes; no network or torch)
 ```
 
@@ -459,10 +459,8 @@ unless their dependency is present, and CI runs both:
 
 The test suite injects a fake embedder and a scriptable fake LLM client, so it
 runs with no API key, no network, and no torch - the same path CI uses on Python
-3.10, 3.11 and 3.12. See [CONTRIBUTING.md](CONTRIBUTING.md) for the full workflow,
-[CHANGELOG.md](CHANGELOG.md) for release notes, and
-[docs/planning/](docs/planning/) for the audit and roadmap toward a hosted
-platform.
+3.10, 3.11 and 3.12. See [CONTRIBUTING.md](CONTRIBUTING.md) for the full workflow
+and [CHANGELOG.md](CHANGELOG.md) for release notes.
 
 ## Scaling notes
 
@@ -485,8 +483,7 @@ Contributions are welcome: bug reports, documentation fixes, new retrieval or
 embedding backends, evaluation data, and UI work.
 - Start with [CONTRIBUTING.md](CONTRIBUTING.md): setup, the checks CI runs, and
   conventions.
-- Read the architecture decisions in [docs/decisions/](docs/decisions/) and the
-  roadmap in [docs/planning/](docs/planning/IMPLEMENTATION_ROADMAP.md).
+- Read the architecture decisions in [docs/decisions/](docs/decisions/).
 - Taking part means following the [code of conduct](CODE_OF_CONDUCT.md).
 - Report security issues privately ([SECURITY.md](SECURITY.md)).
 

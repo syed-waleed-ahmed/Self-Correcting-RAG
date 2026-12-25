@@ -7,7 +7,7 @@
   then up to two generate-and-grade attempts. An agent run takes longer.
 - A blank spinner hides the most interesting part of the system: the
   self-correction loop.
-- D8 chose Server-Sent Events.
+- Server-Sent Events need only plain HTTP, no WebSocket infrastructure.
 
 **Decision.**
 - `POST /query/stream` and `POST /agent/run/stream` return

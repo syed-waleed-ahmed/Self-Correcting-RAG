@@ -1,8 +1,10 @@
-# Risk Register
+# Risk register
 
 Last reviewed: 2026-11-11.
 - Likelihood and impact are each rated L (low), M (medium) or H (high).
 - Status: Open, Mitigated (controls in place) or Accepted (risk taken knowingly).
+- Phases are the steps in which the project was built: 1 and 2 were released in
+  0.2.0, 3 and 4 in 0.3.0, 5 to 7 in 0.4.0.
 
 ## Platform and cost
 
@@ -13,7 +15,7 @@ Last reviewed: 2026-11-11.
 | R3 | Groq quotas (per model, per org) are exhausted by demo traffic or abuse | H | H | Implemented: per-IP token bucket, each client's daily share (10 live runs, Phase 7), global daily budget (30), recorded sample answers, TTL answer cache, batched guardrail, `top_k=5` (raised from 3 after measurement: about 2.5k tokens per answer), quota-reached UX, and automatic fallback to a second free Groq model (`SCRAG_LLM_FALLBACK_MODELS`; quotas are per model). Each client's share is persisted, so sleeps don't reset it | Mitigated |
 | R4 | Groq retires a configured model with little notice (happened 2026-08-16 and 2026-09-14) | H | H | Model IDs in config; a retired model (404 or `model_decommissioned`) falls back to `SCRAG_LLM_FALLBACK_MODELS` automatically (verified against Groq's real error); the daily live check flags a broken demo; re-check before each deploy | Mitigated |
 | R5 | A card on file lets Render bill bandwidth/build overage automatically ($0.15/GB beyond 5 GB) | M | M | No card is on file (Render billing page, checked 2026-11-11), so overage can't be billed; keep API responses small; monthly usage check (`COST_ZERO_VERIFICATION.md`) | Mitigated (verified 2026-11-11) |
-| R6 | Adding a card to Upstash switches it to pay-as-you-go | L | M | Redis isn't used (D5); if ever used, no card | Mitigated |
+| R6 | Adding a card to Upstash switches it to pay-as-you-go | L | M | Redis isn't used (ADR 0005); if ever used, no card | Mitigated |
 | R7 | Free tiers change terms (e.g. HF Spaces Docker and Koyeb became paid) | M | H | Re-verify the matrix before every deploy; keep the provider-agnostic seams so a host swap is configuration, not code | Open |
 | R8 | Render's 750 h/month or 5 GB bandwidth runs out and free services are suspended until month end | L | M | One instance-hour service (the static site uses none); monitor usage. On 2026-11-11: 236.85 of 750 instance hours, 6 MB of 5 GB bandwidth, 14 of 500 pipeline minutes. Even an API awake all month uses 720 h | Monitored |
 | R9 | Vercel Hobby forbids commercial use | L | M | Keep the demo non-commercial (no ads, no paid work through it) | Accepted |
@@ -26,7 +28,7 @@ Last reviewed: 2026-11-11.
 | --- | --- | --- | --- | --- | --- |
 | R11 | An LLM-as-judge score is mistaken for verification | M | H | `evaluation_status` wording; docs state it is heuristic; citation checks (Phase 3); offline golden-set evaluation (Phase 2/6) | Partly mitigated (Phase 1 wording) |
 | R12 | "Advanced RAG" gives no measurable improvement | M | M | Eval harness before retrieval changes (Phase 2); publish only measured deltas | Open |
-| R13 | Scope creep (11 agents, full RBAC, 11 pages) leaves many half-finished features | H | H | Reduced roster (D7); walking skeleton first; phase gates; "done" requires evidence | Open |
+| R13 | Scope creep (11 agents, full RBAC, 11 pages) leaves many half-finished features | H | H | Reduced roster (ADR 0012); walking skeleton first; phase gates; "done" requires evidence | Open |
 | R14 | A reasoning model silently breaks the guardrail via empty output under small token budgets | M | M | `SCRAG_GUARDRAIL_MAX_TOKENS`; `<think>` stripping; fail-open with `guardrail_score=null` and a warning log | Mitigated (Phase 1) |
 | R15 | Reranking or embedding on 0.1 CPU is too slow for a usable demo | M | M | Reranker optional and off by default. Measured in Phase 7 load tests at `--cpus 0.1`: with ONNX Runtime's default thread per core, 10 busy users saw search at 990 / 2,300 ms (median / p95). The image now runs one thread: 7 / 120 ms, live answers 1.0 / 1.2 s, no failures (docs/load-testing.md) | Mitigated (Phase 7, measured in CI) |
 

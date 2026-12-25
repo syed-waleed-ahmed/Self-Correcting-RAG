@@ -1,4 +1,4 @@
-# Cost-Zero Verification
+# Cost-zero verification
 
 Goal: EUR 0 per month, with no billing mechanism able to charge silently.
 
