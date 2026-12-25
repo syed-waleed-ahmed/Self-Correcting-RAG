@@ -16,6 +16,7 @@ const config: NextConfig = {
   reactStrictMode: true,
   images: { unoptimized: true },
   poweredByHeader: false,
+  agentRules: false, // `next dev` would write an AGENTS.md
 };
 
 export default config;
