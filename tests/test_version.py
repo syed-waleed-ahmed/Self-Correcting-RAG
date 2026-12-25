@@ -1,7 +1,7 @@
-"""The release version is written in several files; they must all agree.
+"""The release version and its date are written in several files; they must all agree.
 
-0.5.0 shipped with ``CITATION.cff`` still at 0.4.0, so GitHub's "Cite this
-repository" gave the old version. Bump every file below in a release PR.
+GitHub's "Cite this repository" reads ``CITATION.cff``, which is easy to forget.
+Bump every file below in a release PR.
 """
 
 from __future__ import annotations
@@ -42,3 +42,8 @@ def _declared_versions() -> dict[str, str]:
 @pytest.mark.parametrize("source", list(_declared_versions()))
 def test_version_matches_package(source: str) -> None:
     assert _declared_versions()[source] == scrag.__version__
+
+
+def test_citation_has_the_date_of_the_newest_release() -> None:
+    released = _match("CHANGELOG.md", r"^## \[\d+\.\d+\.\d+\] - (\d{4}-\d{2}-\d{2})")
+    assert _match("CITATION.cff", r'^date-released: "([^"]+)"') == released
