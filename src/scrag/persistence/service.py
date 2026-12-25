@@ -5,11 +5,9 @@ from __future__ import annotations
 import uuid
 from dataclasses import dataclass
 
-import numpy as np
-
 from ..chunking import Chunker
 from ..config import Settings
-from ..embeddings import Embedder, embed_checked
+from ..embeddings import Embedder, embed_in_batches
 from ..logging_config import get_logger
 from ..retriever import SupportsRetrieve
 from .budget import purge_client_counters
@@ -90,12 +88,8 @@ def ingest_document_handler(
             raise PermanentJobError("empty_document")
         if len(pieces) > settings.document_max_chunks:
             raise PermanentJobError("document_too_long")
-        batch = settings.embedding_batch_size
-        vectors = np.vstack(
-            [
-                embed_checked(embedder, pieces[i : i + batch], settings.embedding_dim)
-                for i in range(0, len(pieces), batch)
-            ]
+        vectors = embed_in_batches(
+            embedder, pieces, settings.embedding_dim, settings.embedding_batch_size
         )
         stored = documents.store_chunks(
             document_id, pieces, vectors, embedding_model=settings.embedding_model

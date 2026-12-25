@@ -25,7 +25,7 @@ from pathlib import Path
 import numpy as np
 
 from .chunking import Chunker
-from .embeddings import Embedder, embed_checked
+from .embeddings import Embedder, embed_in_batches
 from .errors import DocumentsNotFoundError, NoDocumentsError
 from .loaders import SUPPORTED_SUFFIXES, LoaderError, extract_text
 from .logging_config import get_logger
@@ -154,7 +154,8 @@ def ingest(
     )
 
     if reset or new_chunks:
-        new_vectors = _embed_in_batches(embedder, new_chunks, store.dim, batch_size)
+        texts = [chunk.text for chunk in new_chunks]
+        new_vectors = embed_in_batches(embedder, texts, store.dim, batch_size)
         store.replace(np.vstack([kept_vectors, new_vectors]), kept_chunks + new_chunks)
         store.save()
 
@@ -166,13 +167,3 @@ def ingest(
         updated_documents=updated,
         skipped_documents=skipped,
     )
-
-
-def _embed_in_batches(
-    embedder: Embedder, chunks: list[Chunk], dim: int, batch_size: int
-) -> np.ndarray:
-    batches = [
-        embed_checked(embedder, [c.text for c in chunks[start : start + batch_size]], dim)
-        for start in range(0, len(chunks), batch_size)
-    ]
-    return np.vstack(batches) if batches else np.zeros((0, dim), dtype="float32")
