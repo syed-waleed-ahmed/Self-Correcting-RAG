@@ -87,10 +87,14 @@ alternative: use its transaction pooler URL on port 6543.
   - Rows record their embedding model, and searches filter on it, so a model
     change never compares vectors from different spaces.
 - **Keyword search uses Postgres full text.** Terms are OR-ed and ranked with
-  `ts_rank_cd`. Terms come from the BM25 tokenizer, reduced to `[a-z0-9]`, so
-  no `tsquery` operator can be injected. The dense and keyword rankings are
-  fused with RRF. `scope=all` fuses the session's ranking with the sample
-  corpus, so each counts as one list.
+  `ts_rank_cd`. Terms come from the BM25 tokenizer's word splitter, reduced to
+  letters, digits and their combining marks, so no `tsquery` operator can be
+  injected. The dense and keyword rankings are fused with RRF. `scope=all`
+  fuses the session's ranking with the sample corpus, so each counts as one
+  list.
+  - Postgres does not split text without spaces between words (Chinese,
+    Japanese, Thai): there a term matches only a whole phrase between
+    punctuation marks. Such questions rely on the dense ranking.
 - **The daily budget lives in Postgres.**
   - The in-process budget reset on every free-tier restart, so "30 per day"
     meant "30 per wake-up".

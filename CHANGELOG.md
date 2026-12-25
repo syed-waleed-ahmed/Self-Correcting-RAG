@@ -17,6 +17,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   numbers and keyword search did not find the words. Each term and definition of a list has a
   line of its own. HTML files that are already indexed need a new `scrag ingest`; delete
   uploaded ones and upload them again.
+- Keyword search finds words in every script. For Russian, Greek, Urdu, Chinese and all other
+  text outside a-z it found nothing, and it cut words with accents into pieces, so "Größe"
+  also matched "Straße". Text without spaces between words, such as Chinese, Japanese or Thai,
+  is matched by pairs of characters. In uploaded documents, where Postgres does this search,
+  such text is found only by a whole phrase between two punctuation marks. English text is
+  searched as before, and saved indexes need no new ingest.
 
 ## [0.7.4] - 2026-12-24
 

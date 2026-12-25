@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import math
 import re
+import unicodedata
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -17,7 +18,7 @@ from typing import Any
 import numpy as np
 
 from ..errors import NotFoundError, SessionQuotaExceededError, StorageFullError
-from ..sparse import tokenize
+from ..sparse import split_words
 from .database import Database
 from .jobs import JobQueue
 from .records import DocumentRecord
@@ -37,16 +38,19 @@ def vector_literal(vector: Sequence[float] | np.ndarray) -> str:
 def keyword_query(text: str) -> str | None:
     """An OR-of-terms ``to_tsquery`` string, or None if the text has no usable terms.
 
-    Terms come from the same tokenizer as the in-process BM25 index, reduced to
-    ``[a-z0-9]`` so no tsquery operator can be injected. OR semantics (not
-    ``websearch_to_tsquery``'s AND) because questions rarely contain every term
-    of the passage that answers them.
+    Terms come from the same word splitter as the in-process BM25 index, reduced to
+    letters, digits and their marks so no tsquery operator can be injected. OR
+    semantics (not ``websearch_to_tsquery``'s AND) because questions rarely contain
+    every term of the passage that answers them.
+
+    Postgres compares words exactly as they were stored. A letter and its accent can be
+    one character or two there, so after the words as typed come both other spellings.
+    It also keeps text without spaces between words (Chinese, Japanese, Thai) in one
+    piece up to the next punctuation mark: such a term matches only the same piece.
     """
-    terms: list[str] = []
-    for token in tokenize(text):
-        for part in re.findall(r"[a-z0-9]+", token):
-            if part not in terms:
-                terms.append(part)
+    spellings = [text, unicodedata.normalize("NFC", text), unicodedata.normalize("NFD", text)]
+    words = [word for spelling in spellings for word in split_words(spelling)]
+    terms = list(dict.fromkeys(part for word in words for part in re.split(r"[._-]", word)))
     return " | ".join(terms[:_MAX_QUERY_TERMS]) or None
 
 

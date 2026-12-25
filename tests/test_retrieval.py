@@ -19,6 +19,64 @@ def test_tokenize_keeps_compounds_and_their_parts():
     assert "the" not in tokens and "and" not in tokens  # stopwords dropped
 
 
+def test_the_tokens_of_english_text_have_no_surprises():
+    text = (
+        "The index isn’t rebuilt — see X-Request-ID (v0.7.4), C++, 10² or ½ of Word™, "
+        "“e.g.” 1\ufe0f\u20e3 👩\u200d💻 end_to_end…"
+    )
+    # Symbols, superscripts, fractions and emoji only separate words.
+    assert " ".join(tokenize(text)) == (
+        "index isn t rebuilt see x-request-id x request id v0.7.4 v0 7 4 c 10 word"
+        " e.g e g 1 end_to_end end end"
+    )
+
+
+def test_words_with_accents_or_combining_marks_stay_whole():
+    assert tokenize("Größe, ÉTÉ; kích thước") == ["größe", "été", "kích", "thước"]
+    assert tokenize("Gro\u0308ße") == ["größe"]  # as some PDF files spell it
+    assert tokenize("हिन्दी में") == ["हिन्दी", "में"]
+    assert tokenize("کتاب\u200cها") == tokenize("کتابها")  # typed with an invisible joiner or not
+    assert tokenize("бизнес-план") == ["бизнес-план", "бизнес", "план"]
+    assert BM25Index(["Die Straße ist gesperrt."]).top("Größe", 1) == []
+
+
+@pytest.mark.parametrize(
+    ("question", "other", "answer"),
+    [
+        ("размер рюкзака", "Доставка занимает два дня.", "Размер рюкзака указан на бирке."),
+        ("μέγεθος σακιδίου", "Η παράδοση διαρκεί δύο μέρες.", "Το ΜΈΓΕΘΟΣ σακιδίου είναι 30."),
+        ("بیگ کا سائز", "ترسیل میں دو دن لگتے ہیں۔", "بیگ کا سائز لیبل پر ہے۔"),
+        ("حجم الحقيبة", "يستغرق التوصيل يومين.", "حجم الحقيبة مكتوب على الملصق."),
+        ("बैग का आकार", "डिलीवरी में दो दिन लगते हैं।", "बैग का आकार लेबल पर है।"),
+        ("背包尺寸", "送货需要两天。", "背包尺寸写在标签上。"),
+        ("リュックのサイズ", "配送には二日かかります。", "リュックのサイズはラベルにあります。"),
+        ("ขนาดกระเป๋า", "การจัดส่งใช้เวลาสองวัน", "ดูขนาดกระเป๋าบนฉลาก"),
+        ("배낭 크기", "배송은 이틀 걸립니다.", "배낭의 크기는 라벨에 있습니다."),
+    ],
+    ids=["Russian", "Greek", "Urdu", "Arabic", "Hindi", "Chinese", "Japanese", "Thai", "Korean"],
+)
+def test_bm25_finds_the_words_of_the_question_in_every_script(question, other, answer):
+    assert [row for row, _ in BM25Index([other, answer]).top(question, 2)] == [1]
+
+
+def test_text_without_spaces_is_indexed_in_character_pairs():
+    assert tokenize("背包尺寸。") == ["背包", "包尺", "尺寸"]
+    assert tokenize("人々 二〇二六") == ["人々", "二〇", "〇二", "二六"]
+    assert tokenize("ที่นี่") == ["ที่นี่"]  # two letters, each with its vowel and tone marks
+    index = BM25Index(["包子很好吃。", "我有一只猫。"])
+    assert index.top("背包", 2) == []  # one shared character is not a match
+    assert [row for row, _ in index.top("猫", 2)] == [1]  # a word of one character
+
+
+def test_latin_words_and_numbers_next_to_another_script_are_still_found():
+    # No space separates them, and before other scripts were indexed these already matched.
+    assert tokenize("使用Docker部署") == ["使用", "docker", "部署"]
+    for text in ("Docker를 쓴다", "الـDocker", "docker用x-request-id", "в Dockerе"):
+        assert "docker" in tokenize(text)
+    assert "x-request-id" in tokenize("docker用x-request-id")
+    assert tokenize("2024г.") == ["2024", "г"]
+
+
 def test_bm25_prefers_rare_exact_terms():
     index = BM25Index(
         [
