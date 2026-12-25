@@ -60,10 +60,14 @@ def _html(markup: str) -> list[str]:
     [
         "<table><tr><th>Plan</th><th>Users</th></tr><tr><td>Basic</td><td>10</td></tr></table>",
         "<table><tr><th>Plan<th>Users<tr><td>Basic<td>10</table>",  # end tags are optional
-        "<table>\n <tr>\n  <th>Plan</th>\n  <th>\n   Users\n  </th>\n </tr>\n"
-        " <tr>\n  <td>Basic</td>\n\n  <td>10</td>\n </tr>\n</table>",
-        "<table><tr><th><p>Plan</p></th><th><b>Us</b>ers</th></tr>"
-        "<tr><td><div>Basic</div></td><td><script>x()</script><p>10</p><br></td></tr></table>",
+        (
+            "<table>\n <tr>\n  <th>Plan</th>\n  <th>\n   Users\n  </th>\n </tr>\n"
+            " <tr>\n  <td>Basic</td>\n\n  <td>10</td>\n </tr>\n</table>"
+        ),
+        (
+            "<table><tr><th><p>Plan</p></th><th><b>Us</b>ers</th></tr>"
+            "<tr><td><div>Basic</div></td><td><script>x()</script><p>10</p><br></td></tr></table>"
+        ),
     ],
     ids=["one line", "no end tags", "indented", "tags inside the cells"],
 )

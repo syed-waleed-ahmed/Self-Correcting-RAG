@@ -38,7 +38,7 @@ adopted (see "Decisions taken" below):
 | 7 | Security hardening, quotas, load tests | **Done** (2026-11-10): threat model, sniffed uploads, read-only SQL and SSRF-safe fetch tools, layered quotas, measured load tests |
 | 8 | Full free-tier deployment | **Live**: Render Free (API and static UI), Neon Free, GitHub Pages mirror; merges to `main` deploy |
 | 9 | Live demo verification | **Ongoing**: `scripts/smoke.py` (with the Phase 7 checks and `--flood-check`) runs in CI against the image and once a day against the live demo; the cost log is in `COST_ZERO_VERIFICATION.md`. On 0.4.0 (2026-11-11): all 19 checks pass live, the flood guard refused a burst after 69 requests, rate limits key per visitor (3 of 30 rapid searches allowed), every service is at $0. Latest, before 0.5.0 (2026-11-11): each visitor's share survives a service restart, and the daily live check (`live-check.yml`) passes. What needs the maintainer from here is in `docs/deployment.md`, "Leaving it unattended" |
-| 10 | GitHub showcase release | **Done**: v0.3.0 to v0.7.4 are published as GitHub releases; what each one changed is in `CHANGELOG.md` |
+| 10 | GitHub showcase release | **Done**: v0.3.0 to v0.7.5 are published as GitHub releases; what each one changed is in `CHANGELOG.md` |
 
 ## Phase 1: Core reliability (done)
 
