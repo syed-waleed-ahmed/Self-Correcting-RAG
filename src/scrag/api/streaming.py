@@ -27,7 +27,8 @@ from typing import Any
 from fastapi.responses import StreamingResponse
 
 from ..errors import ScragError
-from ..logging_config import get_logger, request_id_var
+from ..logging_config import get_logger
+from .error_handling import error_body, internal_error_body, log_failure
 
 logger = get_logger(__name__)
 
@@ -51,32 +52,14 @@ def sse_response(work: Callable[[Emit], Any]) -> StreamingResponse:
         try:
             events.put(("result", work(emit)))
         except ScragError as exc:
-            if exc.http_status >= 500:
-                logger.error("%s in stream: %s", exc.code, exc)
-            else:
-                logger.info("%s in stream: %s", exc.code, exc)
-            body: dict[str, Any] = {
-                "error": exc.code,
-                "detail": exc.public_message,
-                "request_id": request_id_var.get(),
-                "status": exc.http_status,
-            }
+            log_failure(exc, "in stream")
+            body = {**error_body(exc.code, exc.public_message), "status": exc.http_status}
             if "Retry-After" in exc.headers:
                 body["retry_after"] = int(exc.headers["Retry-After"])
             events.put(("error", body))
         except Exception:
             logger.exception("Unhandled error in stream")
-            events.put(
-                (
-                    "error",
-                    {
-                        "error": "internal_error",
-                        "detail": "An internal error occurred.",
-                        "request_id": request_id_var.get(),
-                        "status": 500,
-                    },
-                )
-            )
+            events.put(("error", {**internal_error_body(), "status": 500}))
         finally:
             events.put(_DONE)
 
