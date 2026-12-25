@@ -51,6 +51,62 @@ def test_html_drops_scripts_and_keeps_text(tmp_path):
     assert "alert" not in text and "p{}" not in text
 
 
+def _html(markup: str) -> list[str]:
+    return extract_upload(markup.encode(), "page.html", max_bytes=LIMIT).splitlines()
+
+
+@pytest.mark.parametrize(
+    "table",
+    [
+        "<table><tr><th>Plan</th><th>Users</th></tr><tr><td>Basic</td><td>10</td></tr></table>",
+        "<table><tr><th>Plan<th>Users<tr><td>Basic<td>10</table>",  # end tags are optional
+        "<table>\n <tr>\n  <th>Plan</th>\n  <th>\n   Users\n  </th>\n </tr>\n"
+        " <tr>\n  <td>Basic</td>\n\n  <td>10</td>\n </tr>\n</table>",
+        "<table><tr><th><p>Plan</p></th><th><b>Us</b>ers</th></tr>"
+        "<tr><td><div>Basic</div></td><td><script>x()</script><p>10</p><br></td></tr></table>",
+    ],
+    ids=["one line", "no end tags", "indented", "tags inside the cells"],
+)
+def test_the_cells_of_an_html_table_row_stay_apart_on_one_line(table):
+    assert _html(f"Prices{table}Valid in 2026.") == [
+        "Prices",
+        "Plan | Users",
+        "Basic | 10",
+        "Valid in 2026.",
+    ]
+
+
+def test_empty_html_cells_and_rows_leave_no_separator_behind():
+    table = "<tr><td></td><td>Users</td><td> </td></tr><tr><td></td><td>&nbsp;</td></tr>"
+    assert _html(f"<table>{table}<tr><td>Basic</td><td><p></p></td><td>50</td></tr></table>") == [
+        "Users",
+        "Basic | 50",
+    ]
+
+
+def test_paragraphs_inside_an_html_cell_keep_their_line_breaks():
+    cells = "<td><p>Basic</p><p>for small teams</p></td><td>one<br>two</td>"
+    assert _html(f"<table><tr>{cells}</tr></table>") == ["Basic", "for small teams | one", "two"]
+
+
+def test_a_table_inside_an_html_cell_keeps_its_own_rows():
+    inner = "<table><tr><td>Mon</td><td>9-17</td></tr><tr><td>Sat</td><td>closed</td></tr></table>"
+    assert _html(
+        f"<table><tr><td>Shop</td><td>Hours{inner}by phone</td><td>Rome</td></tr></table>"
+    ) == ["Shop | Hours", "Mon | 9-17", "Sat | closed", "by phone | Rome"]
+    # Without end tags only </table> says where the inner table stops.
+    assert _html("<table><tr><td>Hours<table><tr><td>Mon<td>9-17</table><td>Rome</table>") == [
+        "Hours",
+        "Mon | 9-17",
+        "Rome",
+    ]
+
+
+def test_html_terms_and_definitions_get_a_line_each():
+    terms = "<dl><dt>Refund window</dt><dd>30 days</dd><dt>Fee<dd>5 euros</dl>"
+    assert _html(terms) == ["Refund window", "30 days", "Fee", "5 euros"]
+
+
 def test_csv_rows_become_labelled_lines(tmp_path):
     path = tmp_path / "models.csv"
     path.write_text("model,dim\nall-MiniLM-L6-v2,384\n", encoding="utf-8")

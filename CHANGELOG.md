@@ -12,6 +12,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   makes the whole saved index unreadable. `scrag ingest` reported success, but after a restart
   the index was empty. Indexes that are already saved can be read again without a new ingest.
   `scrag eval` accepts these characters in its question files too.
+- The cells of an HTML table stay apart: a row reads `Basic | 10 | 50`, as in DOCX files. When
+  the cells shared a line in the file they became `Basic1050`, so answers could use wrong
+  numbers and keyword search did not find the words. Each term and definition of a list has a
+  line of its own. HTML files that are already indexed need a new `scrag ingest`; delete
+  uploaded ones and upload them again.
 
 ## [0.7.4] - 2026-12-24
 
