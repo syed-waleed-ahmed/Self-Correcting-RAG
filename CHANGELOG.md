@@ -11,6 +11,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The agent's `sql_query` tool counts the rows of a subquery named in a `WITH` clause, and
   accepts `count(*)` on a table written in capitals. It answered "not authorized" to queries
   such as `WITH s AS (SELECT DISTINCT source FROM chunks) SELECT count(*) FROM s`.
+- Keyword search remembers at most 10,000 characters. Questions made of ever new Unicode
+  characters could fill about 78 MB of the server's memory, which nothing released.
 
 ## [0.7.5] - 2026-12-25
 
