@@ -39,7 +39,8 @@ class GoldenItem:
 
 def load_golden(path: Path | str) -> list[GoldenItem]:
     items: list[GoldenItem] = []
-    for line_no, line in enumerate(Path(path).read_text(encoding="utf-8").splitlines(), 1):
+    # Not splitlines(): it also breaks at characters that JSON allows inside a string (U+2028).
+    for line_no, line in enumerate(Path(path).read_text(encoding="utf-8").split("\n"), 1):
         if not line.strip():
             continue
         try:

@@ -61,9 +61,10 @@ def write_chunks(path: Path, chunks: Sequence[Chunk]) -> None:
 
 
 def read_chunks(path: Path) -> list[Chunk]:
+    # Not splitlines(): it also breaks at U+0085, U+2028 and U+2029, which JSON does not escape.
     return [
         Chunk.model_validate_json(line)
-        for line in path.read_text(encoding="utf-8").splitlines()
+        for line in path.read_text(encoding="utf-8").split("\n")
         if line.strip()
     ]
 

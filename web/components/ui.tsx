@@ -36,7 +36,7 @@ export function Section({
 /** The proof sheet an answer is set on; its rows are `MarginRow`s. */
 export function Sheet({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <article aria-label={label} className="min-w-0 rounded-[4px] border border-rule bg-sheet py-2 sm:py-3">
+    <article aria-label={label} className="min-w-0 rounded-sm border border-rule bg-sheet py-2 sm:py-3">
       {children}
     </article>
   );
@@ -60,7 +60,7 @@ export function MarginRow({ margin, children }: { margin?: ReactNode; children: 
 export function ScoreMark({ value, small = false }: { value: number | null; small?: boolean }) {
   if (value === null) return <span className="text-sm text-muted">not graded</span>;
   return (
-    <span className={`relative inline-flex items-center justify-center ${small ? "h-10 w-14" : "h-12 w-[4.25rem]"}`}>
+    <span className={`relative inline-flex items-center justify-center ${small ? "h-10 w-14" : "h-12 w-17"}`}>
       <svg viewBox="0 0 64 46" className="absolute inset-0 h-full w-full text-mark" aria-hidden="true">
         <path
           d="M46 6.5C32 1.5 10 5 5.5 19.5 2 32 16 41.5 33 40.5 50 39.5 61 31 59 18.5 57.5 9.5 47 4.5 34 5.5"
@@ -148,7 +148,7 @@ export function Tag({ children, tone = "plain" }: { children: ReactNode; tone?: 
 /** A request or upload that failed. Filled and crimson, so it never reads as a correction. */
 export function ErrorNote({ children }: { children: ReactNode }) {
   return (
-    <div role="alert" className="flex gap-3 rounded-[4px] border-l-4 border-error bg-error-tint px-4 py-3.5 text-[0.9375rem] text-ink">
+    <div role="alert" className="flex gap-3 rounded-sm border-l-4 border-error bg-error-tint px-4 py-3.5 text-[0.9375rem] text-ink">
       <svg viewBox="0 0 20 20" className="mt-0.5 h-5 w-5 shrink-0 text-error" aria-hidden="true">
         <path d="M10 1.5l8.5 15H1.5z" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinejoin="round" />
         <path d="M10 7.5v4.25" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />
@@ -179,9 +179,9 @@ export function LogRow({
   const color = state === "error" ? "text-error" : tone === "pencil" ? "text-pencil" : "text-ink";
   return (
     <li className={`grid grid-cols-[1.25rem_minmax(0,1fr)_auto] items-baseline gap-x-2.5 border-t border-rule py-2 ${color}`}>
-      <span className="flex h-4 translate-y-[3px] items-center justify-center">
+      <span className="flex h-4 translate-y-0.75 items-center justify-center">
         {state === "running" ? (
-          <span className="caret h-4 w-[7px] bg-ink" aria-hidden="true" />
+          <span className="caret h-4 w-1.75 bg-ink" aria-hidden="true" />
         ) : state === "error" ? (
           <CrossGlyph />
         ) : tone === "pencil" ? (
@@ -277,7 +277,7 @@ export function Choice<T extends string>({
             aria-pressed={value === option.value}
             disabled={disabled || option.unavailable}
             title={option.hint}
-            className={`rounded-[4px] px-3 py-1.5 font-medium disabled:cursor-not-allowed ${
+            className={`rounded-sm px-3 py-1.5 font-medium disabled:cursor-not-allowed ${
               value === option.value
                 ? "bg-ink text-on-ink"
                 : "text-ink hover:bg-desk disabled:text-muted disabled:opacity-70 disabled:hover:bg-transparent"

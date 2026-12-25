@@ -20,5 +20,8 @@ See `docs/evaluation.md`.
 **Consequences.**
 - BM25 is in-process and rebuilt when the store's revision changes. That is
   fine for small and medium corpora.
+- The tokenizer recognises words in every script. Text without spaces between
+  words (Chinese, Japanese, Thai) is indexed in pairs of neighbouring
+  characters, which needs no dictionary. The stop words are English only.
 - With pgvector (Phase 4), the keyword side moves to Postgres full-text search.
 - Dense-only mode remains available.

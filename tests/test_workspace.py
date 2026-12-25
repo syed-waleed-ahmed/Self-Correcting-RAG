@@ -161,5 +161,32 @@ def test_keyword_query_cannot_inject_tsquery_operators():
     assert keyword_query("the and of") is None  # only stopwords
 
 
+def test_keyword_query_keeps_words_of_every_script_whole():
+    assert keyword_query("Straße, Maße") == "straße | maße"
+    assert keyword_query("Размер бизнес-плана") == "размер | бизнес | плана"
+    assert keyword_query("हिन्दी में") == "हिन्दी | में"
+    # Postgres does not split text without spaces either, so character pairs would never match.
+    assert keyword_query("背包尺寸 30cm") == "背包尺寸 | 30cm"
+    question = "如何在服务器上安装" * 10  # more pairs than a query may have terms
+    assert keyword_query(f"{question}Docker") == f"{question} | docker"
+
+
+def test_keyword_query_tries_both_spellings_of_a_letter_with_an_accent():
+    # Postgres stores the text as it was written, and compares character by character.
+    one, two = "größe", "gro\u0308ße"
+    assert keyword_query("Größe") == f"{one} | {two}"
+    assert keyword_query("Gro\u0308ße") == f"{two} | {one}"
+    # Normalizing takes this Hindi letter apart, so the word as typed has to be there too.
+    assert keyword_query("ल\u095cका") == "ल\u095cका | ल\u0921\u093cका"
+    # The words as typed come first: the other spellings never push one out of the query.
+    typed = [f"é{number}" for number in range(32)]
+    assert keyword_query(" ".join(typed)) == " | ".join(typed)
+
+
+def test_keyword_query_cannot_inject_operators_next_to_other_scripts():
+    query = "maße':* & !(слово) <-> \\背包\\ |\u2028 में:A\u00a0<2> ’x’"
+    assert keyword_query(query) == "maße | слово | 背包 | में | 2 | x"
+
+
 def test_vector_literal():
     assert vector_literal([0.5, -1.0, 1e-9]) == "[0.5,-1,1e-09]"

@@ -161,6 +161,25 @@ def test_upload_is_ingested_by_a_job_and_searchable(settings, database):
     assert p.documents.search_dense(session.id, query, 5, embedding_model="other") == []
 
 
+@pytest.mark.parametrize(
+    ("text", "question"),
+    [
+        ("Die Größe steht auf dem Etikett.", "Welche Größe?"),
+        ("Die Gro\u0308ße steht auf dem Etikett.", "Welche Größe?"),  # as some PDF files spell it
+        ("Размер рюкзака указан на бирке.", "размер рюкзака"),
+        ("ल\u095cका स्कूल जाता है।", "ल\u095cका"),
+    ],
+)
+def test_keyword_search_finds_words_outside_a_to_z(settings, database, text, question):
+    p = _persistence(settings, database)
+    session, _ = p.sessions.create()
+    document, _ = _upload(p, session.id, text)
+    _upload(p, session.id, "Die Straße ist gesperrt. Доставка занимает два дня.")
+    p.worker.run_until_idle()
+    hits = p.documents.search_keyword(session.id, question, 5)
+    assert [hit.document_id for hit in hits] == [document.id]
+
+
 def test_duplicate_upload_returns_the_existing_document(settings, database):
     p = _persistence(settings, database)
     session, _ = p.sessions.create()

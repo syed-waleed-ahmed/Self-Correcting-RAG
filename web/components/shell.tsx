@@ -27,7 +27,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const exhausted = budget ? budget.remaining === 0 || budget.client_remaining === 0 : false;
 
   return (
-    <div className="mx-auto flex min-h-screen max-w-[64rem] flex-col px-4 pb-8 pt-7 sm:px-6 sm:pt-10">
+    <div className="mx-auto flex min-h-screen max-w-5xl flex-col px-4 pb-8 pt-7 sm:px-6 sm:pt-10">
       <header className="flex flex-wrap items-end justify-between gap-x-10 gap-y-4">
         <div className="max-w-xl">
           <Link href="/" className="text-[2rem] font-extrabold leading-none tracking-[-0.035em]">
@@ -129,7 +129,7 @@ export function Banner({ tone, children }: { tone: "notice" | "error" | "plain";
     plain: "border border-rule bg-sheet text-ink",
   };
   return (
-    <div role="status" className={`rounded-[4px] px-4 py-3.5 text-[0.9375rem] ${tones[tone]}`}>
+    <div role="status" className={`rounded-sm px-4 py-3.5 text-[0.9375rem] ${tones[tone]}`}>
       {children}
     </div>
   );

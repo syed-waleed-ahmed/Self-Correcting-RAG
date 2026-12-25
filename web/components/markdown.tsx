@@ -36,7 +36,7 @@ function inline(text: string): ReactNode[] {
 export function Markdown({ text, size = "base" }: { text: string; size?: "base" | "small" }) {
   return (
     <div
-      className={`max-w-[42rem] space-y-3 font-serif text-ink ${
+      className={`max-w-2xl space-y-3 font-serif text-ink ${
         size === "base" ? "text-[1.125rem] leading-[1.6]" : "text-base leading-relaxed"
       }`}
     >

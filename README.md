@@ -95,6 +95,10 @@ without touching orchestration logic.
   questions, and no 95% paired bootstrap interval excludes zero
   (`scripts/paired_bootstrap.py`). The same author wrote the corpus and the
   questions. See [docs/evaluation.md](docs/evaluation.md).
+
+  Keyword search works in every script. Text without spaces between words (Chinese,
+  Japanese, Thai) is matched by pairs of characters; in uploaded documents, where
+  Postgres does this search, only by a whole phrase between punctuation marks.
 - Evaluation harness:
   - `scrag eval` reports recall@k, hit rate, MRR and nDCG on a 60-question
     golden dataset;

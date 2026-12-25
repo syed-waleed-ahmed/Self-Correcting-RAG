@@ -96,36 +96,62 @@ def storable_text(text: str) -> str:
 
 class _TextExtractor(HTMLParser):
     _SKIP = {"script", "style", "noscript", "template", "svg"}
-    _BLOCK = {"p", "div", "br", "li", "tr", "h1", "h2", "h3", "h4", "h5", "h6", "section"}
+    _BLOCK = {"p", "div", "br", "li", "dt", "dd", "h1", "h2", "h3", "h4", "h5", "h6", "section"}
+    _ROW = {"table", "tr"}
+    _CELL = {"td", "th"}
 
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
-        self.parts: list[str] = []
+        self.rows: list[str] = []  # finished table rows, and the text between tables
+        self._cells: list[str] = []  # finished cells of the current row
+        self._parts: list[str] = []  # the current cell
         self._skip_depth = 0
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         if tag in self._SKIP:
             self._skip_depth += 1
-        elif tag in self._BLOCK:
-            self.parts.append("\n")
+        else:
+            self._break_at(tag)
 
     def handle_endtag(self, tag: str) -> None:
         if tag in self._SKIP and self._skip_depth:
             self._skip_depth -= 1
-        elif tag in self._BLOCK:
-            self.parts.append("\n")
+        else:
+            self._break_at(tag)
 
     def handle_data(self, data: str) -> None:
         if not self._skip_depth:
-            self.parts.append(data)
+            self._parts.append(data)
+
+    def _break_at(self, tag: str) -> None:
+        # Start and end tags alike: HTML allows </td>, </tr>, </dt> and </dd> to be left out.
+        if tag in self._BLOCK:
+            self._parts.append("\n")
+        elif tag in self._CELL:
+            self._end_cell()
+        elif tag in self._ROW:
+            self.end_row()
+
+    def _end_cell(self) -> None:
+        lines = (" ".join(line.split()) for line in "".join(self._parts).splitlines())
+        text = "\n".join(line for line in lines if line)
+        if text:
+            self._cells.append(text)
+        self._parts.clear()
+
+    def end_row(self) -> None:
+        self._end_cell()
+        if self._cells:
+            self.rows.append(" | ".join(self._cells))  # as in load_docx
+        self._cells.clear()
 
 
 def html_to_text(markup: str) -> str:
     """Visible text of an HTML document (scripts, styles and markup dropped)."""
     parser = _TextExtractor()
     parser.feed(markup)
-    lines = (" ".join(line.split()) for line in "".join(parser.parts).splitlines())
-    return "\n".join(line for line in lines if line)
+    parser.end_row()
+    return "\n".join(parser.rows)
 
 
 def load_html(path: Path, **_: Any) -> str:

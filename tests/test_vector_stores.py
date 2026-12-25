@@ -90,6 +90,20 @@ def test_refresh_picks_up_index_saved_by_another_process(make_store, tmp_path):
     assert worker_a.refresh_if_stale() is False  # its own save is not "stale"
 
 
+def test_an_index_can_be_read_again_whatever_characters_its_text_has(make_store, tmp_path):
+    # JSON keeps U+0085, U+2028 and U+2029 as they are, and str.splitlines() breaks at them.
+    texts = ["next\x85line", "line\u2028separator", "paragraph\u2029separator", "a\r\nb\rc\nd\x0be"]
+    store = make_store(tmp_path)
+    store.replace(
+        _vectors(4), [Chunk(id=str(i), source="a.txt", text=text) for i, text in enumerate(texts)]
+    )
+    store.save()
+
+    reloaded = make_store(tmp_path)
+    assert reloaded.load() is True
+    assert [chunk.text for chunk in reloaded.snapshot()[1]] == texts
+
+
 def test_refresh_without_any_persisted_index_is_noop(make_store, tmp_path):
     assert make_store(tmp_path).refresh_if_stale() is False
 

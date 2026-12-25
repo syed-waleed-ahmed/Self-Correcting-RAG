@@ -6,21 +6,66 @@ is rebuilt from the vector store's chunks whenever the store's revision changes.
 
 Tokenization keeps compound identifiers whole *and* indexes their parts, so
 ``demo_budget_exhausted`` matches both the exact code and the word "budget".
+Words are recognised in every script. Text that is written without spaces, such
+as Chinese, Japanese or Thai, is indexed in pairs of neighbouring characters.
 """
 
 from __future__ import annotations
 
 import math
 import re
+import unicodedata
 from collections import Counter, defaultdict
 from collections.abc import Hashable, Iterable, Sequence
+from itertools import pairwise
 from typing import TypeVar
 
 K = TypeVar("K", bound=Hashable)
 
-# Words joined by '.', '_' or '-' form one compound token (e.g. "x-request-id").
-_TOKEN_RE = re.compile(r"[a-z0-9]+(?:[._-][a-z0-9]+)*")
+# How the Unicode names of letters start in scripts without spaces between words. Korean has
+# spaces, but joins particles to its words, so whole words would rarely match there either.
+_UNSPACED_RE = re.compile(
+    "CJK |IDEOGRAPHIC |BOPOMOFO |HIRAGANA |KATAKANA|HALFWIDTH |HANGUL |THAI |LAO |KHMER |MYANMAR "
+)
+
+
+class _Kinds(dict[int, str]):
+    """The kind of every character, for ``str.translate``; each is looked up once.
+
+    ``l`` Latin letter or digit, ``o`` letter or digit of another script, ``u`` letter of a
+    script without spaces, ``m`` mark or joiner inside a word, ``-`` one of ``._-``, and a
+    space for all that only separates words.
+    """
+
+    def __missing__(self, code: int) -> str:
+        char = chr(code)
+        category = unicodedata.category(char)
+        name = unicodedata.name(char, "")
+        if char in "._-":
+            kind = "-"
+        elif category in ("Mn", "Mc") or char in "\u200c\u200d":
+            kind = "m"
+        elif category[0] != "L" and category not in ("Nd", "Nl"):
+            kind = " "
+        elif char.isascii() or name.startswith("LATIN "):
+            kind = "l"
+        elif _UNSPACED_RE.match(name) and category != "Nd":
+            kind = "u"
+        else:
+            kind = "o"
+        self[code] = kind
+        return kind
+
+
+_KINDS = _Kinds()
+# Over kinds, not characters. A word ends where Latin letters meet another script, because
+# "使用Docker部署" has to match "docker". Words joined by '.', '_' or '-' form one compound
+# token (e.g. "x-request-id").
+_WORD_RE = re.compile(r"(?:l[lm]*|o[om]*)(?:-(?:l[lm]*|o[om]*))*|u[um]*")
+_LETTER_RE = re.compile(r"um*")  # with its vowel signs and tone marks
 _PART_RE = re.compile(r"[._-]")
+# Zero-width joiners and variation selectors: the same word is written with and without them.
+_INVISIBLE_RE = re.compile("[\u200c\u200d\ufe00-\ufe0f\U000e0100-\U000e01ef]")
 
 STOPWORDS = frozenset(
     [
@@ -114,14 +159,43 @@ STOPWORDS = frozenset(
 )
 
 
-def tokenize(text: str) -> list[str]:
-    """Lowercase tokens without stopwords; compounds are kept whole plus split."""
-    tokens: list[str] = []
-    for match in _TOKEN_RE.findall(text.lower()):
-        parts = [p for p in _PART_RE.split(match) if p]
+def split_words(text: str) -> list[str]:
+    """Lowercase words without stopwords; compounds are kept whole plus split.
+
+    Text without spaces between words stays in one piece up to the next separator.
+    """
+    words: list[str] = []
+    text = text.lower()
+    for match in _WORD_RE.finditer(text.translate(_KINDS)):
+        word = text[match.start() : match.end()]
+        parts = _PART_RE.split(word)
         if len(parts) > 1:
-            tokens.append(match)
-        tokens.extend(p for p in parts if p not in STOPWORDS)
+            words.append(word)
+        words.extend(p for p in parts if p not in STOPWORDS)
+    return words
+
+
+def tokenize(text: str, *, single_letters: bool = False) -> list[str]:
+    """The words of ``text``, with character pairs for text that has no spaces.
+
+    ``single_letters`` adds the characters of those pairs. Documents are indexed with them, so
+    that a question about a word of one character finds it; in a question they would match
+    every text that shares a character.
+    """
+    tokens: list[str] = []
+    # NFC: a letter and its accent can be one character or two.
+    for word in split_words(unicodedata.normalize("NFC", _INVISIBLE_RE.sub("", text))):
+        if _KINDS[ord(word[0])] != "u":
+            tokens.append(word)
+            continue
+        letters = [
+            word[match.start() : match.end()]
+            for match in _LETTER_RE.finditer(word.translate(_KINDS))
+        ]
+        pairs = [first + second for first, second in pairwise(letters)]
+        tokens += pairs or letters
+        if pairs and single_letters:
+            tokens += letters
     return tokens
 
 
@@ -135,7 +209,7 @@ class BM25Index:
         self._postings: dict[str, list[tuple[int, int]]] = defaultdict(list)
         self._doc_len: list[int] = []
         for idx, text in enumerate(texts):
-            counts = Counter(tokenize(text))
+            counts = Counter(tokenize(text, single_letters=True))
             self._doc_len.append(sum(counts.values()))
             for term, tf in counts.items():
                 self._postings[term].append((idx, tf))
