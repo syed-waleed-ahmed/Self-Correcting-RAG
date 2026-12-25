@@ -58,8 +58,8 @@ def configure_tracing(
         )
     except ImportError:
         logger.warning(
-            'Tracing requested but OpenTelemetry is not installed: pip install "%s[otel]"',
-            "self-correcting-rag",
+            "Tracing requested but OpenTelemetry is not installed: "
+            'pip install "self-correcting-rag[otel]"'
         )
         return False
 

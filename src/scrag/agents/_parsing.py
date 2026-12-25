@@ -43,12 +43,6 @@ def normalize_score(text: str | None) -> float | None:
     return max(0.0, min(1.0, value))
 
 
-def parse_score(text: str | None, default: float = 0.0) -> float:
-    """Like :func:`normalize_score`, but returns ``default`` when no score is found."""
-    value = normalize_score(text)
-    return default if value is None else value
-
-
 def parse_json_object(text: str | None) -> dict | None:
     """Parse a JSON object from ``text``, tolerating surrounding prose/fences."""
     if not text:

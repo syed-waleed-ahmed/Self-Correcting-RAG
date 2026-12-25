@@ -23,6 +23,7 @@ import numpy as np
 from ..errors import IndexIncompatibleError
 from ..models import Chunk, RetrievedChunk
 from ._persistence import PersistentVectorStore, check_count, read_chunks, write_chunks
+from .base import l2_normalize
 
 
 def _import_faiss() -> Any:
@@ -87,7 +88,7 @@ class FaissVectorStore(PersistentVectorStore):
         index, chunks, _ = self._state  # one read: a consistent snapshot
         if len(chunks) == 0 or top_k <= 0:
             return []
-        query = self._normalize(query_vector)
+        query = l2_normalize(query_vector)
         k = min(top_k, len(chunks))
         scores, indices = index.search(query, k)
         return [
@@ -119,7 +120,7 @@ class FaissVectorStore(PersistentVectorStore):
         self._state = (index, chunks, self._state[2] + 1)
 
     def _validated(self, vectors: np.ndarray, chunks: list[Chunk]) -> np.ndarray:
-        normalized = self._normalize(vectors)
+        normalized = l2_normalize(vectors)
         if normalized.shape[0] != len(chunks):
             raise ValueError(
                 f"vectors/chunks length mismatch: {normalized.shape[0]} != {len(chunks)}"

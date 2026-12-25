@@ -1,4 +1,4 @@
-"""Golden-set evaluation harness (Phase 2)."""
+"""Golden-set evaluation harness."""
 
 from __future__ import annotations
 

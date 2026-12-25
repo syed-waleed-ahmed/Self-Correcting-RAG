@@ -1,9 +1,10 @@
-"""BM25, Reciprocal Rank Fusion and the hybrid retriever (Phase 2)."""
+"""BM25, Reciprocal Rank Fusion and the hybrid retriever."""
 
 from __future__ import annotations
 
 import pytest
 
+from scrag import sparse
 from scrag.models import Chunk
 from scrag.retriever import HybridRetriever, Retriever
 from scrag.sparse import BM25Index, reciprocal_rank_fusion, tokenize
@@ -38,6 +39,14 @@ def test_words_with_accents_or_combining_marks_stay_whole():
     assert tokenize("کتاب\u200cها") == tokenize("کتابها")  # typed with an invisible joiner or not
     assert tokenize("бизнес-план") == ["бизнес-план", "бизнес", "план"]
     assert BM25Index(["Die Straße ist gesperrt."]).top("Größe", 1) == []
+
+
+def test_text_with_every_character_does_not_fill_the_memory(monkeypatch):
+    kinds = sparse._Kinds()
+    monkeypatch.setattr(sparse, "_KINDS", kinds)
+    ideographs = "".join(map(chr, range(0x4E00, 0x4E00 + 20_000)))
+    assert len(tokenize(ideographs)) == 19_999  # pairs, also of characters that were not kept
+    assert len(kinds) == kinds.MAX_KEPT
 
 
 @pytest.mark.parametrize(

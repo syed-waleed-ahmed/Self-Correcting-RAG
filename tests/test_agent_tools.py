@@ -1,4 +1,4 @@
-"""Phase 7 agent tools: read-only SQL (sql_query) and SSRF-safe fetching (web_fetch)."""
+"""Agent tools: read-only SQL (sql_query) and SSRF-safe fetching (web_fetch)."""
 
 from __future__ import annotations
 
@@ -7,10 +7,7 @@ import socket
 import ssl
 
 import pytest
-from fastapi.testclient import TestClient
 
-from scrag.api import create_app
-from scrag.container import build_container
 from scrag.models import Chunk
 from scrag.orchestration import CorpusCatalog, SqlRejected, WebFetcher, web_fetch_tool
 from scrag.orchestration.web_fetch import (
@@ -20,9 +17,8 @@ from scrag.orchestration.web_fetch import (
     host_allowed,
     is_public_address,
 )
-from scrag.vectorstore.numpy_store import NumpyVectorStore
 
-from .conftest import FAKE_DIM, FakeChatClient, FakeEmbedder
+from .conftest import FakeChatClient, make_client, make_container
 
 PASS = '{"score": 0.9, "explanation": "supported"}'
 
@@ -60,12 +56,44 @@ def test_sql_answers_questions_about_the_corpus():
 
 
 @pytest.mark.parametrize(
+    ("sql", "answer"),
+    [
+        ("WITH s AS (SELECT DISTINCT source FROM chunks) SELECT count(*) FROM s", 3),
+        ("WITH Big AS (SELECT source FROM chunks GROUP BY source) SELECT count(*) FROM big", 3),
+        ("WITH a AS (SELECT id FROM chunks LIMIT 4) SELECT count(*) FROM a", 4),
+        ('WITH "a b" AS (SELECT DISTINCT source FROM chunks) SELECT count(*) FROM "a b"', 3),
+        ("WITH s(name) AS MATERIALIZED (SELECT source FROM documents) SELECT count(*) FROM s", 3),
+        (
+            "WITH a AS (SELECT DISTINCT source FROM chunks), b AS (SELECT source FROM a LIMIT 2)"
+            " SELECT count(*) FROM b",
+            2,
+        ),
+    ],
+)
+def test_sql_counts_the_rows_of_a_named_subquery(sql, answer):
+    assert _catalog().query(sql)["rows"] == [[answer]]
+
+
+def test_sql_table_names_ignore_case():
+    assert _catalog().query("SELECT COUNT(*) FROM Documents")["rows"] == [[3]]
+
+
+@pytest.mark.parametrize(
     "sql",
     [
         "DELETE FROM chunks",
         "WITH x AS (SELECT 1) DELETE FROM chunks",  # passes the prefix check: authorizer refuses
         "WITH x AS (SELECT 1) INSERT INTO documents VALUES ('x', 1, 1)",
         "SELECT * FROM sqlite_master",
+        "SELECT count(*) FROM sqlite_master",
+        "WITH x AS (SELECT DISTINCT source FROM chunks) SELECT count(*) FROM sqlite_master",
+        "WITH sqlite_master AS (SELECT 1) SELECT count(*) FROM main.sqlite_master",
+        "SELECT count(*) FROM pragma_table_info('chunks')",
+        "SELECT count(*) FROM json_each('[1, 2]')",
+        # Something that looks like a named subquery, or is one elsewhere, opens nothing.
+        "SELECT count(*) FROM sqlite_master WHERE 'sqlite_master AS (' <> ''",
+        "SELECT 1 FROM sqlite_master /* sqlite_master AS ( */",
+        "SELECT count(*) FROM json_each('[1]') WHERE 1 = (WITH json_each AS (SELECT 1) SELECT 1)",
         "SELECT 1; DROP TABLE chunks",
         "ATTACH DATABASE ':memory:' AS other",
         "PRAGMA table_info(chunks)",
@@ -75,6 +103,7 @@ def test_sql_answers_questions_about_the_corpus():
         "SELECT printf('%.*c', 100000000, 'x')",
         "SELECT group_concat(text) FROM chunks",
         "WITH RECURSIVE r(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM r) SELECT count(*) FROM r",
+        "WITH r(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM r) SELECT count(*) FROM r",
         "SELECT * FROM nonexistent",
     ],
 )
@@ -123,11 +152,7 @@ def test_agent_uses_sql_over_the_sample_catalog(settings, sample_chunks):
         }
     )
     chat = FakeChatClient(generator=[plan, "Three documents [S1]."], evaluator=PASS)
-    embedder = FakeEmbedder()
-    store = NumpyVectorStore(dim=FAKE_DIM, path=settings.index_dir)
-    store.add(embedder.embed([c.text for c in sample_chunks]), sample_chunks)
-    container = build_container(settings, embedder=embedder, store=store, chat_client=chat)
-    with TestClient(create_app(settings, container=container)) as client:
+    with make_client(make_container(settings, sample_chunks, chat)) as client:
         body = client.post("/api/v1/agent/run", json={"task": "How many documents?"}).json()
     assert body["status"] == "completed"
     output = body["steps"][0]["call"]["output"]
@@ -353,14 +378,10 @@ def test_web_fetch_tool_is_disabled_without_an_allow_list(settings, sample_chunk
     output = blocked.run(blocked.input_model(url="https://docs.example.com/"))
     assert "non-public" in output["error"]
 
-    settings.http_tool_allowed_hosts = ["docs.example.com"]
-    embedder = FakeEmbedder()
-    store = NumpyVectorStore(dim=FAKE_DIM, path=settings.index_dir)
-    store.add(embedder.embed([c.text for c in sample_chunks]), sample_chunks)
-    container = build_container(
-        settings, embedder=embedder, store=store, chat_client=FakeChatClient()
+    container = make_container(
+        settings, sample_chunks, http_tool_allowed_hosts=["docs.example.com"]
     )
-    with TestClient(create_app(settings, container=container)) as client:
+    with make_client(container) as client:
         tools = {t["name"]: t for t in client.get("/api/v1/agent/tools").json()}
     assert tools["web_fetch"]["enabled"] is True
     assert tools["web_fetch"]["description"] == (

@@ -1,4 +1,4 @@
-"""Tool registry, bounded agent workflow, usage accounting and agent API (Phase 3)."""
+"""Tool registry, bounded agent workflow, usage accounting and agent API."""
 
 from __future__ import annotations
 
@@ -11,8 +11,6 @@ from fastapi.testclient import TestClient
 from pydantic import BaseModel
 
 from scrag.agents.evaluator import EvaluatorAgent
-from scrag.api import create_app
-from scrag.container import build_container
 from scrag.errors import LLMError
 from scrag.orchestration import (
     AgentWorkflow,
@@ -24,9 +22,8 @@ from scrag.orchestration import (
 )
 from scrag.orchestration.tools import safe_eval
 from scrag.usage import UsageLedger, current_ledger, track_usage
-from scrag.vectorstore.numpy_store import NumpyVectorStore
 
-from .conftest import FAKE_DIM, FakeChatClient, FakeEmbedder
+from .conftest import FakeChatClient, make_client, make_container
 
 PASS = '{"score": 0.9, "explanation": "supported"}'
 FAIL = '{"score": 0.3, "explanation": "misses the second point"}'
@@ -301,13 +298,8 @@ def test_openai_client_records_provider_usage(monkeypatch):
 
 # --- API -----------------------------------------------------------------------------------
 def _app(settings, sample_chunks, chat, **overrides):
-    for key, value in overrides.items():
-        setattr(settings, key, value)
-    embedder = FakeEmbedder()
-    store = NumpyVectorStore(dim=FAKE_DIM, path=settings.index_dir)
-    store.add(embedder.embed([c.text for c in sample_chunks]), sample_chunks)
-    container = build_container(settings, embedder=embedder, store=store, chat_client=chat)
-    return TestClient(create_app(settings, container=container)), container
+    container = make_container(settings, sample_chunks, chat, **overrides)
+    return make_client(container), container
 
 
 def test_agent_api_run_and_tool_catalog(settings, sample_chunks):

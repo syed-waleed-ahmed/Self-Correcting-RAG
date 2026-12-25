@@ -1,4 +1,4 @@
-"""Phase 7 hardening: upload sniffing, request limits, headers, secrets, quotas."""
+"""Hardening: upload sniffing, request limits, headers, secrets, quotas."""
 
 from __future__ import annotations
 
@@ -8,34 +8,25 @@ import zipfile
 from datetime import datetime, timedelta, timezone
 
 import pytest
-from fastapi.testclient import TestClient
 
 from scrag import loaders
-from scrag.api import create_app
 from scrag.api.deps import client_address
 from scrag.chunking import Chunker
 from scrag.config import Settings
-from scrag.container import build_container
 from scrag.demo import ClientQuota
 from scrag.errors import ClientQuotaExceededError, LLMError
 from scrag.loaders import LoaderError, check_docx_container, extract_upload, sniff_upload
 from scrag.observability import metrics
 from scrag.orchestration.tools import safe_eval
-from scrag.vectorstore.numpy_store import NumpyVectorStore
 
-from .conftest import FAKE_DIM, FakeChatClient, FakeEmbedder
+from .conftest import FakeChatClient, make_client, make_container
 from .test_loaders import _minimal_pdf
 
 
 def _client(settings, sample_chunks, chat=None, **overrides):
-    for key, value in overrides.items():
-        setattr(settings, key, value)
-    embedder = FakeEmbedder()
-    store = NumpyVectorStore(dim=FAKE_DIM, path=settings.index_dir)
-    store.add(embedder.embed([c.text for c in sample_chunks]), sample_chunks)
     chat = chat or FakeChatClient(guardrail='{"scores": [0.9, 0.9, 0.9]}')
-    container = build_container(settings, embedder=embedder, store=store, chat_client=chat)
-    return TestClient(create_app(settings, container=container)), container
+    container = make_container(settings, sample_chunks, chat, **overrides)
+    return make_client(container), container
 
 
 def _docx(parts: dict[str, bytes]) -> bytes:

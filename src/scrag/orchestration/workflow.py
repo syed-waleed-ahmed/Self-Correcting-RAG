@@ -203,7 +203,7 @@ class AgentWorkflow:
         steps: list[StepResult] = []
         try:
             steps = self._execute(plan, approved, run, registry)
-            evidence = _evidence(steps)
+            evidence = collect_evidence(steps)
             if not evidence:
                 return AgentRunResult(
                     task=task,
@@ -418,7 +418,7 @@ class _Run:
         return fn()
 
 
-def _evidence(steps: list[StepResult]) -> list[tuple[str, Chunk]]:
+def collect_evidence(steps: list[StepResult]) -> list[tuple[str, Chunk]]:
     """Turn successful tool outputs into numbered evidence chunks."""
     items: list[tuple[str, Chunk]] = []
     for step in steps:

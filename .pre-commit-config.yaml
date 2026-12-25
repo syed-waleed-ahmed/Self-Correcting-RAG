@@ -12,16 +12,16 @@ repos:
         exclude: ^(web/tsconfig\.json)$  # JSON with comments
       # data/ is fingerprinted (recorded demo answers): never rewrite it.
       - id: end-of-file-fixer
-        exclude: ^(graphify-out/|data/)
+        exclude: ^data/
       - id: trailing-whitespace
-        exclude: ^(graphify-out/|data/|.*\.md$)
+        exclude: ^(data/|.*\.md$)
       - id: check-merge-conflict
       - id: check-added-large-files
         args: [--maxkb=1024]
       - id: detect-private-key
       - id: mixed-line-ending
         args: [--fix=lf]
-        exclude: ^(graphify-out/|data/)
+        exclude: ^data/
 
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.17.8

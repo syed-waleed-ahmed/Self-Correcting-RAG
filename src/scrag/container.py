@@ -66,10 +66,10 @@ class Container:
     store: VectorStore
     chunker: Chunker
     retriever: Retriever
+    tools: ToolRegistry
+    answers: AnswerCache
     pipeline: SelfCorrectingRAGPipeline | None  # None when no LLM key configured
     agent: AgentWorkflow | None = None  # None when no LLM key configured
-    tools: ToolRegistry | None = None
-    answers: AnswerCache | None = None
     rate_limiter: RateLimiter | None = None  # demo mode only
     # Demo mode only: each client's share of the budget (in Postgres when configured).
     client_quota: ClientShare | None = None
@@ -193,60 +193,116 @@ def build_container(
     store = store or create_vector_store(settings)
     chunker = Chunker(chunk_size=settings.chunk_size, overlap=settings.chunk_overlap)
     retriever = build_retriever(settings, embedder, store)
+    client = chat_client or _build_chat_client(settings)
 
-    pipeline: SelfCorrectingRAGPipeline | None = None
-    client = chat_client
-    if client is None and settings.has_llm:
-        client = OpenAICompatibleClient(
-            api_key=settings.llm_api_key or "",
-            base_url=settings.llm_base_url,
-            timeout=settings.llm_timeout,
-            max_retries=settings.llm_max_retries,
-            fallback_models=settings.llm_fallback_models,
+    persistence: Persistence | None = None
+    if database is not None or settings.has_persistence:
+        from .persistence import build_persistence
+
+        persistence = build_persistence(
+            settings, embedder=embedder, chunker=chunker, database=database
         )
-    if client is not None:
-        pipeline = SelfCorrectingRAGPipeline(
-            retriever=retriever,
-            guardrail=GuardrailAgent(
-                client,
-                settings.guardrail_model,
-                threshold=settings.guardrail_threshold,
-                max_workers=settings.guardrail_max_workers,
-                max_tokens=settings.guardrail_max_tokens,
-                mode=settings.guardrail_mode,
+
+    container = Container(
+        settings=settings,
+        embedder=embedder,
+        store=store,
+        chunker=chunker,
+        retriever=retriever,
+        tools=_build_tools(settings, retriever, store),
+        answers=_build_answer_cache(settings),
+        pipeline=None if client is None else _build_pipeline(settings, retriever, client),
+        persistence=persistence,
+        jwt_verifier=build_verifier(settings),
+    )
+    if settings.demo_mode:
+        container.rate_limiter = RateLimiter(
+            settings.demo_rate_limit_per_minute, settings.demo_rate_limit_burst
+        )
+        container.budget, container.client_quota = _build_quotas(settings, persistence)
+    # Sensitive, state-changing tool: registered everywhere (so the approval
+    # flow is visible) but disabled on the public demo.
+    container.tools.register(
+        reindex_tool(
+            lambda reset: container.run_ingest(reset=reset), enabled=not settings.demo_mode
+        )
+    )
+    if client is not None and container.pipeline is not None:
+        container.agent = AgentWorkflow(
+            client,
+            settings.generator_model,
+            container.tools,
+            container.pipeline.evaluator,
+            limits=WorkflowLimits(
+                max_steps=settings.agent_max_steps,
+                max_llm_calls=settings.agent_max_llm_calls,
+                timeout_s=settings.agent_timeout_s,
             ),
-            generator=GeneratorAgent(client, settings.generator_model),
-            evaluator=EvaluatorAgent(client, settings.evaluator_model),
-            top_k=settings.top_k,
             eval_threshold=settings.eval_threshold,
-            max_self_correct_steps=settings.max_self_correct_steps,
         )
-    else:
-        logger.warning("No LLM key configured — /query will be unavailable.")
+    return container
 
-    tools = ToolRegistry()
-    tools.register(document_search_tool(lambda q, k: retriever.retrieve(q, k)))
-    tools.register(calculator_tool())
+
+def _build_chat_client(settings: Settings) -> ChatClient | None:
+    if not settings.has_llm:
+        logger.warning("No LLM key configured — /query will be unavailable.")
+        return None
+    return OpenAICompatibleClient(
+        api_key=settings.llm_api_key or "",
+        base_url=settings.llm_base_url,
+        timeout=settings.llm_timeout,
+        max_retries=settings.llm_max_retries,
+        fallback_models=settings.llm_fallback_models,
+    )
+
+
+def _build_pipeline(
+    settings: Settings, retriever: Retriever, client: ChatClient
+) -> SelfCorrectingRAGPipeline:
+    return SelfCorrectingRAGPipeline(
+        retriever=retriever,
+        guardrail=GuardrailAgent(
+            client,
+            settings.guardrail_model,
+            threshold=settings.guardrail_threshold,
+            max_workers=settings.guardrail_max_workers,
+            max_tokens=settings.guardrail_max_tokens,
+            mode=settings.guardrail_mode,
+        ),
+        generator=GeneratorAgent(client, settings.generator_model),
+        evaluator=EvaluatorAgent(client, settings.evaluator_model),
+        top_k=settings.top_k,
+        eval_threshold=settings.eval_threshold,
+        max_self_correct_steps=settings.max_self_correct_steps,
+    )
+
+
+def _build_tools(settings: Settings, retriever: Retriever, store: VectorStore) -> ToolRegistry:
+    """The agent's read-only tools."""
 
     def catalog_snapshot() -> tuple[int, list[Chunk]]:
         revision, _, chunks = store.versioned_snapshot()
         return revision, chunks
 
+    fetcher: WebFetcher | None = None
+    if settings.http_tool_allowed_hosts:
+        fetcher = WebFetcher(
+            settings.http_tool_allowed_hosts,
+            max_bytes=settings.http_tool_max_bytes,
+            timeout_s=settings.http_tool_timeout_s,
+        )
+    tools = ToolRegistry()
+    tools.register(document_search_tool(retriever.retrieve))
+    tools.register(calculator_tool())
     tools.register(
         sql_query_tool(CorpusCatalog(catalog_snapshot), enabled=settings.sql_tool_enabled)
     )
-    tools.register(
-        web_fetch_tool(
-            WebFetcher(
-                settings.http_tool_allowed_hosts,
-                max_bytes=settings.http_tool_max_bytes,
-                timeout_s=settings.http_tool_timeout_s,
-            )
-            if settings.http_tool_allowed_hosts
-            else None
-        )
-    )
+    tools.register(web_fetch_tool(fetcher))
+    return tools
 
+
+def _build_answer_cache(settings: Settings) -> AnswerCache:
+    """The answer cache with the recorded samples; it works without them, too."""
     answers = AnswerCache(
         ttl_seconds=settings.answer_cache_ttl_seconds, max_entries=settings.answer_cache_size
     )
@@ -256,62 +312,23 @@ def build_container(
             logger.info("Loaded %d recorded sample answers", loaded)
     except (OSError, ValueError, KeyError) as exc:
         logger.warning("Could not load sample answers from %s: %s", settings.samples_path, exc)
+    return answers
 
-    persistence: Persistence | None = None
-    budget: Budget | None = None
-    client_quota: ClientShare | None = None
-    if database is not None or settings.has_persistence:
-        from .persistence import PersistentClientQuota, PersistentDailyBudget, build_persistence
 
-        persistence = build_persistence(
-            settings, embedder=embedder, chunker=chunker, database=database
-        )
-        if settings.demo_mode:  # shared by every instance, and kept across restarts
-            budget = PersistentDailyBudget(persistence.db, settings.demo_daily_query_budget)
-            client_quota = PersistentClientQuota(
-                persistence.db, settings.demo_client_daily_runs, secret=_client_key_secret(settings)
-            )
-    elif settings.demo_mode:
-        budget = DailyBudget(settings.demo_daily_query_budget)
-        client_quota = ClientQuota(settings.demo_client_daily_runs)
+def _build_quotas(
+    settings: Settings, persistence: Persistence | None
+) -> tuple[Budget, ClientShare]:
+    """The demo's daily budget and each client's share of it.
 
-    container = Container(
-        settings=settings,
-        embedder=embedder,
-        store=store,
-        chunker=chunker,
-        retriever=retriever,
-        pipeline=pipeline,
-        tools=tools,
-        answers=answers,
-        rate_limiter=(
-            RateLimiter(settings.demo_rate_limit_per_minute, settings.demo_rate_limit_burst)
-            if settings.demo_mode
-            else None
-        ),
-        client_quota=client_quota,
-        budget=budget,
-        persistence=persistence,
-        jwt_verifier=build_verifier(settings),
+    With a database, every instance shares them and they are kept across restarts.
+    """
+    budget, share = settings.demo_daily_query_budget, settings.demo_client_daily_runs
+    if persistence is None:
+        return DailyBudget(budget), ClientQuota(share)
+    from .persistence import PersistentClientQuota, PersistentDailyBudget
+
+    secret = _client_key_secret(settings)
+    return (
+        PersistentDailyBudget(persistence.db, budget),
+        PersistentClientQuota(persistence.db, share, secret=secret),
     )
-    # Sensitive, state-changing tool: registered everywhere (so the approval
-    # flow is visible) but disabled on the public demo.
-    tools.register(
-        reindex_tool(
-            lambda reset: container.run_ingest(reset=reset), enabled=not settings.demo_mode
-        )
-    )
-    if client is not None and pipeline is not None:
-        container.agent = AgentWorkflow(
-            client,
-            settings.generator_model,
-            tools,
-            pipeline.evaluator,
-            limits=WorkflowLimits(
-                max_steps=settings.agent_max_steps,
-                max_llm_calls=settings.agent_max_llm_calls,
-                timeout_s=settings.agent_timeout_s,
-            ),
-            eval_threshold=settings.eval_threshold,
-        )
-    return container

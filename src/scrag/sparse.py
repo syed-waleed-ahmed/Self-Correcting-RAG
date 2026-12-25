@@ -30,12 +30,17 @@ _UNSPACED_RE = re.compile(
 
 
 class _Kinds(dict[int, str]):
-    """The kind of every character, for ``str.translate``; each is looked up once.
+    """The kind of every character, for ``str.translate``.
 
     ``l`` Latin letter or digit, ``o`` letter or digit of another script, ``u`` letter of a
     script without spaces, ``m`` mark or joiner inside a word, ``-`` one of ``._-``, and a
     space for all that only separates words.
+
+    A looked-up kind is kept, up to ``MAX_KEPT``: enough for every script in daily use, while
+    a visitor who sends all of Unicode would otherwise fill 78 MB of a 512 MB instance.
     """
+
+    MAX_KEPT = 10_000
 
     def __missing__(self, code: int) -> str:
         char = chr(code)
@@ -53,7 +58,8 @@ class _Kinds(dict[int, str]):
             kind = "u"
         else:
             kind = "o"
-        self[code] = kind
+        if len(self) < self.MAX_KEPT:
+            self[code] = kind
         return kind
 
 

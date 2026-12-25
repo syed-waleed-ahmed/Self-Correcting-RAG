@@ -19,10 +19,16 @@ class ScragError(Exception):
     code: str = "internal_error"
     http_status: int = 500
     public_message: str = "An internal error occurred."
+    retry_after: int | None = None  # seconds, for the Retry-After header
 
-    def __init__(self, message: str | None = None) -> None:
+    def __init__(self, message: str | None = None, *, retry_after: int | None = None) -> None:
         super().__init__(message or self.public_message)
-        self.headers: dict[str, str] = {}
+        if retry_after is not None:
+            self.retry_after = retry_after
+
+    @property
+    def headers(self) -> dict[str, str]:
+        return {} if self.retry_after is None else {"Retry-After": str(self.retry_after)}
 
 
 # --- Demo / quota errors (429, 403) ------------------------------------------------
@@ -30,10 +36,7 @@ class RateLimitedError(ScragError):
     code = "rate_limited"
     http_status = 429
     public_message = "Too many requests. Please wait a moment and try again."
-
-    def __init__(self, message: str | None = None, *, retry_after: int = 60) -> None:
-        super().__init__(message)
-        self.headers = {"Retry-After": str(retry_after)}
+    retry_after = 60
 
 
 class DemoBudgetExhaustedError(ScragError):
@@ -43,10 +46,7 @@ class DemoBudgetExhaustedError(ScragError):
         "The demo's daily budget of live AI queries is used up. Sample questions "
         "still work from recorded results; live queries resume after the daily reset."
     )
-
-    def __init__(self, message: str | None = None, *, retry_after: int = 3600) -> None:
-        super().__init__(message)
-        self.headers = {"Retry-After": str(retry_after)}
+    retry_after = 3600
 
 
 class ClientQuotaExceededError(ScragError):
@@ -56,10 +56,7 @@ class ClientQuotaExceededError(ScragError):
         "You've used your share of today's live AI queries on the demo. Sample questions "
         "still work from recorded results; your share resets at midnight UTC."
     )
-
-    def __init__(self, message: str | None = None, *, retry_after: int = 3600) -> None:
-        super().__init__(message)
-        self.headers = {"Retry-After": str(retry_after)}
+    retry_after = 3600
 
 
 class ForbiddenError(ScragError):
@@ -74,7 +71,7 @@ class QueryTooLongError(ScragError, ValueError):
     public_message = "The query is too long for the demo."
 
 
-# --- Sessions, uploads and persistence (Phase 4) ------------------------------------
+# --- Sessions, uploads and persistence ----------------------------------------------
 class SessionRequiredError(ScragError):
     code = "session_required"
     http_status = 401
@@ -128,20 +125,14 @@ class StorageFullError(ScragError):
     code = "storage_full"
     http_status = 503
     public_message = "The demo's document storage is full. Please try again later."
-
-    def __init__(self, message: str | None = None) -> None:
-        super().__init__(message)
-        self.headers = {"Retry-After": "3600"}
+    retry_after = 3600
 
 
 class SessionCapacityError(ScragError):
     code = "session_capacity"
     http_status = 503
     public_message = "The demo has reached its limit of active sessions. Please try again later."
-
-    def __init__(self, message: str | None = None) -> None:
-        super().__init__(message)
-        self.headers = {"Retry-After": "3600"}
+    retry_after = 3600
 
 
 class PersistenceDisabledError(ScragError):
@@ -157,10 +148,7 @@ class DatabaseUnavailableError(ScragError):
         "The database is unavailable right now. Questions about the sample documents "
         "still work; please retry the rest later."
     )
-
-    def __init__(self, message: str | None = None) -> None:
-        super().__init__(message)
-        self.headers = {"Retry-After": "30"}
+    retry_after = 30
 
 
 # --- Request / state errors (4xx) ---------------------------------------------

@@ -1,10 +1,10 @@
 """Text embedding abstraction.
 
 The rest of the system depends only on the :class:`Embedder` protocol, so the
-backend can be swapped (or faked in tests) without touching retrieval logic. The
-default implementation uses a local ``sentence-transformers`` model; importing
-torch is deferred until the first embedding call so the package stays importable
-without the heavy stack installed.
+backend can be swapped (or faked in tests) without touching retrieval logic. Two
+local backends run the same models: ``fastembed`` (ONNX Runtime, preferred when
+installed) and ``sentence-transformers`` (PyTorch). Both are imported on the first
+embedding call, so the package stays importable without either of them.
 
 Every embedding that reaches the vector store passes through
 :func:`embed_checked`, which verifies the real output shape against the
@@ -13,7 +13,9 @@ dimension the index was built with.
 
 from __future__ import annotations
 
+import importlib.util
 import threading
+from abc import ABC, abstractmethod
 from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
 
 import numpy as np
@@ -58,8 +60,61 @@ def embed_checked(embedder: Embedder, texts: list[str], expected_dim: int) -> np
     return vectors
 
 
-class SentenceTransformerEmbedder:
-    """Local embedder backed by ``sentence-transformers`` (lazy-loaded)."""
+def embed_in_batches(
+    embedder: Embedder, texts: list[str], expected_dim: int, batch_size: int
+) -> np.ndarray:
+    """:func:`embed_checked` for many texts, ``batch_size`` at a time."""
+    batches = [
+        embed_checked(embedder, texts[start : start + batch_size], expected_dim)
+        for start in range(0, len(texts), batch_size)
+    ]
+    return np.vstack(batches) if batches else np.zeros((0, expected_dim), dtype="float32")
+
+
+class _LocalEmbedder(ABC):
+    """An embedder that runs a model in this process, loaded on first use."""
+
+    def __init__(self, model_name: str, dim: int, batch_size: int) -> None:
+        self.model_name = model_name
+        self._dim = dim
+        self.batch_size = batch_size
+        self._model: Any = None
+        self._load_lock = threading.Lock()
+
+    @property
+    def dim(self) -> int:
+        return self._dim
+
+    def embed(self, texts: list[str]) -> np.ndarray:
+        if not texts:
+            return np.zeros((0, self._dim), dtype="float32")
+        if self._model is None:
+            with self._load_lock:  # one load, even when warm-up and a request race
+                if self._model is None:
+                    self._model = self._load()
+        return np.asarray(self._encode(self._model, texts), dtype="float32")
+
+    @abstractmethod
+    def _load(self) -> Any:
+        """Load the model and check its dimension with :meth:`_check_dim`."""
+
+    @abstractmethod
+    def _encode(self, model: Any, texts: list[str]) -> Any:
+        """The vectors of ``texts``, as an array or a list of arrays."""
+
+    def _check_dim(self, produced: int) -> None:
+        # Fail fast: silently adopting the model's dimension would only move
+        # the failure to the vector store, with a worse message.
+        if produced != self._dim:
+            raise EmbeddingDimensionError(
+                f"Embedding model {self.model_name!r} produces {produced}-dim vectors "
+                f"but SCRAG_EMBEDDING_DIM={self._dim}. Set SCRAG_EMBEDDING_DIM={produced} "
+                "and re-ingest."
+            )
+
+
+class SentenceTransformerEmbedder(_LocalEmbedder):
+    """Local embedder backed by ``sentence-transformers`` (PyTorch)."""
 
     def __init__(
         self,
@@ -67,22 +122,7 @@ class SentenceTransformerEmbedder:
         dim: int = 384,
         batch_size: int = 32,
     ) -> None:
-        self.model_name = model_name
-        self._dim = dim
-        self.batch_size = batch_size
-        self._model: Any = None  # loaded on first use
-        self._load_lock = threading.Lock()
-
-    @property
-    def dim(self) -> int:
-        return self._dim
-
-    def _get_model(self) -> Any:
-        if self._model is None:
-            with self._load_lock:  # one load, even when warm-up and a request race
-                if self._model is None:
-                    self._model = self._load()
-        return self._model
+        super().__init__(model_name, dim, batch_size)
 
     def _load(self) -> Any:
         try:
@@ -100,32 +140,21 @@ class SentenceTransformerEmbedder:
             "get_embedding_dimension",
             getattr(model, "get_sentence_embedding_dimension", None),
         )
-        loaded_dim = dim_getter() if callable(dim_getter) else None
-        if loaded_dim and loaded_dim != self._dim:
-            # Fail fast: silently adopting the model's dimension would only
-            # move the failure to the vector store, with a worse message.
-            raise EmbeddingDimensionError(
-                f"Embedding model {self.model_name!r} produces {loaded_dim}-dim vectors "
-                f"but SCRAG_EMBEDDING_DIM={self._dim}. Set SCRAG_EMBEDDING_DIM={loaded_dim} "
-                "and re-ingest."
-            )
+        if callable(dim_getter) and (produced := dim_getter()):
+            self._check_dim(produced)
         return model
 
-    def embed(self, texts: list[str]) -> np.ndarray:
-        if not texts:
-            return np.zeros((0, self._dim), dtype="float32")
-        model = self._get_model()
-        vectors = model.encode(
+    def _encode(self, model: Any, texts: list[str]) -> Any:
+        return model.encode(
             texts,
             batch_size=self.batch_size,
             convert_to_numpy=True,
             normalize_embeddings=False,
             show_progress_bar=False,
         )
-        return np.asarray(vectors, dtype="float32")
 
 
-class FastEmbedEmbedder:
+class FastEmbedEmbedder(_LocalEmbedder):
     """Local embedder backed by ``fastembed`` (ONNX Runtime, no PyTorch).
 
     Runs the same sentence-transformers models with roughly half the memory of
@@ -141,24 +170,10 @@ class FastEmbedEmbedder:
         threads: int | None = None,
     ) -> None:
         # fastembed names sentence-transformers models with their HF org prefix.
-        self.model_name = model_name if "/" in model_name else f"sentence-transformers/{model_name}"
-        self._dim = dim
-        self.batch_size = batch_size
+        full_name = model_name if "/" in model_name else f"sentence-transformers/{model_name}"
+        super().__init__(full_name, dim, batch_size)
         self.cache_dir = cache_dir
         self.threads = threads  # ONNX Runtime threads; None = one per core
-        self._model: Any = None
-        self._load_lock = threading.Lock()
-
-    @property
-    def dim(self) -> int:
-        return self._dim
-
-    def _get_model(self) -> Any:
-        if self._model is None:
-            with self._load_lock:  # one load, even when warm-up and a request race
-                if self._model is None:
-                    self._model = self._load()
-        return self._model
 
     def _load(self) -> Any:
         try:
@@ -174,25 +189,15 @@ class FastEmbedEmbedder:
             self.threads or "auto",
         )
         model = TextEmbedding(self.model_name, cache_dir=self.cache_dir, threads=self.threads)
-        probe = np.asarray(next(iter(model.embed(["dimension probe"]))), dtype="float32")
-        if probe.shape[-1] != self._dim:
-            raise EmbeddingDimensionError(
-                f"Embedding model {self.model_name!r} produces {probe.shape[-1]}-dim "
-                f"vectors but SCRAG_EMBEDDING_DIM={self._dim}. Set "
-                f"SCRAG_EMBEDDING_DIM={probe.shape[-1]} and re-ingest."
-            )
+        probe = np.asarray(next(iter(model.embed(["dimension probe"]))))
+        self._check_dim(probe.shape[-1])
         return model
 
-    def embed(self, texts: list[str]) -> np.ndarray:
-        if not texts:
-            return np.zeros((0, self._dim), dtype="float32")
-        model = self._get_model()
-        return np.asarray(list(model.embed(texts, batch_size=self.batch_size)), dtype="float32")
+    def _encode(self, model: Any, texts: list[str]) -> Any:
+        return list(model.embed(texts, batch_size=self.batch_size))
 
 
 def _fastembed_available() -> bool:
-    import importlib.util
-
     return importlib.util.find_spec("fastembed") is not None
 
 

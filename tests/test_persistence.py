@@ -1,4 +1,4 @@
-"""Phase 4 persistence against a real Postgres + pgvector (needs TEST_DATABASE_URL).
+"""Persistence against a real Postgres + pgvector (needs TEST_DATABASE_URL).
 
 Acceptance criteria covered here:
 * data survives a backend restart;
@@ -14,11 +14,8 @@ import time
 from datetime import datetime, timedelta, timezone
 
 import pytest
-from fastapi.testclient import TestClient
 
-from scrag.api import create_app
 from scrag.chunking import Chunker
-from scrag.container import build_container
 from scrag.errors import (
     ClientQuotaExceededError,
     DemoBudgetExhaustedError,
@@ -41,11 +38,11 @@ from scrag.persistence import (
     current_version,
     rollback_migrations,
 )
+from scrag.persistence.budget import purge_client_counters
 from scrag.persistence.sessions import hash_token
 from scrag.pipeline import NO_CONTEXT_ANSWER
-from scrag.vectorstore.numpy_store import NumpyVectorStore
 
-from .conftest import FAKE_DIM, TEST_DATABASE_URL, FakeChatClient, FakeEmbedder
+from .conftest import TEST_DATABASE_URL, FakeChatClient, FakeEmbedder, make_client, make_container
 
 pytestmark = pytest.mark.postgres
 
@@ -362,20 +359,10 @@ def test_conversation_turns_and_message_quota(settings, database):
 # --- API ----------------------------------------------------------------------------------------
 def _app(settings, chat=None, samples=None, **overrides):
     """An app on its own Database instance (as a separate server process would be)."""
-    for key, value in {"job_worker_enabled": False, **overrides}.items():
-        setattr(settings, key, value)
-    embedder = FakeEmbedder()
-    store = NumpyVectorStore(dim=FAKE_DIM, path=settings.index_dir)
-    if samples:
-        store.add(embedder.embed([c.text for c in samples]), samples)
-    container = build_container(
-        settings,
-        embedder=embedder,
-        store=store,
-        chat_client=chat or FakeChatClient(),
-        database=Database(TEST_DATABASE_URL, retry_interval_s=0),
-    )
-    return TestClient(create_app(settings, container=container)), container
+    database = Database(TEST_DATABASE_URL, retry_interval_s=0)
+    overrides = {"job_worker_enabled": False, **overrides}
+    container = make_container(settings, samples, chat, database=database, **overrides)
+    return make_client(container), container
 
 
 def _session(client):
@@ -632,4 +619,4 @@ def test_client_quota_survives_restarts_and_stores_no_address(database):
 
     day[0] += timedelta(days=2)  # a new day: a fresh share, and old counters are purged
     assert restarted.remaining("203.0.113.9") == 2
-    assert restarted.purge_old() == 1
+    assert purge_client_counters(database, today=day[0].date()) == 1

@@ -1,4 +1,4 @@
-"""Phase 4 behaviour that needs no running database: disabled persistence, a
+"""Workspace behaviour that needs no running database: disabled persistence, a
 database that is down, upload guards and input sanitization."""
 
 from __future__ import annotations
@@ -6,33 +6,22 @@ from __future__ import annotations
 import time
 
 import pytest
-from fastapi.testclient import TestClient
 
-from scrag.api import create_app
-from scrag.container import build_container
 from scrag.errors import DatabaseUnavailableError
 from scrag.ingest import content_hash
 from scrag.loaders import LoaderError, extract_upload, safe_filename
 from scrag.persistence import Database
 from scrag.persistence.documents import keyword_query, vector_literal
-from scrag.vectorstore.numpy_store import NumpyVectorStore
 
-from .conftest import FAKE_DIM, FakeChatClient, FakeEmbedder
+from .conftest import make_client, make_container
 
 # Nothing listens on port 1: connections are refused immediately.
 DOWN_URL = "postgresql://scrag@127.0.0.1:1/scrag"
 
 
 def _client(settings, sample_chunks, *, database=None, **overrides):
-    for key, value in {"job_worker_enabled": False, **overrides}.items():
-        setattr(settings, key, value)
-    embedder = FakeEmbedder()
-    store = NumpyVectorStore(dim=FAKE_DIM, path=settings.index_dir)
-    store.add(embedder.embed([c.text for c in sample_chunks]), sample_chunks)
-    container = build_container(
-        settings, embedder=embedder, store=store, chat_client=FakeChatClient(), database=database
-    )
-    return TestClient(create_app(settings, container=container))
+    overrides = {"job_worker_enabled": False, **overrides}
+    return make_client(make_container(settings, sample_chunks, database=database, **overrides))
 
 
 # --- persistence disabled (no database configured) ------------------------------------

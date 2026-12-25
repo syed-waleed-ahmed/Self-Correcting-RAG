@@ -204,7 +204,7 @@ jobs:
       - name: Type check
         run: npm run lint
 
-      - name: Unit tests (SSE parser, session store, history, agent evidence)
+      - name: Unit tests
         run: npm test
 
   # Known-vulnerability audit of what actually ships: the deployment image's

@@ -22,13 +22,17 @@ def _ms(value: str) -> str:
         return value or "-"
 
 
+def _rows(path: Path) -> list[dict[str, str]]:
+    with path.open(encoding="utf-8", newline="") as file:
+        return list(csv.DictReader(file))
+
+
 def stats_table(path: Path) -> str:
-    rows = list(csv.DictReader(path.open(encoding="utf-8")))
     lines = [
         "| Endpoint | Requests | Failures | Req/s | Median ms | p95 ms | p99 ms | Max ms |",
         "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
-    for row in rows:
+    for row in _rows(path):
         name = row["Name"] if row["Name"] != "Aggregated" else "**All**"
         lines.append(
             f"| {name} | {int(row['Request Count']):,} | {int(row['Failure Count']):,}"
@@ -40,7 +44,7 @@ def stats_table(path: Path) -> str:
 
 def failures_table(path: Path) -> str:
     counts: Counter[tuple[str, str]] = Counter()
-    for row in csv.DictReader(path.open(encoding="utf-8")):
+    for row in _rows(path):
         counts[(row["Name"], row["Error"][:80])] += int(row["Occurrences"])
     if not counts:
         return "No failed requests."

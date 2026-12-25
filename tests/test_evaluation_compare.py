@@ -1,26 +1,17 @@
-"""Phase 6: the answer-quality comparison harness (fakes only, no network)."""
+"""The answer-quality comparison harness (fakes only, no network)."""
 
 from __future__ import annotations
 
 import json
 
-from scrag.container import build_container
 from scrag.errors import LLMError
 from scrag.evaluation import GoldenItem, load_golden
 from scrag.evaluation_compare import CONFIGS, TokenPacer, compare_answers, stratified
-from scrag.vectorstore.numpy_store import NumpyVectorStore
 
-from .conftest import FAKE_DIM, FakeEmbedder
+from .conftest import make_container
 from .test_observability import MeteredChat
 
 PLAN = json.dumps({"steps": [{"tool": "document_search", "input": {"query": "guardrail"}}]})
-
-
-def _container(settings, sample_chunks, chat):
-    embedder = FakeEmbedder()
-    store = NumpyVectorStore(dim=FAKE_DIM, path=settings.index_dir)
-    store.add(embedder.embed([c.text for c in sample_chunks]), sample_chunks)
-    return build_container(settings, embedder=embedder, store=store, chat_client=chat)
 
 
 def test_every_configuration_answers_and_is_graded_by_the_same_judge(settings, sample_chunks):
@@ -34,7 +25,7 @@ def test_every_configuration_answers_and_is_graded_by_the_same_judge(settings, s
         ],
         evaluator='{"score": 0.9, "explanation": "supported"}',
     )
-    container = _container(settings, sample_chunks, chat)
+    container = make_container(settings, sample_chunks, chat)
     item = GoldenItem(
         id="g1",
         question="What does a guardrail agent filter?",
@@ -99,7 +90,7 @@ def test_stratified_sample_never_repeats_a_question():
 
 def test_an_outage_of_the_agent_is_an_error_not_a_wrong_answer(settings, sample_chunks):
     chat = MeteredChat(generator=[PLAN, LLMError("down")], evaluator='{"score": 0.0}')
-    container = _container(settings, sample_chunks, chat)
+    container = make_container(settings, sample_chunks, chat)
     item = GoldenItem("g1", "q?", ("doc1.txt",), ("filter",), "semantic")
     report = compare_answers(container, [item], ("agent",), pacer=TokenPacer(10**9))
     assert report.per_question[0]["error"] == "llm_error"
@@ -113,7 +104,7 @@ def test_cli_compare_runs_end_to_end(settings, sample_chunks, monkeypatch, tmp_p
     from scrag import cli
 
     chat = MeteredChat(generator="The guardrail filters off-topic context.")
-    container = _container(settings, sample_chunks, chat)
+    container = make_container(settings, sample_chunks, chat)
     container.store.save()  # `scrag eval` loads the persisted index
     monkeypatch.setattr(cli, "_bootstrap", lambda: settings)
     monkeypatch.setattr(cli, "build_container", lambda s: container)
@@ -165,7 +156,7 @@ def test_abstention_is_detected_and_scored_separately_from_keywords(settings, sa
         generator=["I am not sure; the context does not say.", "Canberra."],
         evaluator='{"score": 1.0, "explanation": "grounded"}',
     )
-    container = _container(settings, sample_chunks, chat)
+    container = make_container(settings, sample_chunks, chat)
     item = GoldenItem(
         id="u1",
         question="What is the capital of Australia?",

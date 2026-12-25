@@ -10,7 +10,7 @@ import numpy as np
 from .embeddings import Embedder, embed_checked
 from .models import Chunk, RetrievedChunk
 from .sparse import BM25Index, reciprocal_rank_fusion
-from .vectorstore.base import VectorStore
+from .vectorstore.base import VectorStore, l2_normalize
 
 
 class SupportsRetrieve(Protocol):
@@ -81,7 +81,7 @@ class HybridRetriever(Retriever):
         pool = max(k, self.candidate_pool)
 
         query_vector = embed_checked(self.embedder, [query], self.store.dim)
-        sims = vectors @ VectorStore._normalize(query_vector)[0]
+        sims = vectors @ l2_normalize(query_vector)[0]
         n_dense = min(pool, sims.shape[0])
         dense_top = np.argpartition(-sims, n_dense - 1)[:n_dense]
         dense_ranking = [int(i) for i in dense_top[np.argsort(-sims[dense_top])]]

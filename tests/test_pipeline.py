@@ -2,21 +2,14 @@ from __future__ import annotations
 
 import pytest
 
-from scrag.container import build_container
-from scrag.vectorstore.numpy_store import NumpyVectorStore
-
-from .conftest import FAKE_DIM, FakeChatClient, FakeEmbedder
+from .conftest import FakeChatClient, make_container
 
 
 def _pipeline(settings, chat_client, chunks):
     """Build a real pipeline wired to fakes, with `chunks` indexed."""
-    embedder = FakeEmbedder()
-    store = NumpyVectorStore(dim=FAKE_DIM, path=settings.index_dir)
-    if chunks:
-        store.add(embedder.embed([c.text for c in chunks]), chunks)
-    container = build_container(settings, embedder=embedder, store=store, chat_client=chat_client)
-    assert container.pipeline is not None
-    return container.pipeline
+    pipeline = make_container(settings, chunks, chat_client).pipeline
+    assert pipeline is not None
+    return pipeline
 
 
 def test_stops_early_when_evaluation_passes(settings, sample_chunks):
@@ -52,7 +45,7 @@ def test_keeps_best_attempt_not_last(settings, sample_chunks):
 
     assert result.answer == "good first answer"
     assert result.evaluation_score == 0.5
-    assert result.attempts == 2  # attempts executed (was: number of the winner)
+    assert result.attempts == 2  # attempts executed, not the number of the winner
     assert result.best_attempt == 1  # the returned answer came from attempt 1
     assert [a.score for a in result.attempt_history] == [0.5, 0.3]
     assert result.evaluation_status == "below_threshold"

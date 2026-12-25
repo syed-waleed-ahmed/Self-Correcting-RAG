@@ -1,4 +1,4 @@
-"""Regression tests for score parsing and agent failure classification (Phase 1)."""
+"""Score parsing and agent failure classification."""
 
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ def _rc(text: str) -> RetrievedChunk:
     return RetrievedChunk(chunk=Chunk(id="x", source="s.txt", text=text, position=0), score=0.5)
 
 
-# --- score normalization (defect: "8/10" and "85%" used to clamp to 1.0) ----
+# --- score normalization ("8/10" and "85%" are not clamped to 1.0) ------------
 @pytest.mark.parametrize(
     ("text", "expected"),
     [
@@ -32,6 +32,8 @@ def _rc(text: str) -> RetrievedChunk:
         ("0.9 out of 1", 0.9),
         ("150%", 1.0),  # clamped
         ("12/10", 1.0),  # clamped
+        ("1.7", 1.0),  # clamped
+        ("-0.5", 0.0),  # clamped
     ],
 )
 def test_normalize_score_formats(text, expected):
@@ -81,7 +83,7 @@ def test_guardrail_failure_keeps_chunk_without_fake_score():
     )
     kept = agent.filter("q", [_rc("x")])
     assert len(kept) == 1
-    assert kept[0].guardrail_score is None  # previously reported as 1.0
+    assert kept[0].guardrail_score is None  # not a made-up 1.0
 
 
 def test_guardrail_unparseable_output_keeps_chunk():

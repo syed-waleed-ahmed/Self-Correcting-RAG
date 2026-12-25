@@ -263,7 +263,7 @@ class JobWorker:
         return True
 
     def run_until_idle(self, max_jobs: int = 100) -> int:
-        """Run jobs until none is runnable (used by tests and the CLI)."""
+        """Run jobs on the calling thread until none is runnable; returns how many ran."""
         count = 0
         while count < max_jobs and self.run_once():
             count += 1

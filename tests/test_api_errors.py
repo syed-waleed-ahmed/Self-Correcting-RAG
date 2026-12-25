@@ -1,25 +1,17 @@
-"""API error contract, request IDs and multi-worker consistency (Phase 1)."""
+"""API error contract, request IDs and multi-worker consistency."""
 
 from __future__ import annotations
 
 from fastapi.testclient import TestClient
 
 from scrag.api import create_app
-from scrag.container import build_container
 from scrag.errors import LLMError
-from scrag.vectorstore.numpy_store import NumpyVectorStore
 
-from .conftest import FAKE_DIM, FakeChatClient, FakeEmbedder
+from .conftest import FakeChatClient, make_container
 
 
-def _app(settings, chat_client=None, chunks=None, store=None):
-    embedder = FakeEmbedder()
-    store = store or NumpyVectorStore(dim=FAKE_DIM, path=settings.index_dir)
-    if chunks:
-        store.add(embedder.embed([c.text for c in chunks]), chunks)
-    container = build_container(
-        settings, embedder=embedder, store=store, chat_client=chat_client or FakeChatClient()
-    )
+def _app(settings, chat_client=None, chunks=None):
+    container = make_container(settings, chunks, chat_client)
     return create_app(settings, container=container), container
 
 
@@ -144,7 +136,7 @@ def test_unauthorized_uses_error_contract(settings, sample_chunks):
         )
     _assert_error(resp, 401, "unauthorized")
     assert resp.headers["WWW-Authenticate"] == "Bearer"
-    assert non_ascii.status_code == 401  # used to raise TypeError -> 500
+    assert non_ascii.status_code == 401  # not a TypeError from the comparison
 
 
 def test_worker_sees_index_ingested_by_another_worker(settings):

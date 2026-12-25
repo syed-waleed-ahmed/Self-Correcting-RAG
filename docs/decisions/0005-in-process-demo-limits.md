@@ -18,5 +18,4 @@
 **Consequences.**
 - A restart resets the counters. A restart can't be triggered by visitors, and
   the provider's own quota still bounds total use.
-- With more than one instance, the counters must move to Postgres (Phase 4),
-  as `docs/planning/TARGET_ARCHITECTURE.md` (D5) already plans.
+- With more than one instance, the counters must move to Postgres (Phase 4).

@@ -9,6 +9,19 @@ import numpy as np
 from ..models import Chunk, RetrievedChunk
 
 
+def l2_normalize(vectors: np.ndarray) -> np.ndarray:
+    """Scale row vectors to length 1, guarding against zero norms.
+
+    A single vector is returned as a matrix of one row.
+    """
+    vectors = np.asarray(vectors, dtype="float32")
+    if vectors.ndim == 1:
+        vectors = vectors.reshape(1, -1)
+    norms = np.linalg.norm(vectors, axis=1, keepdims=True)
+    norms[norms == 0] = 1e-10
+    return vectors / norms
+
+
 class VectorStore(ABC):
     """Abstract nearest-neighbour store over chunk embeddings.
 
@@ -70,13 +83,3 @@ class VectorStore(ABC):
         The default is a no-op for stores with no shared persistence.
         """
         return False
-
-    @staticmethod
-    def _normalize(vectors: np.ndarray) -> np.ndarray:
-        """L2-normalize row vectors, guarding against zero norms."""
-        vectors = np.asarray(vectors, dtype="float32")
-        if vectors.ndim == 1:
-            vectors = vectors.reshape(1, -1)
-        norms = np.linalg.norm(vectors, axis=1, keepdims=True)
-        norms[norms == 0] = 1e-10
-        return vectors / norms

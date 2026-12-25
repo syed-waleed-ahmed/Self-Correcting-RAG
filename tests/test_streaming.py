@@ -1,17 +1,12 @@
-"""Phase 5: progress events and the Server-Sent Events endpoints."""
+"""Progress events and the Server-Sent Events endpoints."""
 
 from __future__ import annotations
 
 import json
 
-from fastapi.testclient import TestClient
-
-from scrag.api import create_app
-from scrag.container import build_container
 from scrag.errors import LLMError
-from scrag.vectorstore.numpy_store import NumpyVectorStore
 
-from .conftest import FAKE_DIM, FakeChatClient, FakeEmbedder
+from .conftest import FakeChatClient, make_client, make_container
 
 PASS = '{"score": 0.9, "explanation": "supported"}'
 
@@ -34,13 +29,8 @@ def parse_sse(text: str) -> list[tuple[str, dict]]:
 
 
 def _app(settings, sample_chunks, chat, **overrides):
-    for key, value in overrides.items():
-        setattr(settings, key, value)
-    embedder = FakeEmbedder()
-    store = NumpyVectorStore(dim=FAKE_DIM, path=settings.index_dir)
-    store.add(embedder.embed([c.text for c in sample_chunks]), sample_chunks)
-    container = build_container(settings, embedder=embedder, store=store, chat_client=chat)
-    return TestClient(create_app(settings, container=container)), container
+    container = make_container(settings, sample_chunks, chat, **overrides)
+    return make_client(container), container
 
 
 # --- pipeline events ----------------------------------------------------------------

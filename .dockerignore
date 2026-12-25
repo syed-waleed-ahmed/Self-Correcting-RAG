@@ -13,5 +13,11 @@ dist
 .coverage
 htmlcov
 .env
+.env.*
+.github
+data/eval
 data/index
+docs
+loadtests
 tests
+web

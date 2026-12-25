@@ -1,4 +1,4 @@
-"""Paired bootstrap of hybrid minus dense retrieval, from `main.py eval --output` reports.
+"""Paired bootstrap of hybrid minus dense retrieval, from `scrag eval --output` reports.
 
 The averages in docs/evaluation.md say which mode scored higher; this says how
 sure that is. Both modes answer the same 60 questions, so the comparison is

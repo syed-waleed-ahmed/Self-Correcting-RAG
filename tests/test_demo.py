@@ -1,4 +1,4 @@
-"""Demo-mode protections, answer caching and the v1 API (Phase 2b)."""
+"""Demo-mode protections, answer caching and the v1 API."""
 
 from __future__ import annotations
 
@@ -6,15 +6,11 @@ import json
 from datetime import datetime, timedelta, timezone
 
 import pytest
-from fastapi.testclient import TestClient
 
-from scrag.api import create_app
-from scrag.container import build_container
 from scrag.demo import AnswerCache, DailyBudget, RateLimiter, normalize_query
 from scrag.errors import DemoBudgetExhaustedError, LLMError, RateLimitedError
-from scrag.vectorstore.numpy_store import NumpyVectorStore
 
-from .conftest import FAKE_DIM, FakeChatClient, FakeEmbedder
+from .conftest import FakeChatClient, make_client, make_container
 
 QUESTION = "what is a guardrail agent"
 
@@ -67,14 +63,9 @@ def test_normalize_query():
 
 # --- API ---------------------------------------------------------------------------------
 def _client(settings, sample_chunks, chat=None, **overrides):
-    for key, value in overrides.items():
-        setattr(settings, key, value)
-    embedder = FakeEmbedder()
-    store = NumpyVectorStore(dim=FAKE_DIM, path=settings.index_dir)
-    store.add(embedder.embed([c.text for c in sample_chunks]), sample_chunks)
     chat = chat or FakeChatClient(guardrail='{"scores": [0.9, 0.9, 0.9]}')
-    container = build_container(settings, embedder=embedder, store=store, chat_client=chat)
-    return TestClient(create_app(settings, container=container)), container, chat
+    container = make_container(settings, sample_chunks, chat, **overrides)
+    return make_client(container), container, chat
 
 
 def test_v1_and_legacy_paths_both_work(settings, sample_chunks):
@@ -255,8 +246,7 @@ def test_forwarded_ip_uses_trusted_hop(settings, sample_chunks):
 
 
 def test_demo_read_endpoints_are_public_even_with_operator_token(settings, sample_chunks):
-    """Regression (found on the first live deploy): the operator token must not
-    lock anonymous visitors out of /search and /query in demo mode."""
+    """The operator token must not lock anonymous visitors out of /search and /query."""
     client, _, _ = _client(
         settings,
         sample_chunks,

@@ -22,7 +22,7 @@ import math
 import threading
 import time
 from collections import OrderedDict
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -45,10 +45,26 @@ def corpus_fingerprint(chunks: Iterable[Chunk]) -> str:
     return hashlib.sha256(json.dumps(pairs).encode()).hexdigest()[:16]
 
 
+def utc_now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def next_reset(now: datetime) -> datetime:
+    """When the daily quotas start again: at the next midnight UTC."""
+    return datetime.combine(now.date() + timedelta(days=1), datetime.min.time(), timezone.utc)
+
+
+def seconds_until_reset(now: datetime) -> int:
+    """Whole seconds until :func:`next_reset`, at least 1 (for ``Retry-After``)."""
+    return max(1, int((next_reset(now) - now).total_seconds()))
+
+
 class RateLimiter:
     """Token bucket per key: ``burst`` requests at once, refilled at ``per_minute``."""
 
-    def __init__(self, per_minute: float, burst: int, *, clock: Any = time.monotonic) -> None:
+    def __init__(
+        self, per_minute: float, burst: int, *, clock: Callable[[], float] = time.monotonic
+    ) -> None:
         self.rate = per_minute / 60.0
         self.burst = float(burst)
         self._clock = clock
@@ -89,9 +105,9 @@ class Budget(Protocol):
 class DailyBudget:
     """At most ``limit`` live pipeline runs per UTC day, across all clients."""
 
-    def __init__(self, limit: int, *, now: Any = None) -> None:
+    def __init__(self, limit: int, *, now: Callable[[], datetime] = utc_now) -> None:
         self.limit = limit
-        self._now = now or (lambda: datetime.now(timezone.utc))
+        self._now = now
         self._day = self._now().date()
         self._used = 0
         self._lock = threading.Lock()
@@ -105,7 +121,7 @@ class DailyBudget:
         with self._lock:
             self._roll()
             if self._used + units > self.limit:
-                raise DemoBudgetExhaustedError(retry_after=self._seconds_until_reset())
+                raise DemoBudgetExhaustedError(retry_after=seconds_until_reset(self._now()))
             self._used += units
 
     def refund(self, units: int = 1) -> None:
@@ -116,17 +132,11 @@ class DailyBudget:
     def status(self) -> dict[str, Any]:
         with self._lock:
             self._roll()
-            reset = datetime.combine(self._day + timedelta(days=1), datetime.min.time())
             return {
                 "limit": self.limit,
                 "remaining": max(0, self.limit - self._used),
-                "resets_at": reset.replace(tzinfo=timezone.utc).isoformat(),
+                "resets_at": next_reset(self._now()).isoformat(),
             }
-
-    def _seconds_until_reset(self) -> int:
-        tomorrow = datetime.combine(self._day + timedelta(days=1), datetime.min.time())
-        delta = tomorrow.replace(tzinfo=timezone.utc) - self._now()
-        return max(1, int(delta.total_seconds()))
 
 
 class ClientShare(Protocol):
@@ -154,9 +164,15 @@ class ClientQuota:
     forgotten (which only ever gives them a fresh share, never blocks anyone).
     """
 
-    def __init__(self, limit: int, *, now: Any = None, max_clients: int = 10_000) -> None:
+    def __init__(
+        self,
+        limit: int,
+        *,
+        now: Callable[[], datetime] = utc_now,
+        max_clients: int = 10_000,
+    ) -> None:
         self.limit = limit
-        self._now = now or (lambda: datetime.now(timezone.utc))
+        self._now = now
         self._day = self._now().date()
         self._used: dict[str, int] = {}
         self._max_clients = max_clients
@@ -174,11 +190,9 @@ class ClientQuota:
             self._roll()
             used = self._used.get(key, 0)
             if used + units > self.limit:
-                tomorrow = datetime.combine(self._day + timedelta(days=1), datetime.min.time())
-                wait = (tomorrow.replace(tzinfo=timezone.utc) - self._now()).total_seconds()
                 raise ClientQuotaExceededError(
                     f"client used {used} of {self.limit} live runs today",
-                    retry_after=max(1, int(wait)),
+                    retry_after=seconds_until_reset(self._now()),
                 )
             if key not in self._used and len(self._used) >= self._max_clients:
                 lightest = sorted(self._used, key=self._used.__getitem__)
@@ -208,7 +222,9 @@ class CachedAnswer:
 class AnswerCache:
     """Recorded sample answers + a TTL/LRU cache of recent live answers."""
 
-    def __init__(self, *, ttl_seconds: int, max_entries: int, clock: Any = time.time) -> None:
+    def __init__(
+        self, *, ttl_seconds: int, max_entries: int, clock: Callable[[], float] = time.time
+    ) -> None:
         self.ttl = ttl_seconds
         self.max_entries = max_entries
         self._clock = clock

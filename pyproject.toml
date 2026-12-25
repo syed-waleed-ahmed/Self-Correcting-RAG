@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "self-correcting-rag"
 version = "0.7.5"
-description = "A production-grade, self-correcting multi-agent Retrieval-Augmented Generation pipeline with a REST API and CLI."
+description = "A self-correcting multi-agent Retrieval-Augmented Generation pipeline with a REST API and CLI."
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
@@ -37,7 +37,6 @@ dependencies = [
     "numpy>=1.23",
     "pydantic>=2.6",
     "pydantic-settings>=2.2",
-    "python-dotenv>=1.0",
     "python-multipart>=0.0.9",  # file uploads (POST /api/v1/documents)
     "prometheus-client>=0.20",  # GET /metrics
 ]
@@ -119,7 +118,8 @@ ignore = ["B008"]  # Typer/FastAPI use function calls in argument defaults by de
 minversion = "8.0"
 addopts = "-ra -q"
 testpaths = ["tests"]
-filterwarnings = ["ignore::DeprecationWarning"]
+# faiss-cpu's generated bindings raise these on import.
+filterwarnings = ["ignore:builtin type .* has no __module__ attribute:DeprecationWarning"]
 markers = [
     "postgres: needs a Postgres+pgvector database in TEST_DATABASE_URL (skipped otherwise)",
 ]

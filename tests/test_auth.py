@@ -11,15 +11,11 @@ import jwt
 import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
-from fastapi.testclient import TestClient
 from jwt.utils import base64url_encode
 
-from scrag.api import create_app
 from scrag.auth import JWTVerifier, build_verifier
-from scrag.container import build_container
-from scrag.vectorstore.numpy_store import NumpyVectorStore
 
-from .conftest import FAKE_DIM, FakeChatClient, FakeEmbedder
+from .conftest import make_client, make_container
 
 SECRET = "test-jwt-secret-that-is-long-enough-for-hs256"
 ADMIN = "11111111-2222-3333-4444-555555555555"
@@ -34,14 +30,10 @@ def _token(sub=ADMIN, *, key=SECRET, alg="HS256", **claims):
 def admin_app(settings, tmp_path):
     settings.docs_dir.mkdir(parents=True)
     (settings.docs_dir / "a.txt").write_text("rag retrieval generation", encoding="utf-8")
-    settings.demo_mode = True
-    settings.auth_jwt_secret = SECRET
-    settings.admin_subjects = [ADMIN]
-    store = NumpyVectorStore(dim=FAKE_DIM, path=settings.index_dir)
-    container = build_container(
-        settings, embedder=FakeEmbedder(), store=store, chat_client=FakeChatClient()
+    container = make_container(
+        settings, demo_mode=True, auth_jwt_secret=SECRET, admin_subjects=[ADMIN]
     )
-    return TestClient(create_app(settings, container=container))
+    return make_client(container)
 
 
 def _ingest(client, token=None):

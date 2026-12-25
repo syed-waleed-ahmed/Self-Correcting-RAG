@@ -71,7 +71,7 @@ _ERRORS: dict[int | str, dict[str, Any]] = {
 }
 
 # Fields of a QueryResponse that describe one delivery, not the answer itself.
-_DELIVERY_FIELDS = {"cached", "cached_at", "cache_source", "conversation_id", "history_saved"}
+DELIVERY_FIELDS = {"cached", "cached_at", "cache_source", "conversation_id", "history_saved"}
 
 
 def _demo_limits(request: Request, query: str) -> None:
@@ -140,7 +140,8 @@ def _usage(raw: dict[str, Any] | None, prices: dict[str, dict[str, float]]) -> U
     )
 
 
-def _to_response(result: PipelineResult, prices: dict[str, dict[str, float]]) -> QueryResponse:
+def to_query_response(result: PipelineResult, prices: dict[str, dict[str, float]]) -> QueryResponse:
+    """The API's answer for one pipeline run, with its cost at ``prices``."""
     return QueryResponse(
         query=result.query,
         answer=result.answer,
@@ -159,8 +160,8 @@ def _to_response(result: PipelineResult, prices: dict[str, dict[str, float]]) ->
 def _session_for(request: Request, scope: Scope) -> tuple[SessionRecord | None, bool]:
     """The caller's session (if a token was sent) and whether history is degraded.
 
-    Sample-corpus questions must keep working while the database is down (D2),
-    so for ``scope="samples"`` an unavailable database only means the turn
+    Sample-corpus questions must keep working while the database is down, so
+    for ``scope="samples"`` an unavailable database only means the turn
     can't be saved; the other scopes need the database and fail with 503.
     """
     if get_container(request).persistence is None:
@@ -266,7 +267,7 @@ def demo_info(request: Request) -> DemoInfo:
         llm_configured=c.pipeline is not None,
         model=s.generator_model,
         retrieval_mode=s.retrieval_mode,
-        sample_questions=c.answers.sample_questions if c.answers else [],
+        sample_questions=c.answers.sample_questions,
         limits={
             "max_query_chars": s.demo_max_query_chars,
             "top_k": s.demo_top_k,
@@ -351,7 +352,7 @@ def _answer(c: Container, plan: _QueryPlan, emit: Emit | None = None) -> QueryRe
     assert c.pipeline is not None
     body = plan.body
     response: QueryResponse | None = None
-    if plan.fingerprint is not None and body.use_cache and c.answers is not None:
+    if plan.fingerprint is not None and body.use_cache:
         hit = c.answers.get(body.query, plan.top_k, plan.fingerprint)
         metrics.CACHE_LOOKUPS.labels("miss" if hit is None else f"hit_{hit.source}").inc()
         if hit is not None:
@@ -377,15 +378,15 @@ def _answer(c: Container, plan: _QueryPlan, emit: Emit | None = None) -> QueryRe
             raise
         if result.attempts == 0:
             refund()  # nothing was retrieved, so no LLM call was made
-        response = _to_response(result, c.settings.llm_prices).model_copy(
+        response = to_query_response(result, c.settings.llm_prices).model_copy(
             update={"scope": body.scope}
         )
-        if plan.fingerprint is not None and c.answers is not None:
+        if plan.fingerprint is not None:
             c.answers.put(
                 body.query,
                 plan.top_k,
                 plan.fingerprint,
-                response.model_dump(exclude=_DELIVERY_FIELDS),
+                response.model_dump(exclude=DELIVERY_FIELDS),
             )
 
     if plan.session is not None:
@@ -425,8 +426,7 @@ def query_stream(request: Request, body: QueryRequest) -> StreamingResponse:
 @router.get("/agent/tools", tags=["agent"])
 def agent_tools(request: Request) -> list[dict[str, Any]]:
     """The tool catalog: names, descriptions, permission levels and input schemas."""
-    tools = get_container(request).tools
-    return tools.specs() if tools else []
+    return get_container(request).tools.specs()
 
 
 @dataclass
@@ -453,7 +453,7 @@ def _prepare_agent(request: Request, body: AgentRunRequest) -> _AgentPlan:
     if retriever is not None:
         # The visitor's own documents: search them, never anything state-changing.
         registry = ToolRegistry()
-        registry.register(document_search_tool(lambda q, k: retriever.retrieve(q, k)))
+        registry.register(document_search_tool(retriever.retrieve))
         registry.register(calculator_tool())
     return _AgentPlan(
         task=task, approved=approved, registry=registry, client=_quota_client(request)

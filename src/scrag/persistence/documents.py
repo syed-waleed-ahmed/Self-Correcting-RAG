@@ -168,15 +168,6 @@ class DocumentStore:
             if not cur.rowcount:
                 raise NotFoundError("document not found in this session")
 
-    def ready_count(self, session_id: uuid.UUID) -> int:
-        with self.db.connection() as conn:
-            row = conn.execute(
-                "SELECT count(*) AS n FROM scrag.documents"
-                " WHERE session_id = %s AND status = 'ready'",
-                (session_id,),
-            ).fetchone()
-        return int(row["n"])
-
     # --- worker-facing -----------------------------------------------------------------
     def start_processing(self, document_id: uuid.UUID) -> tuple[uuid.UUID, str] | None:
         """Mark a document as processing; returns ``(session_id, text)`` or None if deleted."""

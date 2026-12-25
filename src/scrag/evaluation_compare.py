@@ -29,19 +29,19 @@ import re
 import time
 from collections import deque
 from collections.abc import Callable
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass, field
 from itertools import zip_longest
 from statistics import mean
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
+from .agents import EvaluatorAgent
+from .container import Container, build_retriever
 from .errors import LLMError, LLMRateLimitError, ScragError
-from .evaluation import GoldenItem
+from .evaluation import GoldenItem, keyword_coverage
 from .logging_config import get_logger
 from .models import RetrievedChunk
+from .orchestration.workflow import collect_evidence
 from .usage import UsageLedger, track_usage
-
-if TYPE_CHECKING:
-    from .container import Container
 
 logger = get_logger(__name__)
 
@@ -112,16 +112,10 @@ def stratified(items: list[GoldenItem], n: int) -> list[GoldenItem]:
     return [item for row in zip_longest(*picks) for item in row if item is not None][:n]
 
 
-def _evidence_chunks(steps: list[Any]) -> list[RetrievedChunk]:
-    from .orchestration.workflow import _evidence
-
-    return [RetrievedChunk(chunk=chunk, score=1.0) for _, chunk in _evidence(steps)]
-
-
-def _answer(container: Container, config: str, question: str, top_k: int) -> tuple[str, list[Any]]:
+def _answer(
+    container: Container, config: str, question: str, top_k: int
+) -> tuple[str, list[RetrievedChunk]]:
     """Answer with one configuration; returns the answer and the context it used."""
-    from .container import build_retriever
-
     pipeline = container.pipeline
     assert pipeline is not None
     if config in ("baseline", "hybrid"):
@@ -141,7 +135,8 @@ def _answer(container: Container, config: str, question: str, top_k: int) -> tup
         run = container.agent.run(question)
         if run.status != "completed" or run.answer is None:  # an outage is not a wrong answer
             raise LLMError(f"agent run {run.status}: {run.error}")
-        return run.answer, _evidence_chunks(run.steps)
+        evidence = collect_evidence(run.steps)
+        return run.answer, [RetrievedChunk(chunk=chunk, score=1.0) for _, chunk in evidence]
     raise ValueError(f"unknown configuration {config!r}")
 
 
@@ -168,21 +163,23 @@ def compare_answers(
     pacer: TokenPacer | None = None,
     on_row: Callable[[dict[str, Any]], None] | None = None,
 ) -> ComparisonReport:
+    """Answer every question with every configuration and grade the answers (spends LLM quota)."""
     pipeline = container.pipeline
     if pipeline is None:
         raise ScragError("answer comparison needs an LLM key")
-    judge = pipeline.evaluator
     pacer = pacer or TokenPacer(tokens_per_minute)
     report = ComparisonReport(
         questions=len(items),
         configs=list(configs),
-        judge_model=judge.model,
+        judge_model=pipeline.evaluator.model,
         threshold=pipeline.eval_threshold,
         top_k=top_k,
     )
     for item in items:
         for config in configs:
-            row = _measure(container, judge, config, item, top_k, pacer, reserve_tokens, report)
+            row = _measure(
+                container, pipeline.evaluator, config, item, report, pacer, reserve_tokens
+            )
             report.per_question.append(row)
             if on_row is not None:
                 on_row(row)
@@ -192,14 +189,14 @@ def compare_answers(
 
 def _measure(
     container: Container,
-    judge: Any,
+    judge: EvaluatorAgent,
     config: str,
     item: GoldenItem,
-    top_k: int,
+    report: ComparisonReport,
     pacer: TokenPacer,
     reserve_tokens: int,
-    report: ComparisonReport,
 ) -> dict[str, Any]:
+    """The result of one question and configuration; a rate limit is waited out once."""
     row: dict[str, Any] = {"id": item.id, "kind": item.kind, "config": config}
     for attempt in (1, 2):
         pacer.wait(reserve_tokens)
@@ -207,7 +204,7 @@ def _measure(
         try:
             start = time.perf_counter()
             with track_usage(method):
-                answer, context = _answer(container, config, item.question, top_k)
+                answer, context = _answer(container, config, item.question, report.top_k)
             latency_ms = (time.perf_counter() - start) * 1000
             with track_usage(grading):
                 verdict = judge.evaluate(item.question, answer, context)
@@ -217,24 +214,18 @@ def _measure(
             if attempt == 1:
                 pacer.add(10**9)  # force a full minute's cooldown before retrying
                 pacer.wait(0)
-                continue
-            return {**row, "error": "rate_limited"}
+            continue
         except ScragError as exc:
             return {**row, "error": exc.code}
         pacer.add(method.total_tokens + grading.total_tokens)
         report.judge_tokens += grading.total_tokens
-        text = answer.lower()
-        needles = [n.lower() for n in item.answer_contains]
         return {
             **row,
             "expect_abstain": item.expect_abstain,
             "abstained": abstained(answer),
             "score": verdict.score,
             "judge_status": verdict.status,
-            # Only answerable questions with labelled keywords have a coverage.
-            "keyword_coverage": (sum(n in text for n in needles) / len(needles))
-            if needles and not item.expect_abstain
-            else None,
+            "keyword_coverage": keyword_coverage(answer, item),
             "latency_ms": round(latency_ms, 1),
             "tokens": method.total_tokens,
             "llm_calls": method.calls,
@@ -281,7 +272,3 @@ def _summarize(
             "mean_llm_calls": avg("llm_calls", ok),
         }
     return summary
-
-
-def report_to_json(report: ComparisonReport) -> dict[str, Any]:
-    return asdict(report)

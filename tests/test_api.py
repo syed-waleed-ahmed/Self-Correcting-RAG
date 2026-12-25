@@ -6,21 +6,11 @@ from scrag.api import create_app
 from scrag.container import build_container
 from scrag.vectorstore.numpy_store import NumpyVectorStore
 
-from .conftest import FAKE_DIM, FakeChatClient, FakeEmbedder
+from .conftest import FAKE_DIM, FakeChatClient, FakeEmbedder, make_client, make_container
 
 
 def _client(settings, chat_client=None, chunks=None) -> TestClient:
-    embedder = FakeEmbedder()
-    store = NumpyVectorStore(dim=FAKE_DIM, path=settings.index_dir)
-    if chunks:
-        store.add(embedder.embed([c.text for c in chunks]), chunks)
-    container = build_container(
-        settings,
-        embedder=embedder,
-        store=store,
-        chat_client=chat_client or FakeChatClient(),
-    )
-    return TestClient(create_app(settings, container=container))
+    return make_client(make_container(settings, chunks, chat_client))
 
 
 def test_health(settings):
@@ -116,7 +106,7 @@ def test_api_auth_enforced_when_token_configured(settings, sample_chunks):
 
 
 def test_bare_api_url_opens_the_docs(settings):
-    # The README links the bare API URL; it used to answer 404 not_found.
+    # The README links the bare API URL.
     with _client(settings) as client:
         response = client.get("/", follow_redirects=False)
         docs = client.get("/", follow_redirects=True)

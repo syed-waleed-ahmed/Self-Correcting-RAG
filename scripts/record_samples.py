@@ -25,7 +25,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
-from scrag.api.routes import _to_response  # noqa: E402
+from scrag.api.routes import DELIVERY_FIELDS, to_query_response  # noqa: E402
 from scrag.config import Settings  # noqa: E402
 from scrag.container import build_container  # noqa: E402
 
@@ -67,8 +67,8 @@ def main() -> int:
                 time.sleep(args.pause)
             start = time.perf_counter()
             result = container.pipeline.run(question, top_k=top_k)
-            response = _to_response(result, settings.llm_prices).model_dump(
-                exclude={"cached", "cached_at", "cache_source", "conversation_id", "history_saved"}
+            response = to_query_response(result, settings.llm_prices).model_dump(
+                exclude=DELIVERY_FIELDS
             )
             print(
                 f"[{i + 1}/{len(QUESTIONS)}] {result.evaluation_status} "

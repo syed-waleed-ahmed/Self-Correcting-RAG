@@ -9,8 +9,8 @@ export interface Evidence {
 
 /**
  * Rebuild the numbered evidence the writer saw, in the same order as the
- * server (src/scrag/orchestration/workflow.py, `_evidence`): each document
- * search hit is one item; any other successful tool output is one item.
+ * server (src/scrag/orchestration/workflow.py, `collect_evidence`): each
+ * document search hit is one item; any other successful tool output is one item.
  */
 export function evidenceFromSteps(steps: AgentRunResult["steps"]): Evidence[] {
   const items: Evidence[] = [];

@@ -23,6 +23,7 @@ import numpy as np
 from ..errors import IndexIncompatibleError
 from ..models import Chunk, RetrievedChunk
 from ._persistence import PersistentVectorStore, check_count, read_chunks, write_chunks
+from .base import l2_normalize
 
 # (vectors, chunks, revision): replaced as a whole, never mutated.
 _State = tuple[np.ndarray, tuple[Chunk, ...], int]
@@ -75,7 +76,7 @@ class NumpyVectorStore(PersistentVectorStore):
         vectors, chunks, _ = self._state  # one read: a consistent snapshot
         if len(chunks) == 0 or top_k <= 0:
             return []
-        query = self._normalize(query_vector)[0]
+        query = l2_normalize(query_vector)[0]
         sims = vectors @ query  # cosine, both sides normalized
         k = min(top_k, sims.shape[0])
         # Partial selection of the k best, then sort just those k.
@@ -114,7 +115,7 @@ class NumpyVectorStore(PersistentVectorStore):
             )
         if vectors.shape[1] != self.dim:
             raise ValueError(f"expected vectors of dim {self.dim}, got {vectors.shape[1]}")
-        return self._normalize(vectors)
+        return l2_normalize(vectors)
 
     def _publish(self, vectors: np.ndarray, chunks: tuple[Chunk, ...]) -> None:
         vectors.setflags(write=False)  # shared with concurrent readers: never mutate

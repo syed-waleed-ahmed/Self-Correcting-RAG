@@ -1,17 +1,21 @@
 # Self-Correcting RAG
 
-A production-grade, multi-agent Retrieval-Augmented Generation pipeline that
-retrieves context, guardrails it for relevance, generates a grounded answer, and
-then evaluates and self-corrects its own output - exposed as a REST API, a CLI
-and a web UI.
+A multi-agent Retrieval-Augmented Generation pipeline that retrieves context,
+guardrails it for relevance, generates a grounded answer, and then evaluates and
+self-corrects its own output - exposed as a REST API, a CLI and a web UI.
 
-**Live demo:** https://scrag-web.onrender.com (mirror:
-https://syed-waleed-ahmed.github.io/Self-Correcting-RAG/). The API is at
-https://scrag-api.onrender.com, with interactive docs at
-[`/docs`](https://scrag-api.onrender.com/docs). Everything runs on free tiers
-(Render, Neon Postgres, Groq). The API sleeps after 15 idle minutes, so the
-first request can take about a minute. Uploads and history are deleted after 24
-hours; please don't upload personal data.
+[![CI](https://github.com/syed-waleed-ahmed/Self-Correcting-RAG/actions/workflows/ci.yml/badge.svg)](https://github.com/syed-waleed-ahmed/Self-Correcting-RAG/actions/workflows/ci.yml)
+[![Coverage](https://codecov.io/gh/syed-waleed-ahmed/Self-Correcting-RAG/graph/badge.svg)](https://codecov.io/gh/syed-waleed-ahmed/Self-Correcting-RAG)
+[![CodeQL](https://github.com/syed-waleed-ahmed/Self-Correcting-RAG/actions/workflows/codeql.yml/badge.svg)](https://github.com/syed-waleed-ahmed/Self-Correcting-RAG/actions/workflows/codeql.yml)
+![Python](https://img.shields.io/badge/python-3.10%2B-blue)
+![License](https://img.shields.io/badge/license-MIT-green)
+[![Ruff](https://img.shields.io/badge/lint-ruff-261230)](https://github.com/astral-sh/ruff)
+
+[Live demo](https://scrag-web.onrender.com) |
+[API docs](https://scrag-api.onrender.com/docs) |
+[Documentation](docs/) |
+[Changelog](CHANGELOG.md) |
+[Contributing](CONTRIBUTING.md)
 
 ![The live SCRAG demo after a live run: the pipeline lists retrieval, the
 guardrail keeping 5 of 5 chunks, the written answer and its grade of 1.00, above
@@ -21,25 +25,9 @@ the answer, the evaluator's note and the run's usage](docs/images/live-demo.jpg)
 streams in as it completes, and this run took 3 LLM calls and 3,345 tokens. The
 My documents and Agent tabs add private uploads and a tool-using agent.*
 
-[![Play the demo video: the live demo after a question, with the pipeline's stages
-and the graded answer](docs/images/demo-video.jpg)](https://www.syedwaleedahmed.me/work/self-correcting-rag/#demo)
-
-*The demo as a [silent video of 38 seconds](https://www.syedwaleedahmed.me/work/self-correcting-rag/#demo):
-a question answered live, then a task for the agent, which looks up the document
-catalog with a read-only SQL query. The agent's run is shown at twice its speed.*
-
-[![CI](https://github.com/syed-waleed-ahmed/Self-Correcting-RAG/actions/workflows/ci.yml/badge.svg)](https://github.com/syed-waleed-ahmed/Self-Correcting-RAG/actions/workflows/ci.yml)
-[![Coverage](https://codecov.io/gh/syed-waleed-ahmed/Self-Correcting-RAG/graph/badge.svg)](https://codecov.io/gh/syed-waleed-ahmed/Self-Correcting-RAG)
-[![CodeQL](https://github.com/syed-waleed-ahmed/Self-Correcting-RAG/actions/workflows/codeql.yml/badge.svg)](https://github.com/syed-waleed-ahmed/Self-Correcting-RAG/actions/workflows/codeql.yml)
-![Python](https://img.shields.io/badge/python-3.10%2B-blue)
-![License](https://img.shields.io/badge/license-MIT-green)
-[![Ruff](https://img.shields.io/badge/lint-ruff-261230)](https://github.com/astral-sh/ruff)
-[![Live demo](https://img.shields.io/badge/demo-live-blue)](https://scrag-web.onrender.com)
-
----
-
 ## Contents
 
+- [Live demo](#live-demo)
 - [Why this exists](#why-this-exists)
 - [Architecture](#architecture)
 - [Features](#features)
@@ -47,12 +35,30 @@ catalog with a read-only SQL query. The agent's run is shown at twice its speed.
 - [Quickstart](#quickstart)
 - [API reference](#api-reference)
 - [Configuration](#configuration)
-- [Security](#security)
 - [Project structure](#project-structure)
 - [Development](#development)
 - [Scaling notes](#scaling-notes)
 - [Contributing](#contributing)
+- [Security](#security)
 - [License](#license)
+
+## Live demo
+
+- **Web UI:** https://scrag-web.onrender.com (mirror:
+  https://syed-waleed-ahmed.github.io/Self-Correcting-RAG/)
+- **API:** https://scrag-api.onrender.com, with interactive docs at
+  [`/docs`](https://scrag-api.onrender.com/docs)
+
+Everything runs on free tiers (Render, Neon Postgres, Groq). The API sleeps
+after 15 idle minutes, so the first request can take about a minute. Uploads and
+history are deleted after 24 hours; please don't upload personal data.
+
+[![Play the demo video: the live demo after a question, with the pipeline's stages
+and the graded answer](docs/images/demo-video.jpg)](https://www.syedwaleedahmed.me/work/self-correcting-rag/#demo)
+
+*The demo as a [silent video of 38 seconds](https://www.syedwaleedahmed.me/work/self-correcting-rag/#demo):
+a question answered live, then a task for the agent, which looks up the document
+catalog with a read-only SQL query. The agent's run is shown at twice its speed.*
 
 ## Why this exists
 
@@ -156,7 +162,7 @@ without touching orchestration logic.
   - **Agent:** the plan, tool calls, cited evidence, verification and token
     usage, streamed as the agent works;
   - **How it works:** the pipeline and the measured retrieval results.
-- Real self-correction: a bounded generate/evaluate loop that feeds the
+- Self-correction: a bounded generate/evaluate loop that feeds the
   evaluator's critique back to the generator and never regresses to a worse
   answer than one it already produced. Every attempt is returned for inspection.
 - Honest scoring: evaluator outages are reported as `unavailable`, never as a
@@ -165,7 +171,7 @@ without touching orchestration logic.
   `argpartition` top-k), optional FAISS backend for large corpora.
 - Provider-agnostic LLM: any OpenAI-compatible endpoint (Groq by default, or
   OpenAI / vLLM / Ollama) via config, with timeouts and retries.
-- Proper ingestion: overlapping, boundary-aware chunking; batched embedding;
+- Ingestion: overlapping, boundary-aware chunking; batched embedding;
   incremental upserts (`reset=false` skips unchanged documents and replaces
   changed ones); atomic index publication that concurrent queries and other
   worker processes pick up safely.
@@ -173,10 +179,10 @@ without touching orchestration logic.
 - Typed configuration (pydantic-settings), structured logging (optional JSON)
   with per-request IDs, robust output parsing (decimals, percentages,
   fractions), and a sanitized error contract that never leaks internals.
-- Fully tested: 416 tests run with fakes (no network, no torch) and in CI across
-  Python 3.10-3.12, plus a job against a real Postgres with pgvector, and lint,
-  format and type checks. Dockerfile and
-  docker-compose included.
+- Tests run with fakes (no network, no torch), in CI across Python 3.10-3.12,
+  plus a job against a real Postgres with pgvector, and lint, format and type
+  checks.
+- Dockerfile and docker-compose included.
 
 ## Install
 
@@ -198,7 +204,6 @@ cp .env.example .env                 # Windows: copy .env.example .env
 Optional extras: `.[local]` (torch-based embedder; same vectors, about twice the
 memory), `.[faiss]` (FAISS backend), `.[postgres]` (sessions, uploads, history),
 `.[auth]` (JWT admin auth), `.[dev]` (tests + lint), `.[all]`.
-VS Code users get a pre-wired interpreter/test config in `.vscode/settings.json`.
 
 > Get a free Groq API key at https://console.groq.com. Any OpenAI-compatible
 > endpoint works - set `SCRAG_LLM_BASE_URL` and the model names accordingly.
@@ -376,6 +381,118 @@ Highlights:
 | `SCRAG_OTEL_EXPORTER`          | `none`                           | Tracing: `none`, `console` or `otlp` (needs the `otel` extra) |
 | `SCRAG_LLM_PRICES`             | `{}`                             | List prices per model (USD per million tokens) for cost estimates |
 
+## Project structure
+
+```text
+src/scrag/
+  config.py            typed settings (pydantic-settings)
+  models.py            pydantic domain + API schemas
+  chunking.py          boundary-aware overlapping chunker
+  loaders.py           text extraction: txt/md/html/csv/json/pdf/docx
+  embeddings.py        Embedder protocol + FastEmbedEmbedder (ONNX, preferred by
+                       `auto`) and lazy sentence-transformers backends
+  vectorstore/         VectorStore ABC, numpy (default), faiss (optional),
+                       atomic generation-based persistence
+  llm/                 provider-agnostic OpenAI-compatible ChatClient
+  agents/              guardrail, generator, evaluator (+ robust parsing)
+  errors.py            domain errors -> HTTP status + client-safe message
+  logging_config.py    structured logging (optional JSON) with request IDs
+  retriever.py         dense and hybrid (BM25 + dense, RRF) retrievers
+  sparse.py            in-process BM25 index + Reciprocal Rank Fusion
+  evaluation.py        golden-set retrieval/answer metrics (`scrag eval`)
+  demo.py              rate limiter, daily budget, answer cache
+  observability/       Prometheus metrics + optional OpenTelemetry tracing
+  evaluation_compare.py  answer-quality comparison across configurations
+  persistence/         Postgres: sessions, uploads, history, job queue,
+                       persistent budget, SQL migrations (up + down)
+  auth.py              bearer-JWT verification for admins
+  orchestration/       tool registry + bounded agent workflow
+  usage.py             per-run LLM token accounting
+  ingest.py            load -> chunk -> embed -> index
+  pipeline.py          self-correcting orchestrator (keeps best attempt)
+  container.py         composition root / dependency wiring
+  api/                 FastAPI app factory, middleware, error contract, routes,
+                       session routes, deps
+  cli.py               Typer CLI (ingest / query / serve / info / agent / eval / db)
+scripts/verify.py      single command for every CI quality gate
+scripts/smoke.py       smoke test for a running API (local or deployed)
+scripts/record_samples.py  record real runs for the demo's sample questions
+scripts/paired_bootstrap.py  confidence intervals for hybrid vs dense retrieval
+loadtests/             Locust profiles, an LLM stand-in and a results summarizer
+web/                   Next.js + Tailwind UI (static export): ask, documents, agent, about
+data/docs/             the sample documents that `scrag ingest` indexes
+data/eval/             golden dataset for `scrag eval`
+data/demo/             recorded sample answers served by the demo
+docs/                  evaluation, deployment, threat model, load testing,
+                       decisions (ADRs), risks and free-tier limits (planning/)
+tests/                 pytest suite (fakes; no network or torch)
+```
+
+## Development
+
+```bash
+pip install -e ".[onnx,docs,dev]"
+pre-commit install              # ruff, format, secret and whitespace checks on every commit
+python scripts/verify.py        # lint + format check + mypy + tests (what CI runs)
+python scripts/verify.py --fix  # apply ruff fixes/formatting first
+```
+
+CI also runs CodeQL and a dependency audit (`pip-audit` on what the Docker
+image ships, `npm audit` on the web UI). Load tests (no API key needed; an LLM
+stand-in replaces the provider) are described in
+[docs/load-testing.md](docs/load-testing.md):
+
+```bash
+pip install -e ".[load]"
+python loadtests/mock_llm.py &   # OpenAI-compatible stand-in on :8090
+SCRAG_LLM_API_KEY=mock SCRAG_LLM_BASE_URL=http://127.0.0.1:8090/v1 scrag serve &
+locust -f loadtests/locustfile.py --headless -u 20 -r 5 -t 2m --host http://127.0.0.1:8000 Visitor
+```
+
+The tests run in seconds with no network or API key. Two groups skip
+unless their dependency is present, and CI runs both:
+- the FAISS tests need `faiss-cpu`;
+- the Postgres tests need `TEST_DATABASE_URL` pointing at a disposable
+  Postgres with pgvector, e.g.
+  `docker run -e POSTGRES_PASSWORD=pg -p 5432:5432 pgvector/pgvector:pg17` and
+  `TEST_DATABASE_URL=postgresql://postgres:pg@localhost:5432/postgres`.
+
+The test suite injects a fake embedder and a scriptable fake LLM client, so it
+runs with no API key, no network, and no torch - the same path CI uses on Python
+3.10, 3.11 and 3.12. See [CONTRIBUTING.md](CONTRIBUTING.md) for the full workflow
+and [CHANGELOG.md](CHANGELOG.md) for release notes.
+
+## Scaling notes
+
+- The NumPy backend does exact brute-force cosine search with O(n) top-k
+  selection - comfortable into the hundreds-of-thousands-of-chunks range. Beyond
+  that, switch `SCRAG_VECTOR_BACKEND=faiss` (swap `IndexFlatIP` for IVF/HNSW for
+  approximate search at very large scale - the persistence contract is unchanged).
+- Guardrail scoring is one batched LLM call per query by default
+  (`SCRAG_GUARDRAIL_MODE=batch`), so the number of requests doesn't grow with
+  `top_k`. In `per_chunk` mode, or when a batched reply can't be parsed, the
+  per-chunk calls are fanned out across a thread pool
+  (`SCRAG_GUARDRAIL_MAX_WORKERS`).
+- The LLM layer is stateless and provider-agnostic, so the API scales
+  horizontally behind a load balancer; the vector index is loaded per worker or
+  externalized via FAISS.
+
+## Contributing
+
+Contributions are welcome: bug reports, documentation fixes, new retrieval or
+embedding backends, evaluation data, and UI work.
+- Start with [CONTRIBUTING.md](CONTRIBUTING.md): setup, the checks CI runs, and
+  conventions.
+- Read the architecture decisions in [docs/decisions/](docs/decisions/).
+- Taking part means following the [code of conduct](CODE_OF_CONDUCT.md).
+- Report security issues privately ([SECURITY.md](SECURITY.md)).
+
+To run your own copy of the demo, follow
+[docs/deployment.md](docs/deployment.md#deploy-your-own-copy). It takes a
+fork, a free Render account and a free Groq key. What runs on its own after
+that, and what needs a maintainer, is in
+[Leaving it unattended](docs/deployment.md#leaving-it-unattended).
+
 ## Security
 
 - Secrets are read from the environment / `.env` only - never hard-coded and
@@ -432,120 +549,6 @@ Highlights:
   - Dependabot alerts and security updates;
   - a CI dependency audit (`pip-audit`, `npm audit`);
   - `main` only changes through pull requests with passing CI.
-
-## Project structure
-
-```text
-src/scrag/
-  config.py            typed settings (pydantic-settings)
-  models.py            pydantic domain + API schemas
-  chunking.py          boundary-aware overlapping chunker
-  loaders.py           text extraction: txt/md/html/csv/json/pdf/docx
-  embeddings.py        Embedder protocol + FastEmbedEmbedder (ONNX, preferred by
-                       `auto`) and lazy sentence-transformers backends
-  vectorstore/         VectorStore ABC, numpy (default), faiss (optional),
-                       atomic generation-based persistence
-  llm/                 provider-agnostic OpenAI-compatible ChatClient
-  agents/              guardrail, generator, evaluator (+ robust parsing)
-  errors.py            domain errors -> HTTP status + client-safe message
-  logging_config.py    structured logging (optional JSON) with request IDs
-  retriever.py         dense and hybrid (BM25 + dense, RRF) retrievers
-  sparse.py            in-process BM25 index + Reciprocal Rank Fusion
-  evaluation.py        golden-set retrieval/answer metrics (`scrag eval`)
-  demo.py              rate limiter, daily budget, answer cache
-  observability/       Prometheus metrics + optional OpenTelemetry tracing
-  evaluation_compare.py  answer-quality comparison across configurations
-  persistence/         Postgres: sessions, uploads, history, job queue,
-                       persistent budget, SQL migrations (up + down)
-  auth.py              bearer-JWT verification for admins
-  orchestration/       tool registry + bounded agent workflow
-  usage.py             per-run LLM token accounting
-  ingest.py            load -> chunk -> embed -> index
-  pipeline.py          self-correcting orchestrator (keeps best attempt)
-  container.py         composition root / dependency wiring
-  api/                 FastAPI app factory, routes, session routes, deps
-  cli.py               Typer CLI (ingest / query / serve / info / agent / eval / db)
-scripts/verify.py      single command for every CI quality gate
-scripts/smoke.py       smoke test for a running API (local or deployed)
-scripts/record_samples.py  record real runs for the demo's sample questions
-scripts/paired_bootstrap.py  confidence intervals for hybrid vs dense retrieval
-loadtests/             Locust profiles, an LLM stand-in and a results summarizer
-web/                   Next.js + Tailwind UI (static export): ask, documents, agent, about
-data/docs/             the sample documents that `scrag ingest` indexes
-data/eval/             golden dataset for `scrag eval`
-data/demo/             recorded sample answers served by the demo
-docs/                  evaluation, deployment, threat model, load testing,
-                       decisions (ADRs), planning
-tests/                 pytest suite (fakes; no network or torch)
-```
-
-## Development
-
-```bash
-pip install -e ".[onnx,docs,dev]"
-pre-commit install              # ruff, format, secret and whitespace checks on every commit
-python scripts/verify.py        # lint + format check + mypy + tests (what CI runs)
-python scripts/verify.py --fix  # apply ruff fixes/formatting first
-```
-
-CI also runs CodeQL and a dependency audit (`pip-audit` on what the Docker
-image ships, `npm audit` on the web UI). Load tests (no API key needed; an LLM
-stand-in replaces the provider) are described in
-[docs/load-testing.md](docs/load-testing.md):
-
-```bash
-pip install -e ".[load]"
-python loadtests/mock_llm.py &   # OpenAI-compatible stand-in on :8090
-SCRAG_LLM_API_KEY=mock SCRAG_LLM_BASE_URL=http://127.0.0.1:8090/v1 scrag serve &
-locust -f loadtests/locustfile.py --headless -u 20 -r 5 -t 2m --host http://127.0.0.1:8000 Visitor
-```
-
-The 416 tests run in seconds with no network or API key. Two groups skip
-unless their dependency is present, and CI runs both:
-- the 10 FAISS tests need `faiss-cpu`;
-- the 34 Postgres tests need `TEST_DATABASE_URL` pointing at a disposable
-  Postgres with pgvector, e.g.
-  `docker run -e POSTGRES_PASSWORD=pg -p 5432:5432 pgvector/pgvector:pg17` and
-  `TEST_DATABASE_URL=postgresql://postgres:pg@localhost:5432/postgres`.
-
-The test suite injects a fake embedder and a scriptable fake LLM client, so it
-runs with no API key, no network, and no torch - the same path CI uses on Python
-3.10, 3.11 and 3.12. See [CONTRIBUTING.md](CONTRIBUTING.md) for the full workflow,
-[CHANGELOG.md](CHANGELOG.md) for release notes, and
-[docs/planning/](docs/planning/) for the audit and roadmap toward a hosted
-platform.
-
-## Scaling notes
-
-- The NumPy backend does exact brute-force cosine search with O(n) top-k
-  selection - comfortable into the hundreds-of-thousands-of-chunks range. Beyond
-  that, switch `SCRAG_VECTOR_BACKEND=faiss` (swap `IndexFlatIP` for IVF/HNSW for
-  approximate search at very large scale - the persistence contract is unchanged).
-- Guardrail scoring is one batched LLM call per query by default
-  (`SCRAG_GUARDRAIL_MODE=batch`), so the number of requests doesn't grow with
-  `top_k`. In `per_chunk` mode, or when a batched reply can't be parsed, the
-  per-chunk calls are fanned out across a thread pool
-  (`SCRAG_GUARDRAIL_MAX_WORKERS`).
-- The LLM layer is stateless and provider-agnostic, so the API scales
-  horizontally behind a load balancer; the vector index is loaded per worker or
-  externalized via FAISS.
-
-## Contributing
-
-Contributions are welcome: bug reports, documentation fixes, new retrieval or
-embedding backends, evaluation data, and UI work.
-- Start with [CONTRIBUTING.md](CONTRIBUTING.md): setup, the checks CI runs, and
-  conventions.
-- Read the architecture decisions in [docs/decisions/](docs/decisions/) and the
-  roadmap in [docs/planning/](docs/planning/IMPLEMENTATION_ROADMAP.md).
-- Taking part means following the [code of conduct](CODE_OF_CONDUCT.md).
-- Report security issues privately ([SECURITY.md](SECURITY.md)).
-
-To run your own copy of the demo, follow
-[docs/deployment.md](docs/deployment.md#deploy-your-own-copy). It takes a
-fork, a free Render account and a free Groq key. What runs on its own after
-that, and what needs a maintainer, is in
-[Leaving it unattended](docs/deployment.md#leaving-it-unattended).
 
 ## License
 

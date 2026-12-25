@@ -2,22 +2,32 @@
 
 from __future__ import annotations
 
+import json
+from dataclasses import asdict
 from pathlib import Path
 from typing import Any, NoReturn
 
 import typer
 
 from .config import Settings, get_settings
-from .container import build_container
+from .container import Container, build_container, build_retriever
 from .errors import ScragError
-from .logging_config import configure_logging, get_logger
+from .evaluation import (
+    AnswerReport,
+    GoldenItem,
+    RetrievalReport,
+    evaluate_answers,
+    evaluate_retrieval,
+    load_golden,
+)
+from .evaluation_compare import CONFIGS, ComparisonReport, compare_answers, stratified
+from .logging_config import configure_logging
 
 app = typer.Typer(
     add_completion=False,
     help="Self-Correcting RAG — multi-agent retrieval-augmented generation.",
     no_args_is_help=True,
 )
-logger = get_logger(__name__)
 
 
 def _bootstrap() -> Settings:
@@ -71,18 +81,17 @@ def query(
     except ScragError as exc:
         _fail(f"Query failed: {exc}")
 
-    score = "n/a" if result.evaluation_score is None else f"{result.evaluation_score:.2f}"
     typer.secho("\n=== Answer ===", fg=typer.colors.GREEN, bold=True)
     typer.echo(result.answer)
     typer.secho("\n=== Evaluation ===", fg=typer.colors.CYAN, bold=True)
     typer.echo(
-        f"Score: {score} ({result.evaluation_status})  |  "
+        f"Score: {_number(result.evaluation_score, '.2f')} ({result.evaluation_status})  |  "
         f"Attempts: {result.attempts} (returned #{result.best_attempt})"
     )
     typer.echo(f"Explanation: {result.evaluation_explanation}")
     typer.secho("\n=== Context used ===", fg=typer.colors.CYAN, bold=True)
     for i, rc in enumerate(result.used_chunks, start=1):
-        guard = f"{rc.guardrail_score:.2f}" if rc.guardrail_score is not None else "n/a"
+        guard = _number(rc.guardrail_score, ".2f")
         snippet = rc.chunk.text[:300] + ("..." if len(rc.chunk.text) > 300 else "")
         typer.echo(f"\n[{i}] {rc.chunk.source} (sim={rc.score:.2f}, guardrail={guard})\n{snippet}")
 
@@ -150,9 +159,8 @@ def agent(
     typer.echo(result.answer or result.error or "")
     if result.verification:
         v = result.verification
-        score = "n/a" if v.score is None else f"{v.score:.2f}"
         typer.echo(
-            f"\nVerification: {score} ({'passed' if v.passed else v.status})  |  "
+            f"\nVerification: {_number(v.score, '.2f')} ({'passed' if v.passed else v.status})  |  "
             f"attempts: {result.attempts}"
         )
     typer.echo(f"Usage: {result.usage}")
@@ -237,18 +245,13 @@ def evaluate(
     configs: str = typer.Option(
         "baseline,hybrid,self_correcting,agent", help="Configurations for --compare."
     ),
-    answer_top_k: int = typer.Option(3, help="Chunks per answer in --compare (demo uses 3)."),
+    answer_top_k: int = typer.Option(3, help="Chunks per answer in --compare (demo uses 5)."),
     tpm: int = typer.Option(6000, help="Tokens-per-minute budget for --compare pacing."),
     retrieval: bool = typer.Option(
         True, "--retrieval/--no-retrieval", help="Also measure retrieval (needs labels)."
     ),
 ) -> None:
     """Measure retrieval (and optionally answer) quality on a golden dataset."""
-    import json
-
-    from .container import build_retriever
-    from .evaluation import evaluate_answers, evaluate_retrieval, load_golden, to_jsonable
-
     settings = _bootstrap()
     container = build_container(settings)
     if not container.load_index() or len(container.store) == 0:
@@ -261,94 +264,114 @@ def evaluate(
     if any(m not in {"dense", "hybrid"} for m in modes):
         _fail("--mode must be dense, hybrid or both.")
 
-    report: dict[str, object] = {"golden": str(golden), "index_size": len(container.store)}
+    report: dict[str, Any] = {"golden": str(golden), "index_size": len(container.store)}
     if retrieval:
-        labelled = sum(bool(item.relevant_sources) for item in items)
-        if not labelled:
-            _fail("No question names a relevant source. Use --no-retrieval.")
-        skipped = len(items) - labelled
-        note = f" ({skipped} unanswerable left out)" if skipped else ""
-        typer.secho(f"\nRetrieval @k={k} over {labelled} questions{note}", bold=True)
-        typer.echo(f"{'mode':<8} {'recall':>7} {'hit':>7} {'MRR':>7} {'nDCG':>7} {'ms':>7}")
-    for m in modes if retrieval else []:
-        retriever = build_retriever(settings, container.embedder, container.store, mode=m)
-        r = evaluate_retrieval(retriever, items, k)
-        report[f"retrieval_{m}"] = to_jsonable(r)
-        typer.echo(
-            f"{m:<8} {r.recall_at_k:>7.3f} {r.hit_rate_at_k:>7.3f} {r.mrr:>7.3f} "
-            f"{r.ndcg_at_k:>7.3f} {r.mean_latency_ms:>7.1f}"
-        )
-
+        for r in _measure_retrieval(container, items, modes, k):
+            report[f"retrieval_{r.mode}"] = asdict(r)
     if answers:
-        if container.pipeline is None:
-            _fail("--answers needs an LLM key (GROQ_API_KEY).")
-        a = evaluate_answers(container.pipeline, items)
-        report["answers"] = to_jsonable(a)
-        coverage = "n/a" if a.keyword_coverage is None else f"{a.keyword_coverage:.3f}"
-        typer.secho(f"\nAnswers ({settings.retrieval_mode} retrieval)", bold=True)
-        typer.echo(f"statuses: {a.status_counts}  errors: {a.errors}")
-        typer.echo(
-            f"mean score: {a.mean_score}  mean attempts: {a.mean_attempts}  "
-            f"corrected: {a.corrected}  keyword coverage: {coverage}  "
-            f"mean latency: {a.mean_latency_ms:.0f} ms"
-        )
-
+        report["answers"] = asdict(_measure_answers(container, items))
     if compare > 0:
-        from .evaluation_compare import CONFIGS, compare_answers, report_to_json, stratified
-
-        if container.pipeline is None or container.agent is None:
-            _fail("--compare needs an LLM key (GROQ_API_KEY).")
-        chosen = tuple(c.strip() for c in configs.split(",") if c.strip())
-        if any(c not in CONFIGS for c in chosen):
-            _fail(f"--configs must be a subset of {','.join(CONFIGS)}.")
-        sample = stratified(items, compare)
-        typer.secho(
-            f"\nComparing {len(chosen)} configurations on {len(sample)} questions "
-            f"(top_k={answer_top_k}, pacing at {tpm} tokens/min)",
-            bold=True,
+        comparison = _compare_answers(
+            container, stratified(items, compare), configs, top_k=answer_top_k, tpm=tpm
         )
-
-        def progress(row: dict[str, Any]) -> None:
-            if "error" in row:
-                typer.echo(f"  {row['id']} {row['config']:<16} ERROR {row['error']}")
-            else:
-                score = "n/a" if row["score"] is None else f"{row['score']:.2f}"
-                cover = row["keyword_coverage"]
-                if row["expect_abstain"]:
-                    outcome = "declined" if row["abstained"] else "ANSWERED"
-                else:
-                    outcome = "keywords n/a" if cover is None else f"keywords {cover:.2f}"
-                typer.echo(
-                    f"  {row['id']} {row['config']:<16} score {score}  {outcome:<13} "
-                    f"{row['tokens']:>5} tok  {row['latency_ms']:>7.0f} ms"
-                )
-
-        comparison = compare_answers(
-            container, sample, chosen, top_k=answer_top_k, tokens_per_minute=tpm, on_row=progress
-        )
-        report["comparison"] = report_to_json(comparison)
-        typer.secho(f"\nAnswers (judge: {comparison.judge_model})", bold=True)
-        typer.echo(
-            f"{'config':<16} {'judge':>6} {'pass':>6} {'keywords':>9} {'abstain':>8} "
-            f"{'tokens':>7} {'calls':>6} {'ms':>7} {'n':>3}"
-        )
-
-        def fmt(value: Any, spec: str) -> str:
-            return "n/a" if value is None else format(value, spec)
-
-        for name, row in comparison.summary.items():
-            typer.echo(
-                f"{name:<16} {fmt(row['mean_judge_score'], '.3f'):>6} "
-                f"{fmt(row['pass_rate'], '.2f'):>6} {fmt(row['keyword_coverage'], '.3f'):>9} "
-                f"{fmt(row['abstain_rate'], '.2f'):>8} "
-                f"{fmt(row['mean_tokens'], '.0f'):>7} {fmt(row['mean_llm_calls'], '.1f'):>6} "
-                f"{fmt(row['mean_latency_ms'], '.0f'):>7} {row['answered']:>3}"
-            )
+        report["comparison"] = asdict(comparison)
 
     if output:
         output.parent.mkdir(parents=True, exist_ok=True)
         output.write_text(json.dumps(report, indent=2), encoding="utf-8")
         typer.echo(f"\nReport written to {output}")
+
+
+def _measure_retrieval(
+    container: Container, items: list[GoldenItem], modes: list[str], k: int
+) -> list[RetrievalReport]:
+    labelled = sum(bool(item.relevant_sources) for item in items)
+    if not labelled:
+        _fail("No question names a relevant source. Use --no-retrieval.")
+    skipped = len(items) - labelled
+    note = f" ({skipped} unanswerable left out)" if skipped else ""
+    typer.secho(f"\nRetrieval @k={k} over {labelled} questions{note}", bold=True)
+    typer.echo(f"{'mode':<8} {'recall':>7} {'hit':>7} {'MRR':>7} {'nDCG':>7} {'ms':>7}")
+    reports = []
+    for mode in modes:
+        retriever = build_retriever(
+            container.settings, container.embedder, container.store, mode=mode
+        )
+        r = evaluate_retrieval(retriever, items, k)
+        typer.echo(
+            f"{mode:<8} {r.recall_at_k:>7.3f} {r.hit_rate_at_k:>7.3f} {r.mrr:>7.3f} "
+            f"{r.ndcg_at_k:>7.3f} {r.mean_latency_ms:>7.1f}"
+        )
+        reports.append(r)
+    return reports
+
+
+def _measure_answers(container: Container, items: list[GoldenItem]) -> AnswerReport:
+    if container.pipeline is None:
+        _fail("--answers needs an LLM key (GROQ_API_KEY).")
+    a = evaluate_answers(container.pipeline, items)
+    typer.secho(f"\nAnswers ({container.settings.retrieval_mode} retrieval)", bold=True)
+    typer.echo(f"statuses: {a.status_counts}  errors: {a.errors}")
+    typer.echo(
+        f"mean score: {a.mean_score}  mean attempts: {a.mean_attempts}  "
+        f"corrected: {a.corrected}  keyword coverage: {_number(a.keyword_coverage, '.3f')}  "
+        f"mean latency: {a.mean_latency_ms:.0f} ms"
+    )
+    return a
+
+
+def _compare_answers(
+    container: Container, sample: list[GoldenItem], configs: str, *, top_k: int, tpm: int
+) -> ComparisonReport:
+    if container.pipeline is None or container.agent is None:
+        _fail("--compare needs an LLM key (GROQ_API_KEY).")
+    chosen = tuple(c.strip() for c in configs.split(",") if c.strip())
+    if any(c not in CONFIGS for c in chosen):
+        _fail(f"--configs must be a subset of {','.join(CONFIGS)}.")
+    typer.secho(
+        f"\nComparing {len(chosen)} configurations on {len(sample)} questions "
+        f"(top_k={top_k}, pacing at {tpm} tokens/min)",
+        bold=True,
+    )
+    comparison = compare_answers(
+        container, sample, chosen, top_k=top_k, tokens_per_minute=tpm, on_row=_print_compared
+    )
+    typer.secho(f"\nAnswers (judge: {comparison.judge_model})", bold=True)
+    typer.echo(
+        f"{'config':<16} {'judge':>6} {'pass':>6} {'keywords':>9} {'abstain':>8} "
+        f"{'tokens':>7} {'calls':>6} {'ms':>7} {'n':>3}"
+    )
+    for name, row in comparison.summary.items():
+        typer.echo(
+            f"{name:<16} {_number(row['mean_judge_score'], '.3f'):>6} "
+            f"{_number(row['pass_rate'], '.2f'):>6} "
+            f"{_number(row['keyword_coverage'], '.3f'):>9} "
+            f"{_number(row['abstain_rate'], '.2f'):>8} "
+            f"{_number(row['mean_tokens'], '.0f'):>7} "
+            f"{_number(row['mean_llm_calls'], '.1f'):>6} "
+            f"{_number(row['mean_latency_ms'], '.0f'):>7} {row['answered']:>3}"
+        )
+    return comparison
+
+
+def _print_compared(row: dict[str, Any]) -> None:
+    """One line of progress per answered question and configuration."""
+    label = f"  {row['id']} {row['config']:<16}"
+    if "error" in row:
+        typer.echo(f"{label} ERROR {row['error']}")
+        return
+    if row["expect_abstain"]:
+        outcome = "declined" if row["abstained"] else "ANSWERED"
+    else:
+        outcome = f"keywords {_number(row['keyword_coverage'], '.2f')}"
+    typer.echo(
+        f"{label} score {_number(row['score'], '.2f')}  {outcome:<13} "
+        f"{row['tokens']:>5} tok  {row['latency_ms']:>7.0f} ms"
+    )
+
+
+def _number(value: float | None, spec: str) -> str:
+    return "n/a" if value is None else format(value, spec)
 
 
 if __name__ == "__main__":
