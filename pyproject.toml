@@ -37,7 +37,6 @@ dependencies = [
     "numpy>=1.23",
     "pydantic>=2.6",
     "pydantic-settings>=2.2",
-    "python-dotenv>=1.0",
     "python-multipart>=0.0.9",  # file uploads (POST /api/v1/documents)
     "prometheus-client>=0.20",  # GET /metrics
 ]
