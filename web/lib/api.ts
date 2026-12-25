@@ -239,11 +239,9 @@ function headersFor(options: RequestOptions): Record<string, string> {
   return headers;
 }
 
-async function send(path: string, options: RequestOptions, signal?: AbortSignal): Promise<Response> {
+async function send(path: string, options: RequestOptions): Promise<Response> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? 120_000);
-  const onAbort = () => controller.abort();
-  signal?.addEventListener("abort", onAbort);
   try {
     const body =
       options.body === undefined
@@ -264,7 +262,6 @@ async function send(path: string, options: RequestOptions, signal?: AbortSignal)
     throw new ApiError(0, "network_error", "The API could not be reached.", null, null);
   } finally {
     clearTimeout(timer);
-    signal?.removeEventListener("abort", onAbort);
   }
 }
 
@@ -299,12 +296,12 @@ async function json<T>(path: string, options: RequestOptions = {}): Promise<T> {
  * event and resolves with the `result` event's body. HTTP errors (checks that
  * fail before streaming) and `error` events both reject with an ApiError.
  */
-export async function postStream<T, P>(
+async function postStream<T, P>(
   path: string,
   body: unknown,
-  { token, onProgress, signal }: { token?: string | null; onProgress: (event: P) => void; signal?: AbortSignal },
+  { token, onProgress }: { token?: string | null; onProgress: (event: P) => void },
 ): Promise<T> {
-  const response = await send(path, { body, token, accept: "text/event-stream", timeoutMs: 180_000 }, signal);
+  const response = await send(path, { body, token, accept: "text/event-stream", timeoutMs: 180_000 });
   const requestId = response.headers.get("x-request-id");
   if (!response.body) throw new ApiError(0, "stream_unsupported", "Streaming is not supported here.", requestId, null);
   const reader = response.body.getReader();
@@ -353,14 +350,14 @@ export const api = {
   ) => json<QueryResponse>("/query", { body, token }),
   queryStream: (
     body: { query: string; use_cache?: boolean; scope?: Scope; conversation_id?: string | null },
-    options: { token?: string | null; onProgress: (event: PipelineEvent) => void; signal?: AbortSignal },
+    options: { token?: string | null; onProgress: (event: PipelineEvent) => void },
   ) => postStream<QueryResponse, PipelineEvent>("/query/stream", body, options),
   search: (body: { query: string; scope?: Scope }, token?: string | null) =>
     json<SearchResponse>("/search", { body, token }),
 
   agentStream: (
     body: { task: string; scope?: Scope },
-    options: { token?: string | null; onProgress: (event: TraceEvent) => void; signal?: AbortSignal },
+    options: { token?: string | null; onProgress: (event: TraceEvent) => void },
   ) => postStream<AgentRunResult, TraceEvent>("/agent/run/stream", body, options),
 
   createSession: () => json<SessionCreated>("/sessions", { method: "POST" }),

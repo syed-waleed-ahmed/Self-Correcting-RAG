@@ -127,11 +127,6 @@ export function CrossGlyph({ className = "" }: { className?: string }) {
   );
 }
 
-/** A score as a plain figure, for logs and lists. */
-export function Score({ value }: { value: number | null | undefined }) {
-  return <span>{value === null || value === undefined ? "n/a" : value.toFixed(2)}</span>;
-}
-
 export function Tag({ children, tone = "plain" }: { children: ReactNode; tone?: "plain" | "pencil" | "notice" }) {
   const tones = {
     plain: "border-rule text-muted",

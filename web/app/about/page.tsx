@@ -27,10 +27,10 @@ const STAGES = [
   },
 ];
 
-// Measured 2026-11-10 on the 60-question golden set (docs/evaluation.md).
+// At k = 5, measured 2026-11-10 on the 60-question golden set (docs/evaluation.md).
 const RESULTS = [
-  { k: 5, mode: "dense", recall: "0.967", hit: "0.983", mrr: "0.943", ndcg: "0.939" },
-  { k: 5, mode: "hybrid", recall: "0.992", hit: "1.000", mrr: "0.966", ndcg: "0.965" },
+  { mode: "dense", recall: "0.967", hit: "0.983", mrr: "0.943", ndcg: "0.939" },
+  { mode: "hybrid", recall: "0.992", hit: "1.000", mrr: "0.966", ndcg: "0.965" },
 ];
 
 const prose = "max-w-176 leading-relaxed";

@@ -15,11 +15,9 @@ interface AppState {
   sessionLoaded: boolean;
   sessionLimits: Record<string, number> | null;
   startSession: () => Promise<StoredSession>;
-  /** Forget a session the server no longer accepts (expired or deleted elsewhere). */
-  forgetSession: () => void;
   /** Delete the session and everything in it on the server, then forget it. */
   deleteSession: () => Promise<void>;
-  /** Call with any API error: forgets the session if the server rejected it. */
+  /** Call with any API error: forgets the session if the server rejected it (expired or deleted elsewhere). */
   handleSessionError: (err: unknown) => void;
 }
 
@@ -81,24 +79,6 @@ export function Providers({ children }: { children: ReactNode }) {
     };
   }, [refreshDemo]);
 
-  // Learn the session's limits (and drop it if the server no longer knows it).
-  useEffect(() => {
-    if (!session || connection !== "online") return;
-    let cancelled = false;
-    api
-      .session(session.token)
-      .then((info) => !cancelled && setSessionLimits(info.limits))
-      .catch((err) => {
-        if (!cancelled && err instanceof ApiError && err.code === "session_required") {
-          clearSession();
-          setSession(null);
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [session, connection]);
-
   const startSession = useCallback(async () => {
     const created = await api.createSession();
     const stored = { token: created.token, sessionId: created.session_id, expiresAt: created.expires_at };
@@ -132,6 +112,19 @@ export function Providers({ children }: { children: ReactNode }) {
     [forgetSession],
   );
 
+  // Learn the session's limits (and drop it if the server no longer knows it).
+  useEffect(() => {
+    if (!session || connection !== "online") return;
+    let cancelled = false;
+    api
+      .session(session.token)
+      .then((info) => !cancelled && setSessionLimits(info.limits))
+      .catch((err) => !cancelled && handleSessionError(err));
+    return () => {
+      cancelled = true;
+    };
+  }, [session, connection, handleSessionError]);
+
   const value = useMemo<AppState>(
     () => ({
       connection,
@@ -141,11 +134,10 @@ export function Providers({ children }: { children: ReactNode }) {
       sessionLoaded,
       sessionLimits,
       startSession,
-      forgetSession,
       deleteSession,
       handleSessionError,
     }),
-    [connection, demo, refreshDemo, session, sessionLoaded, sessionLimits, startSession, forgetSession, deleteSession, handleSessionError],
+    [connection, demo, refreshDemo, session, sessionLoaded, sessionLimits, startSession, deleteSession, handleSessionError],
   );
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }
