@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { ApiError, api, type DemoInfo } from "@/lib/api";
 import { clearSession, loadSession, saveSession, type StoredSession } from "@/lib/session";
 
@@ -35,7 +35,6 @@ export function Providers({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<StoredSession | null>(null);
   const [sessionLoaded, setSessionLoaded] = useState(false);
   const [sessionLimits, setSessionLimits] = useState<Record<string, number> | null>(null);
-  const started = useRef(false);
 
   const refreshDemo = useCallback(async () => {
     try {
@@ -53,8 +52,6 @@ export function Providers({ children }: { children: ReactNode }) {
 
   // Free-tier instances sleep when idle: poll /health until the API is awake.
   useEffect(() => {
-    if (started.current) return;
-    started.current = true;
     let cancelled = false;
     const deadline = Date.now() + 150_000;
     const poll = async (attempt: number) => {

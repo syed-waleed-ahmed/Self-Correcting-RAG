@@ -15,6 +15,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   characters could fill about 78 MB of the server's memory, which nothing released.
 - An evaluator that gives no explanation (`null`) no longer makes the answer's explanation
   read "None", which was also sent to the generator as the critique.
+- With `npm run dev`, the web UI gets past "Connecting…". The development build dropped the
+  answer of the API's health check and never asked again; the published pages were not affected.
 
 ## [0.7.5] - 2026-12-25
 
