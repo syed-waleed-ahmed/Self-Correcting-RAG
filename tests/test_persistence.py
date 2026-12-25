@@ -38,6 +38,7 @@ from scrag.persistence import (
     current_version,
     rollback_migrations,
 )
+from scrag.persistence.budget import purge_client_counters
 from scrag.persistence.sessions import hash_token
 from scrag.pipeline import NO_CONTEXT_ANSWER
 
@@ -618,4 +619,4 @@ def test_client_quota_survives_restarts_and_stores_no_address(database):
 
     day[0] += timedelta(days=2)  # a new day: a fresh share, and old counters are purged
     assert restarted.remaining("203.0.113.9") == 2
-    assert restarted.purge_old() == 1
+    assert purge_client_counters(database, today=day[0].date()) == 1
