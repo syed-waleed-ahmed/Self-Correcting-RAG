@@ -60,12 +60,44 @@ def test_sql_answers_questions_about_the_corpus():
 
 
 @pytest.mark.parametrize(
+    ("sql", "answer"),
+    [
+        ("WITH s AS (SELECT DISTINCT source FROM chunks) SELECT count(*) FROM s", 3),
+        ("WITH Big AS (SELECT source FROM chunks GROUP BY source) SELECT count(*) FROM big", 3),
+        ("WITH a AS (SELECT id FROM chunks LIMIT 4) SELECT count(*) FROM a", 4),
+        ('WITH "a b" AS (SELECT DISTINCT source FROM chunks) SELECT count(*) FROM "a b"', 3),
+        ("WITH s(name) AS MATERIALIZED (SELECT source FROM documents) SELECT count(*) FROM s", 3),
+        (
+            "WITH a AS (SELECT DISTINCT source FROM chunks), b AS (SELECT source FROM a LIMIT 2)"
+            " SELECT count(*) FROM b",
+            2,
+        ),
+    ],
+)
+def test_sql_counts_the_rows_of_a_named_subquery(sql, answer):
+    assert _catalog().query(sql)["rows"] == [[answer]]
+
+
+def test_sql_table_names_ignore_case():
+    assert _catalog().query("SELECT COUNT(*) FROM Documents")["rows"] == [[3]]
+
+
+@pytest.mark.parametrize(
     "sql",
     [
         "DELETE FROM chunks",
         "WITH x AS (SELECT 1) DELETE FROM chunks",  # passes the prefix check: authorizer refuses
         "WITH x AS (SELECT 1) INSERT INTO documents VALUES ('x', 1, 1)",
         "SELECT * FROM sqlite_master",
+        "SELECT count(*) FROM sqlite_master",
+        "WITH x AS (SELECT DISTINCT source FROM chunks) SELECT count(*) FROM sqlite_master",
+        "WITH sqlite_master AS (SELECT 1) SELECT count(*) FROM main.sqlite_master",
+        "SELECT count(*) FROM pragma_table_info('chunks')",
+        "SELECT count(*) FROM json_each('[1, 2]')",
+        # Something that looks like a named subquery, or is one elsewhere, opens nothing.
+        "SELECT count(*) FROM sqlite_master WHERE 'sqlite_master AS (' <> ''",
+        "SELECT 1 FROM sqlite_master /* sqlite_master AS ( */",
+        "SELECT count(*) FROM json_each('[1]') WHERE 1 = (WITH json_each AS (SELECT 1) SELECT 1)",
         "SELECT 1; DROP TABLE chunks",
         "ATTACH DATABASE ':memory:' AS other",
         "PRAGMA table_info(chunks)",
@@ -75,6 +107,7 @@ def test_sql_answers_questions_about_the_corpus():
         "SELECT printf('%.*c', 100000000, 'x')",
         "SELECT group_concat(text) FROM chunks",
         "WITH RECURSIVE r(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM r) SELECT count(*) FROM r",
+        "WITH r(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM r) SELECT count(*) FROM r",
         "SELECT * FROM nonexistent",
     ],
 )

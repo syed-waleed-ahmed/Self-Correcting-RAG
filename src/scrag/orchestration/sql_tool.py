@@ -13,7 +13,8 @@ hostile. Defense in depth:
 1. The database is a private in-memory copy of public index data: there is no
    other data to reach, and nothing written to it would outlive the process.
 2. ``PRAGMA query_only`` plus an authorizer that allows only SELECT, reads of
-   the two catalog tables and a short list of pure functions. Everything else is
+   the two catalog tables (and of subqueries the statement names itself in a
+   ``WITH`` clause) and a short list of pure functions. Everything else is
    refused when the statement is prepared, before it runs: writes, ATTACH,
    PRAGMA, ``sqlite_master``, recursive CTEs, ``load_extension``, and the
    functions that can allocate unbounded memory (``randomblob``, ``zeroblob``,
@@ -31,6 +32,7 @@ import sqlite3
 import threading
 import time
 from collections.abc import Callable
+from contextlib import closing
 from typing import Any
 
 from pydantic import BaseModel, Field
@@ -94,16 +96,39 @@ class SqlRejected(ValueError):
     """The query was refused or failed; the message is safe to show."""
 
 
-def _authorize(action: int, arg1: str | None, arg2: str | None, _db: Any, _src: Any) -> int:
-    if action == sqlite3.SQLITE_SELECT:
-        return sqlite3.SQLITE_OK
+def _is_sqlite_table(name: str) -> bool:
+    """Whether SQLite itself brings a table or table-valued function called ``name``."""
+    quoted = name.replace('"', '""')
+    with closing(sqlite3.connect(":memory:")) as empty:
+        try:
+            empty.execute(f'SELECT 1 FROM "{quoted}" LIMIT 0')
+        except sqlite3.Error as exc:
+            return not str(exc).startswith("no such table")
+    return True
+
+
+def _may_read(table: str, column: str | None, database: str | None) -> bool:
+    """Whether a statement may read ``table``: a catalog table, or a subquery it names itself.
+
+    A read that uses no column (``SELECT count(*) FROM t``) is reported with the name as the
+    query wrote it, an empty column and no database, also if the name comes from a ``WITH``
+    clause. SQLite has already refused a name that nobody defined, so one that is neither in
+    the catalog nor SQLite's own can only be a subquery.
+    """
+    if table.lower() in SCHEMA:
+        return True
+    return not column and database is None and not _is_sqlite_table(table)
+
+
+def _authorize(
+    action: int, arg1: str | None, arg2: str | None, database: str | None, _source: str | None
+) -> int:
+    allowed = action == sqlite3.SQLITE_SELECT
     if action == sqlite3.SQLITE_READ:
-        return sqlite3.SQLITE_OK if arg1 in SCHEMA else sqlite3.SQLITE_DENY
-    if action == sqlite3.SQLITE_FUNCTION:
-        return (
-            sqlite3.SQLITE_OK if (arg2 or "").lower() in ALLOWED_FUNCTIONS else sqlite3.SQLITE_DENY
-        )
-    return sqlite3.SQLITE_DENY
+        allowed = _may_read(arg1 or "", arg2, database)
+    elif action == sqlite3.SQLITE_FUNCTION:
+        allowed = (arg2 or "").lower() in ALLOWED_FUNCTIONS
+    return sqlite3.SQLITE_OK if allowed else sqlite3.SQLITE_DENY
 
 
 def build_catalog_db(chunks: list[Chunk]) -> sqlite3.Connection:
