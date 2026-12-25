@@ -17,7 +17,7 @@ from __future__ import annotations
 import json
 import math
 import time
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass, field
 from pathlib import Path
 from statistics import mean
 from typing import Any
@@ -84,11 +84,16 @@ def ndcg_at_k(ranked: list[str], relevant: set[str], k: int) -> float:
     return dcg / ideal if ideal else 0.0
 
 
-def _unique_sources(sources: list[str]) -> list[str]:
-    seen: dict[str, None] = {}
-    for s in sources:
-        seen.setdefault(s, None)
-    return list(seen)
+def keyword_coverage(answer: str, item: GoldenItem) -> float | None:
+    """The share of the item's keywords that ``answer`` contains.
+
+    None if there is nothing to look for: the item names no keywords, or the right answer
+    is to decline.
+    """
+    if not item.answer_contains or item.expect_abstain:
+        return None
+    text = answer.lower()
+    return sum(word.lower() in text for word in item.answer_contains) / len(item.answer_contains)
 
 
 @dataclass
@@ -115,7 +120,7 @@ def evaluate_retrieval(retriever: Retriever, items: list[GoldenItem], k: int) ->
         start = time.perf_counter()
         results = retriever.retrieve(item.question, top_k=k)
         latency_ms = (time.perf_counter() - start) * 1000
-        ranked = _unique_sources([rc.chunk.source for rc in results])
+        ranked = list(dict.fromkeys(rc.chunk.source for rc in results))
         relevant = set(item.relevant_sources)
         rows.append(
             {
@@ -182,13 +187,6 @@ def evaluate_answers(pipeline: SelfCorrectingRAGPipeline, items: list[GoldenItem
             rows.append({"id": item.id, "error": type(exc).__name__})
             continue
         latency_ms = (time.perf_counter() - start) * 1000
-        answer = result.answer.lower()
-        needles = [n.lower() for n in item.answer_contains]
-        coverage = (
-            sum(n in answer for n in needles) / len(needles)
-            if needles and not item.expect_abstain
-            else None
-        )
         first = result.attempt_history[0].score if result.attempt_history else None
         rows.append(
             {
@@ -198,7 +196,7 @@ def evaluate_answers(pipeline: SelfCorrectingRAGPipeline, items: list[GoldenItem
                 "first_attempt_score": first,
                 "attempts": result.attempts,
                 "best_attempt": result.best_attempt,
-                "keyword_coverage": coverage,
+                "keyword_coverage": keyword_coverage(result.answer, item),
                 "latency_ms": round(latency_ms, 1),
             }
         )
@@ -220,7 +218,3 @@ def evaluate_answers(pipeline: SelfCorrectingRAGPipeline, items: list[GoldenItem
         errors=len(rows) - len(ok),
         per_question=rows,
     )
-
-
-def to_jsonable(report: RetrievalReport | AnswerReport) -> dict[str, Any]:
-    return asdict(report)
