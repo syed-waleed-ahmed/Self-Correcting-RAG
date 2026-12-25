@@ -32,6 +32,8 @@ def _rc(text: str) -> RetrievedChunk:
         ("0.9 out of 1", 0.9),
         ("150%", 1.0),  # clamped
         ("12/10", 1.0),  # clamped
+        ("1.7", 1.0),  # clamped
+        ("-0.5", 0.0),  # clamped
     ],
 )
 def test_normalize_score_formats(text, expected):
