@@ -1,4 +1,4 @@
-"""Self-Correcting RAG: a production-grade multi-agent RAG pipeline.
+"""Self-Correcting RAG: a multi-agent RAG pipeline that grades and corrects its answers.
 
 Public API:
     from scrag import Settings, get_settings

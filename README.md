@@ -1,9 +1,8 @@
 # Self-Correcting RAG
 
-A production-grade, multi-agent Retrieval-Augmented Generation pipeline that
-retrieves context, guardrails it for relevance, generates a grounded answer, and
-then evaluates and self-corrects its own output - exposed as a REST API, a CLI
-and a web UI.
+A multi-agent Retrieval-Augmented Generation pipeline that retrieves context,
+guardrails it for relevance, generates a grounded answer, and then evaluates and
+self-corrects its own output - exposed as a REST API, a CLI and a web UI.
 
 **Live demo:** https://scrag-web.onrender.com (mirror:
 https://syed-waleed-ahmed.github.io/Self-Correcting-RAG/). The API is at
@@ -156,7 +155,7 @@ without touching orchestration logic.
   - **Agent:** the plan, tool calls, cited evidence, verification and token
     usage, streamed as the agent works;
   - **How it works:** the pipeline and the measured retrieval results.
-- Real self-correction: a bounded generate/evaluate loop that feeds the
+- Self-correction: a bounded generate/evaluate loop that feeds the
   evaluator's critique back to the generator and never regresses to a worse
   answer than one it already produced. Every attempt is returned for inspection.
 - Honest scoring: evaluator outages are reported as `unavailable`, never as a
@@ -165,7 +164,7 @@ without touching orchestration logic.
   `argpartition` top-k), optional FAISS backend for large corpora.
 - Provider-agnostic LLM: any OpenAI-compatible endpoint (Groq by default, or
   OpenAI / vLLM / Ollama) via config, with timeouts and retries.
-- Proper ingestion: overlapping, boundary-aware chunking; batched embedding;
+- Ingestion: overlapping, boundary-aware chunking; batched embedding;
   incremental upserts (`reset=false` skips unchanged documents and replaces
   changed ones); atomic index publication that concurrent queries and other
   worker processes pick up safely.
@@ -173,10 +172,10 @@ without touching orchestration logic.
 - Typed configuration (pydantic-settings), structured logging (optional JSON)
   with per-request IDs, robust output parsing (decimals, percentages,
   fractions), and a sanitized error contract that never leaks internals.
-- Fully tested: 416 tests run with fakes (no network, no torch) and in CI across
+- Tests: 416 tests run with fakes (no network, no torch) and in CI across
   Python 3.10-3.12, plus a job against a real Postgres with pgvector, and lint,
-  format and type checks. Dockerfile and
-  docker-compose included.
+  format and type checks.
+- Dockerfile and docker-compose included.
 
 ## Install
 
@@ -463,7 +462,8 @@ src/scrag/
   ingest.py            load -> chunk -> embed -> index
   pipeline.py          self-correcting orchestrator (keeps best attempt)
   container.py         composition root / dependency wiring
-  api/                 FastAPI app factory, routes, session routes, deps
+  api/                 FastAPI app factory, middleware, error contract, routes,
+                       session routes, deps
   cli.py               Typer CLI (ingest / query / serve / info / agent / eval / db)
 scripts/verify.py      single command for every CI quality gate
 scripts/smoke.py       smoke test for a running API (local or deployed)
