@@ -56,9 +56,8 @@ history are deleted after 24 hours; please don't upload personal data.
 [![Play the demo video: the live demo after a question, with the pipeline's stages
 and the graded answer](docs/images/demo-video.jpg)](https://www.syedwaleedahmed.me/work/self-correcting-rag/#demo)
 
-*The demo as a [silent video of 38 seconds](https://www.syedwaleedahmed.me/work/self-correcting-rag/#demo):
-a question answered live, then a task for the agent, which looks up the document
-catalog with a read-only SQL query. The agent's run is shown at twice its speed.*
+*The demo as a [silent video of 27 seconds](https://www.syedwaleedahmed.me/work/self-correcting-rag/#demo):
+a question answered live, from the passages it finds to the graded answer.*
 
 ## Why this exists
 
