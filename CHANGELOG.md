@@ -6,6 +6,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- The README's picture of the demo video comes from the new video.
+
 ## [0.7.6] - 2026-12-25
 
 ### Fixed
