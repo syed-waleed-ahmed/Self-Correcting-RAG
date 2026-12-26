@@ -53,8 +53,7 @@ Everything runs on free tiers (Render, Neon Postgres, Groq). The API sleeps
 after 15 idle minutes, so the first request can take about a minute. Uploads and
 history are deleted after 24 hours; please don't upload personal data.
 
-[![Play the demo video: the live demo after a question, with the pipeline's stages
-and the graded answer](docs/images/demo-video.jpg)](https://www.syedwaleedahmed.me/work/self-correcting-rag/#demo)
+[![Play the demo video of Self-Correcting RAG](docs/images/demo-video.jpg)](https://www.syedwaleedahmed.me/work/self-correcting-rag/#demo)
 
 *The demo as a [silent video of 27 seconds](https://www.syedwaleedahmed.me/work/self-correcting-rag/#demo):
 a question answered live, from the passages it finds to the graded answer.*
