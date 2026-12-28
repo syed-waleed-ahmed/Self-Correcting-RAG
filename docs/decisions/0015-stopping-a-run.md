@@ -21,5 +21,7 @@
 
 **Consequences.**
 - "Stop" in the UI is simply closing the request.
-- A stopped run is not refunded and not saved to the history.
-- A run that is out of time ends with `run_timeout` (504), or with the best draft so far.
+- A stopped run is not refunded and not saved to the history, even if it was stopped during
+  its last call.
+- A run that is out of time ends with `run_timeout` (504), or with the best draft so far. A
+  draft that could not be checked any more is returned as unchecked, also by the agent.

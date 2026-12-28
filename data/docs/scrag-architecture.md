@@ -19,9 +19,10 @@ insufficient, or the evaluator finds that the answer lacks something, the
 pipeline searches once more with other words and adds what it finds. If a claim
 is not supported, the pipeline sends the previous answer and the evaluator's
 explanation back to the generator and asks for an improved answer. The loop runs
-at most two attempts by default, accepts an answer at a score of 0.7 or higher,
-the pass threshold, and always returns the highest-scoring attempt, so
-self-correction can never make the final answer worse.
+at most two attempts by default and always returns the highest-scoring attempt,
+so self-correction can never make the final answer worse. An answer passes only
+if all of its claims are supported, which is a score of 1.0, the default pass
+threshold.
 
 If no chunk is relevant even after the second search, SCRAG answers that the
 documents do not cover the question, and the evaluation status is abstained. If

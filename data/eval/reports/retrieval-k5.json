@@ -9,7 +9,7 @@
     "hit_rate_at_k": 1.0,
     "mrr": 0.95,
     "ndcg_at_k": 0.9542,
-    "mean_latency_ms": 17.91,
+    "mean_latency_ms": 8.02,
     "without_answer": 0,
     "by_kind": {
       "lexical": {
@@ -45,7 +45,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 8.91
+        "latency_ms": 10.65
       },
       {
         "id": "q02",
@@ -66,7 +66,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 9.08
+        "latency_ms": 8.47
       },
       {
         "id": "q03",
@@ -87,7 +87,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 6.27
+        "latency_ms": 4.96
       },
       {
         "id": "q04",
@@ -107,7 +107,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 7.03
+        "latency_ms": 9.85
       },
       {
         "id": "q05",
@@ -126,7 +126,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 6.81
+        "latency_ms": 7.9
       },
       {
         "id": "q06",
@@ -144,7 +144,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 82.87
+        "latency_ms": 6.23
       },
       {
         "id": "q07",
@@ -163,7 +163,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 7.47
+        "latency_ms": 7.67
       },
       {
         "id": "q08",
@@ -183,7 +183,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 8.74
+        "latency_ms": 6.97
       },
       {
         "id": "q09",
@@ -202,7 +202,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 13.34
+        "latency_ms": 6.48
       },
       {
         "id": "q10",
@@ -222,7 +222,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 0.6131471927654584,
-        "latency_ms": 11.88
+        "latency_ms": 6.68
       },
       {
         "id": "q11",
@@ -240,7 +240,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 9.42
+        "latency_ms": 15.42
       },
       {
         "id": "q12",
@@ -260,7 +260,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 57.77
+        "latency_ms": 13.82
       },
       {
         "id": "q13",
@@ -279,7 +279,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 5.0
+        "latency_ms": 12.3
       },
       {
         "id": "q14",
@@ -298,7 +298,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 5.58
+        "latency_ms": 16.53
       },
       {
         "id": "q15",
@@ -316,7 +316,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 27.61
+        "latency_ms": 13.48
       },
       {
         "id": "q16",
@@ -334,7 +334,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 24.0
+        "latency_ms": 10.2
       },
       {
         "id": "q17",
@@ -353,7 +353,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 18.14
+        "latency_ms": 9.92
       },
       {
         "id": "q18",
@@ -371,7 +371,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 27.7
+        "latency_ms": 9.28
       },
       {
         "id": "q19",
@@ -389,7 +389,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 8.27
+        "latency_ms": 6.58
       },
       {
         "id": "q20",
@@ -409,7 +409,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 12.05
+        "latency_ms": 4.7
       },
       {
         "id": "q21",
@@ -428,7 +428,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 14.98
+        "latency_ms": 10.5
       },
       {
         "id": "q22",
@@ -447,7 +447,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 6.37
+        "latency_ms": 5.98
       },
       {
         "id": "q23",
@@ -467,7 +467,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 7.83
+        "latency_ms": 8.7
       },
       {
         "id": "q24",
@@ -487,7 +487,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 18.03
+        "latency_ms": 8.16
       },
       {
         "id": "q25",
@@ -507,7 +507,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 0.8772153153380493,
-        "latency_ms": 9.69
+        "latency_ms": 9.54
       },
       {
         "id": "q26",
@@ -525,7 +525,7 @@
         "hit": 1.0,
         "rr": 0.5,
         "ndcg": 0.6309297535714575,
-        "latency_ms": 6.55
+        "latency_ms": 5.37
       },
       {
         "id": "q27",
@@ -544,7 +544,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 4.57
+        "latency_ms": 6.36
       },
       {
         "id": "q28",
@@ -564,7 +564,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 7.2
+        "latency_ms": 4.09
       },
       {
         "id": "q29",
@@ -582,7 +582,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 5.46
+        "latency_ms": 5.17
       },
       {
         "id": "q30",
@@ -600,7 +600,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 11.05
+        "latency_ms": 14.62
       },
       {
         "id": "q31",
@@ -619,7 +619,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 6.97
+        "latency_ms": 6.86
       },
       {
         "id": "q32",
@@ -638,7 +638,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 82.97
+        "latency_ms": 6.14
       },
       {
         "id": "q33",
@@ -657,7 +657,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 37.26
+        "latency_ms": 5.05
       },
       {
         "id": "q34",
@@ -676,7 +676,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 29.33
+        "latency_ms": 7.41
       },
       {
         "id": "q35",
@@ -696,7 +696,7 @@
         "hit": 1.0,
         "rr": 0.3333333333333333,
         "ndcg": 0.5,
-        "latency_ms": 33.85
+        "latency_ms": 4.4
       },
       {
         "id": "q36",
@@ -715,7 +715,7 @@
         "hit": 1.0,
         "rr": 0.3333333333333333,
         "ndcg": 0.5,
-        "latency_ms": 4.13
+        "latency_ms": 7.3
       },
       {
         "id": "q37",
@@ -734,7 +734,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 11.04
+        "latency_ms": 6.48
       },
       {
         "id": "q38",
@@ -754,7 +754,7 @@
         "hit": 1.0,
         "rr": 0.3333333333333333,
         "ndcg": 0.5,
-        "latency_ms": 5.86
+        "latency_ms": 3.76
       },
       {
         "id": "q39",
@@ -773,7 +773,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 70.78
+        "latency_ms": 5.51
       },
       {
         "id": "q40",
@@ -793,7 +793,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 8.83
+        "latency_ms": 5.61
       },
       {
         "id": "q41",
@@ -802,8 +802,7 @@
         "retrieved_sources": [
           "chunking.md",
           "scrag-architecture.md",
-          "scrag-api.md",
-          "embeddings.md"
+          "scrag-api.md"
         ],
         "relevant_sources": [
           "chunking.md"
@@ -812,7 +811,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 11.98
+        "latency_ms": 3.93
       },
       {
         "id": "q42",
@@ -831,7 +830,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 9.36
+        "latency_ms": 4.36
       },
       {
         "id": "q43",
@@ -850,7 +849,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 4.71
+        "latency_ms": 7.83
       },
       {
         "id": "q44",
@@ -869,7 +868,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 4.51
+        "latency_ms": 6.14
       },
       {
         "id": "q45",
@@ -888,7 +887,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 4.14
+        "latency_ms": 6.49
       },
       {
         "id": "q46",
@@ -907,7 +906,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 33.13
+        "latency_ms": 5.12
       },
       {
         "id": "q47",
@@ -926,7 +925,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 8.66
+        "latency_ms": 4.4
       },
       {
         "id": "q48",
@@ -945,7 +944,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 10.26
+        "latency_ms": 8.73
       },
       {
         "id": "q49",
@@ -964,7 +963,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 16.01
+        "latency_ms": 13.71
       },
       {
         "id": "q50",
@@ -983,7 +982,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 57.95
+        "latency_ms": 13.93
       },
       {
         "id": "q51",
@@ -993,7 +992,7 @@
           "prompt-injection.md",
           "doc3.txt",
           "hallucination.md",
-          "doc2.txt"
+          "scrag-architecture.md"
         ],
         "relevant_sources": [
           "prompt-injection.md"
@@ -1002,7 +1001,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 16.93
+        "latency_ms": 15.67
       },
       {
         "id": "q52",
@@ -1020,7 +1019,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 16.35
+        "latency_ms": 10.78
       },
       {
         "id": "q53",
@@ -1039,7 +1038,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 14.77
+        "latency_ms": 8.74
       },
       {
         "id": "q54",
@@ -1058,7 +1057,7 @@
         "hit": 1.0,
         "rr": 0.5,
         "ndcg": 0.6309297535714575,
-        "latency_ms": 14.69
+        "latency_ms": 6.61
       },
       {
         "id": "q55",
@@ -1077,7 +1076,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 6.62
+        "latency_ms": 7.51
       },
       {
         "id": "q56",
@@ -1095,7 +1094,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 74.28
+        "latency_ms": 8.39
       },
       {
         "id": "q57",
@@ -1114,7 +1113,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 8.17
+        "latency_ms": 7.14
       },
       {
         "id": "q58",
@@ -1133,7 +1132,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 7.37
+        "latency_ms": 5.01
       },
       {
         "id": "q59",
@@ -1152,7 +1151,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 8.81
+        "latency_ms": 7.63
       },
       {
         "id": "q60",
@@ -1172,7 +1171,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 5.03
+        "latency_ms": 3.91
       }
     ]
   },
@@ -1184,7 +1183,7 @@
     "hit_rate_at_k": 1.0,
     "mrr": 0.9694,
     "ndcg_at_k": 0.9666,
-    "mean_latency_ms": 10.37,
+    "mean_latency_ms": 8.73,
     "without_answer": 0,
     "by_kind": {
       "lexical": {
@@ -1221,7 +1220,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 58.76
+        "latency_ms": 14.65
       },
       {
         "id": "q02",
@@ -1242,7 +1241,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 5.11
+        "latency_ms": 4.76
       },
       {
         "id": "q03",
@@ -1263,7 +1262,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 5.52
+        "latency_ms": 4.33
       },
       {
         "id": "q04",
@@ -1283,7 +1282,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 4.82
+        "latency_ms": 4.91
       },
       {
         "id": "q05",
@@ -1292,8 +1291,8 @@
         "retrieved_sources": [
           "chunking.md",
           "vector-search.md",
-          "hybrid-search-rrf.md",
-          "scrag-api.md"
+          "scrag-architecture.md",
+          "hybrid-search-rrf.md"
         ],
         "relevant_sources": [
           "chunking.md"
@@ -1302,7 +1301,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 4.64
+        "latency_ms": 6.6
       },
       {
         "id": "q06",
@@ -1322,7 +1321,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 30.53
+        "latency_ms": 6.78
       },
       {
         "id": "q07",
@@ -1340,7 +1339,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 5.47
+        "latency_ms": 7.61
       },
       {
         "id": "q08",
@@ -1360,7 +1359,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 9.73
+        "latency_ms": 6.55
       },
       {
         "id": "q09",
@@ -1379,7 +1378,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 9.81
+        "latency_ms": 4.76
       },
       {
         "id": "q10",
@@ -1399,7 +1398,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 0.6131471927654584,
-        "latency_ms": 14.11
+        "latency_ms": 4.72
       },
       {
         "id": "q11",
@@ -1417,7 +1416,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 5.74
+        "latency_ms": 5.13
       },
       {
         "id": "q12",
@@ -1437,7 +1436,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 5.43
+        "latency_ms": 6.48
       },
       {
         "id": "q13",
@@ -1456,7 +1455,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 36.37
+        "latency_ms": 4.72
       },
       {
         "id": "q14",
@@ -1474,7 +1473,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 6.39
+        "latency_ms": 5.85
       },
       {
         "id": "q15",
@@ -1492,7 +1491,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 5.74
+        "latency_ms": 7.99
       },
       {
         "id": "q16",
@@ -1511,7 +1510,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 8.01
+        "latency_ms": 10.35
       },
       {
         "id": "q17",
@@ -1530,7 +1529,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 4.77
+        "latency_ms": 4.93
       },
       {
         "id": "q18",
@@ -1548,7 +1547,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 7.98
+        "latency_ms": 7.69
       },
       {
         "id": "q19",
@@ -1566,7 +1565,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 18.2
+        "latency_ms": 8.05
       },
       {
         "id": "q20",
@@ -1585,7 +1584,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 5.17
+        "latency_ms": 5.23
       },
       {
         "id": "q21",
@@ -1604,7 +1603,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 9.53
+        "latency_ms": 8.96
       },
       {
         "id": "q22",
@@ -1623,7 +1622,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 7.52
+        "latency_ms": 6.5
       },
       {
         "id": "q23",
@@ -1642,7 +1641,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 4.11
+        "latency_ms": 5.78
       },
       {
         "id": "q24",
@@ -1662,7 +1661,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 4.95
+        "latency_ms": 9.94
       },
       {
         "id": "q25",
@@ -1682,7 +1681,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 0.8772153153380493,
-        "latency_ms": 5.62
+        "latency_ms": 9.14
       },
       {
         "id": "q26",
@@ -1700,7 +1699,7 @@
         "hit": 1.0,
         "rr": 0.5,
         "ndcg": 0.6309297535714575,
-        "latency_ms": 15.55
+        "latency_ms": 5.61
       },
       {
         "id": "q27",
@@ -1719,7 +1718,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 5.64
+        "latency_ms": 7.47
       },
       {
         "id": "q28",
@@ -1739,7 +1738,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 0.8772153153380493,
-        "latency_ms": 37.91
+        "latency_ms": 5.42
       },
       {
         "id": "q29",
@@ -1758,7 +1757,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 8.15
+        "latency_ms": 6.37
       },
       {
         "id": "q30",
@@ -1778,7 +1777,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 5.42
+        "latency_ms": 6.8
       },
       {
         "id": "q31",
@@ -1797,7 +1796,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 6.07
+        "latency_ms": 7.1
       },
       {
         "id": "q32",
@@ -1816,7 +1815,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 5.86
+        "latency_ms": 6.78
       },
       {
         "id": "q33",
@@ -1835,7 +1834,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 6.36
+        "latency_ms": 5.97
       },
       {
         "id": "q34",
@@ -1854,7 +1853,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 9.52
+        "latency_ms": 9.33
       },
       {
         "id": "q35",
@@ -1874,7 +1873,7 @@
         "hit": 1.0,
         "rr": 0.3333333333333333,
         "ndcg": 0.5,
-        "latency_ms": 5.44
+        "latency_ms": 6.43
       },
       {
         "id": "q36",
@@ -1884,8 +1883,7 @@
           "scrag-api.md",
           "embeddings.md",
           "scrag-architecture.md",
-          "chunking.md",
-          "hallucination.md"
+          "chunking.md"
         ],
         "relevant_sources": [
           "scrag-architecture.md"
@@ -1894,7 +1892,7 @@
         "hit": 1.0,
         "rr": 0.3333333333333333,
         "ndcg": 0.5,
-        "latency_ms": 5.69
+        "latency_ms": 9.18
       },
       {
         "id": "q37",
@@ -1912,7 +1910,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 4.52
+        "latency_ms": 9.36
       },
       {
         "id": "q38",
@@ -1931,7 +1929,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 5.61
+        "latency_ms": 4.81
       },
       {
         "id": "q39",
@@ -1949,7 +1947,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 5.97
+        "latency_ms": 39.87
       },
       {
         "id": "q40",
@@ -1968,7 +1966,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 5.15
+        "latency_ms": 7.15
       },
       {
         "id": "q41",
@@ -1977,8 +1975,7 @@
         "retrieved_sources": [
           "chunking.md",
           "scrag-architecture.md",
-          "vector-search.md",
-          "scrag-api.md"
+          "vector-search.md"
         ],
         "relevant_sources": [
           "chunking.md"
@@ -1987,7 +1984,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 18.57
+        "latency_ms": 9.53
       },
       {
         "id": "q42",
@@ -2007,7 +2004,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 6.89
+        "latency_ms": 9.35
       },
       {
         "id": "q43",
@@ -2026,7 +2023,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 8.3
+        "latency_ms": 9.17
       },
       {
         "id": "q44",
@@ -2045,7 +2042,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 5.42
+        "latency_ms": 7.94
       },
       {
         "id": "q45",
@@ -2064,7 +2061,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 7.8
+        "latency_ms": 8.95
       },
       {
         "id": "q46",
@@ -2083,7 +2080,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 4.18
+        "latency_ms": 8.07
       },
       {
         "id": "q47",
@@ -2101,7 +2098,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 31.91
+        "latency_ms": 15.4
       },
       {
         "id": "q48",
@@ -2120,7 +2117,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 7.03
+        "latency_ms": 10.04
       },
       {
         "id": "q49",
@@ -2139,7 +2136,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 10.4
+        "latency_ms": 8.93
       },
       {
         "id": "q50",
@@ -2158,7 +2155,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 5.34
+        "latency_ms": 9.21
       },
       {
         "id": "q51",
@@ -2166,8 +2163,8 @@
         "question": "How should retrieved passages and tool outputs be treated to resist prompt injection?",
         "retrieved_sources": [
           "prompt-injection.md",
-          "doc2.txt",
           "doc3.txt",
+          "doc2.txt",
           "hallucination.md"
         ],
         "relevant_sources": [
@@ -2177,7 +2174,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 4.78
+        "latency_ms": 8.12
       },
       {
         "id": "q52",
@@ -2195,7 +2192,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 4.62
+        "latency_ms": 9.26
       },
       {
         "id": "q53",
@@ -2214,7 +2211,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 3.74
+        "latency_ms": 21.43
       },
       {
         "id": "q54",
@@ -2234,7 +2231,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 13.77
+        "latency_ms": 6.92
       },
       {
         "id": "q55",
@@ -2253,7 +2250,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 6.3
+        "latency_ms": 9.28
       },
       {
         "id": "q56",
@@ -2271,7 +2268,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 6.57
+        "latency_ms": 9.77
       },
       {
         "id": "q57",
@@ -2290,7 +2287,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 42.31
+        "latency_ms": 7.91
       },
       {
         "id": "q58",
@@ -2309,7 +2306,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 7.89
+        "latency_ms": 11.4
       },
       {
         "id": "q59",
@@ -2327,7 +2324,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 4.68
+        "latency_ms": 20.41
       },
       {
         "id": "q60",
@@ -2346,7 +2343,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 4.78
+        "latency_ms": 12.9
       }
     ]
   }

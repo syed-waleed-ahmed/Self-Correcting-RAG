@@ -29,6 +29,6 @@ See `docs/evaluation.md`.
 **Note (2026-12-28).** With the chunker that respects the embedding model's
 token limit, dense search caught up: on 60 questions at k = 5 both modes have a
 recall of 0.992, and hybrid's lead in MRR (0.969 against 0.950) is two
-questions. Hybrid stays the default because it costs nothing measurable and
-finds exact terms that the embedding model may not know. The golden set doesn't
-prove that it is better.
+questions. On harder public questions hybrid is clearly better: it finds 0.946 of
+the evidence instead of 0.876 (SQuAD 2.0) and 0.399 instead of 0.287
+(MultiHop-RAG). It stays the default.

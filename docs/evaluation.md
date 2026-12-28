@@ -83,9 +83,9 @@ per-question reports it reads are committed in `data/eval/reports/`.
 
 **On this set the two modes can't be told apart.** Both find a relevant
 document for every question. Hybrid puts it first a little more often, on two
-questions. `hybrid` stays the default `SCRAG_RETRIEVAL_MODE` because it costs
-nothing measurable and doesn't depend on the embedding model knowing a term;
-the golden set is too small and too clean to prove that it is better.
+questions. The set is too small and too clean to show more; on [harder
+questions](#harder-question-sets-search-only-2026-12-28) hybrid is clearly
+better, and it is the default `SCRAG_RETRIEVAL_MODE`.
 
 ### What the new chunker changed
 
@@ -129,7 +129,72 @@ scrag eval --k 5 --output data/eval/reports/retrieval-k5.json
 python scripts/paired_bootstrap.py data/eval/reports/retrieval-k3.json data/eval/reports/retrieval-k5.json
 ```
 
+## Does the evaluator find what is wrong? (2026-12-28, in progress)
+
+The evaluator decides whether an answer is corrected and what the reader is told about it,
+so it has to be tested itself. [RAGTruth](https://github.com/ParticleMedia/RAGTruth) (MIT
+licence) has answers of language models to questions over given passages, in which people
+marked every part that the passages don't support.
+
+`scripts/judge_benchmark.py` shows the same answers to two judges that ask the same model:
+- **old:** the evaluator of 0.7.7, one score from 0 to 1, and a problem below 0.7;
+- **new:** the evaluator of 0.8.0, claim by claim, and a problem if any claim is unsupported.
+
+| Model | Judge | Wrong answers found | False alarms | Precision | Recall | F1 | Tokens per answer |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `gpt-oss-120b` (the default) | old | 4 of 12 | 2 of 11 | 0.67 | 0.33 | 0.44 | 705 |
+| | **new** | **11 of 12** | 2 of 11 | 0.85 | **0.92** | **0.88** | 1,460 |
+| `gpt-oss-20b` (the fallback) | old | 6 of 20 | 2 of 19 | 0.75 | 0.30 | 0.43 | 701 |
+| | **new** | **11 of 20** | 2 of 19 | 0.85 | **0.55** | **0.67** | 1,279 |
+
+New minus old, with a 95% interval from a paired bootstrap:
+
+| Model | Recall | F1 | Balanced accuracy |
+| --- | --- | --- | --- |
+| `gpt-oss-120b` | +0.58 (+0.33 to +0.83) | +0.44 (+0.18 to +0.76) | +0.29 (+0.11 to +0.47) |
+| `gpt-oss-20b` | +0.25 (0.00 to +0.50) | +0.24 (+0.02 to +0.48) | +0.12 (0.00 to +0.25) |
+
+- **As they are used, the new judge finds more.** It costs about twice the tokens.
+- **Much of the gain is the stricter limit, not the claims.** The old judge with the best
+  threshold for these same answers, which nobody could have known before, gets a recall of 0.75
+  on `gpt-oss-120b` (threshold 0.95) and 0.40 on `gpt-oss-20b` (0.8). The new one is still
+  ahead, but on so few answers that could be chance: +0.10 F1 (-0.05 to +0.29) and +0.15
+  (-0.08 to +0.39).
+- **This is why `SCRAG_EVAL_THRESHOLD` is now 1.0.** The new judge with a limit of 0.7 would
+  find only 4 of the 12 wrong answers.
+- **The fallback model misses almost half of the wrong answers.** The response names the model
+  that judged (`judge_model`).
+- 23 and 39 of 100 planned answers are done. Groq's free quota ends a day's run; the script
+  continues where it stopped, and the numbers here will change.
+
+## Harder question sets (search only, 2026-12-28)
+
+The golden set is small and clean. Two public sets test the search where it is difficult, with
+the evidence that each question needs known from the dataset:
+- [SQuAD 2.0](https://rajpurkar.github.io/SQuAD-explorer/) (CC BY-SA 4.0): 500 answerable
+  questions over 1,480 chunks of Wikipedia;
+- [MultiHop-RAG](https://github.com/yixuantt/MultiHop-RAG) (ODC-BY): 750 questions that each
+  need several of 8,021 chunks of news articles.
+
+| Set | Evidence found at k = 5, dense | hybrid | Hybrid minus dense |
+| --- | --- | --- | --- |
+| SQuAD 2.0 | 0.876 | **0.946** | +0.07 (+0.05 to +0.09) |
+| MultiHop-RAG | 0.287 | **0.399** | +0.11 (+0.09 to +0.13) |
+
+- **Here hybrid search is clearly better**, which the golden set can't show. This is the
+  evidence for the default.
+- **Questions that need several passages are the weak spot.** One search finds all the evidence
+  for only 14% of the MultiHop-RAG questions. Whether the second search of 0.8.0 helps there has
+  not been measured yet: it needs live runs over several days (`scripts/hard_questions.py`).
+
+The datasets are downloaded by `scripts/eval_data.py` and are not part of this repository.
+
 ## Answer quality: baseline vs hybrid vs self-correcting vs agent (2026-11-10)
+
+**This section describes the pipeline before 0.8.0**, which could only write an answer again:
+no second search, no check of single claims, and one model for every role. It is the reason for
+the change ([ADR 0013](decisions/0013-corrective-retrieval.md)). The same comparison for 0.8.0
+has not been run yet.
 
 ```bash
 scrag eval --no-retrieval --compare 8 --answer-top-k 3        # the four configurations
@@ -244,22 +309,21 @@ retrieval requests, and reads the cgroup counters. First recorded run
 ## Recorded demo answers
 
 `scripts/record_samples.py` ran the full pipeline live for the 8 demo sample
-questions on 2026-11-10:
-- model: `qwen/qwen3.8-27b`;
-- retrieval: hybrid, top_k = 3;
-- guardrail: batched.
+questions on 2026-12-28:
+- generator and guardrail `qwen/qwen3.8-27b`, evaluator `openai/gpt-oss-120b`;
+- retrieval: hybrid, top_k = 5.
 
-All 8 runs passed evaluation on the first attempt (judge score 1.0), so these
-recordings don't exercise self-correction. Live queries show the attempt
-timeline whenever a retry happens.
+All 8 runs passed on the first attempt: 32 claims, each with a passage that
+supports it. So these recordings don't exercise self-correction. Live queries
+show every draft and every search whenever a correction happens.
 
 ## Limitations
 
 - The corpus and golden set are small and were written by the same author,
   which makes the absolute numbers optimistic. The comparison between modes
   on identical data is what matters.
-- The evaluator is an LLM judge. Its scores are heuristic signals, and the same
-  model family also generates the answers (self-preference bias).
+- The evaluator is an LLM judge. Its scores are heuristic signals. Since 0.8.0 it
+  is another model than the generator, unless a fallback has to answer.
 - Answer-level evaluation (`--answers`) was not run on the full golden set,
   because it would not fit in a day: the 8-question sample above used 63.7k
   tokens over its four configurations, so all 60 questions would need about

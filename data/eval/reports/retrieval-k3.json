@@ -9,7 +9,7 @@
     "hit_rate_at_k": 1.0,
     "mrr": 0.95,
     "ndcg_at_k": 0.9498,
-    "mean_latency_ms": 8.82,
+    "mean_latency_ms": 9.75,
     "without_answer": 0,
     "by_kind": {
       "lexical": {
@@ -44,7 +44,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 6.47
+        "latency_ms": 55.66
       },
       {
         "id": "q02",
@@ -64,7 +64,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 9.4
+        "latency_ms": 46.1
       },
       {
         "id": "q03",
@@ -83,7 +83,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 4.69
+        "latency_ms": 40.2
       },
       {
         "id": "q04",
@@ -102,7 +102,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 8.34
+        "latency_ms": 7.01
       },
       {
         "id": "q05",
@@ -119,7 +119,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 7.76
+        "latency_ms": 6.64
       },
       {
         "id": "q06",
@@ -136,7 +136,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 5.75
+        "latency_ms": 27.09
       },
       {
         "id": "q07",
@@ -153,7 +153,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 7.18
+        "latency_ms": 15.18
       },
       {
         "id": "q08",
@@ -172,7 +172,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 6.08
+        "latency_ms": 19.29
       },
       {
         "id": "q09",
@@ -189,7 +189,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 7.27
+        "latency_ms": 12.52
       },
       {
         "id": "q10",
@@ -207,7 +207,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 0.6131471927654584,
-        "latency_ms": 5.29
+        "latency_ms": 6.95
       },
       {
         "id": "q11",
@@ -224,7 +224,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 5.97
+        "latency_ms": 6.72
       },
       {
         "id": "q12",
@@ -242,7 +242,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 7.16
+        "latency_ms": 4.91
       },
       {
         "id": "q13",
@@ -260,7 +260,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 6.33
+        "latency_ms": 5.23
       },
       {
         "id": "q14",
@@ -277,7 +277,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 9.56
+        "latency_ms": 5.03
       },
       {
         "id": "q15",
@@ -294,7 +294,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 12.21
+        "latency_ms": 6.53
       },
       {
         "id": "q16",
@@ -311,7 +311,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 13.55
+        "latency_ms": 8.98
       },
       {
         "id": "q17",
@@ -329,7 +329,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 15.45
+        "latency_ms": 8.71
       },
       {
         "id": "q18",
@@ -346,7 +346,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 27.4
+        "latency_ms": 11.18
       },
       {
         "id": "q19",
@@ -363,7 +363,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 6.51
+        "latency_ms": 6.98
       },
       {
         "id": "q20",
@@ -381,7 +381,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 9.65
+        "latency_ms": 6.3
       },
       {
         "id": "q21",
@@ -398,7 +398,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 6.01
+        "latency_ms": 7.08
       },
       {
         "id": "q22",
@@ -415,7 +415,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 6.51
+        "latency_ms": 6.15
       },
       {
         "id": "q23",
@@ -433,7 +433,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 4.88
+        "latency_ms": 4.98
       },
       {
         "id": "q24",
@@ -451,7 +451,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 6.09
+        "latency_ms": 7.2
       },
       {
         "id": "q25",
@@ -470,7 +470,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 0.6131471927654584,
-        "latency_ms": 12.92
+        "latency_ms": 6.79
       },
       {
         "id": "q26",
@@ -488,7 +488,7 @@
         "hit": 1.0,
         "rr": 0.5,
         "ndcg": 0.6309297535714575,
-        "latency_ms": 15.76
+        "latency_ms": 6.44
       },
       {
         "id": "q27",
@@ -505,7 +505,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 17.36
+        "latency_ms": 5.48
       },
       {
         "id": "q28",
@@ -523,7 +523,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 10.69
+        "latency_ms": 6.21
       },
       {
         "id": "q29",
@@ -540,7 +540,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 6.66
+        "latency_ms": 7.81
       },
       {
         "id": "q30",
@@ -557,7 +557,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 7.61
+        "latency_ms": 5.39
       },
       {
         "id": "q31",
@@ -574,7 +574,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 7.24
+        "latency_ms": 7.38
       },
       {
         "id": "q32",
@@ -591,7 +591,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 12.42
+        "latency_ms": 7.11
       },
       {
         "id": "q33",
@@ -608,7 +608,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 5.8
+        "latency_ms": 6.38
       },
       {
         "id": "q34",
@@ -626,7 +626,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 7.26
+        "latency_ms": 6.66
       },
       {
         "id": "q35",
@@ -644,7 +644,7 @@
         "hit": 1.0,
         "rr": 0.3333333333333333,
         "ndcg": 0.5,
-        "latency_ms": 5.89
+        "latency_ms": 6.88
       },
       {
         "id": "q36",
@@ -662,7 +662,7 @@
         "hit": 1.0,
         "rr": 0.3333333333333333,
         "ndcg": 0.5,
-        "latency_ms": 4.48
+        "latency_ms": 5.49
       },
       {
         "id": "q37",
@@ -679,7 +679,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 47.51
+        "latency_ms": 5.73
       },
       {
         "id": "q38",
@@ -697,7 +697,7 @@
         "hit": 1.0,
         "rr": 0.3333333333333333,
         "ndcg": 0.5,
-        "latency_ms": 4.42
+        "latency_ms": 4.46
       },
       {
         "id": "q39",
@@ -715,7 +715,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 4.99
+        "latency_ms": 6.72
       },
       {
         "id": "q40",
@@ -733,7 +733,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 9.7
+        "latency_ms": 6.55
       },
       {
         "id": "q41",
@@ -750,7 +750,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 6.12
+        "latency_ms": 6.31
       },
       {
         "id": "q42",
@@ -767,7 +767,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 5.21
+        "latency_ms": 6.12
       },
       {
         "id": "q43",
@@ -784,7 +784,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 15.4
+        "latency_ms": 7.29
       },
       {
         "id": "q44",
@@ -801,7 +801,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 8.69
+        "latency_ms": 6.92
       },
       {
         "id": "q45",
@@ -818,7 +818,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 5.8
+        "latency_ms": 6.72
       },
       {
         "id": "q46",
@@ -835,7 +835,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 6.77
+        "latency_ms": 6.27
       },
       {
         "id": "q47",
@@ -852,7 +852,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 14.62
+        "latency_ms": 7.84
       },
       {
         "id": "q48",
@@ -869,7 +869,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 8.01
+        "latency_ms": 6.92
       },
       {
         "id": "q49",
@@ -887,7 +887,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 10.7
+        "latency_ms": 6.63
       },
       {
         "id": "q50",
@@ -904,7 +904,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 4.45
+        "latency_ms": 7.34
       },
       {
         "id": "q51",
@@ -921,7 +921,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 5.93
+        "latency_ms": 6.44
       },
       {
         "id": "q52",
@@ -938,7 +938,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 4.06
+        "latency_ms": 9.68
       },
       {
         "id": "q53",
@@ -956,7 +956,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 6.19
+        "latency_ms": 7.95
       },
       {
         "id": "q54",
@@ -973,7 +973,7 @@
         "hit": 1.0,
         "rr": 0.5,
         "ndcg": 0.6309297535714575,
-        "latency_ms": 4.78
+        "latency_ms": 9.19
       },
       {
         "id": "q55",
@@ -990,7 +990,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 12.2
+        "latency_ms": 11.61
       },
       {
         "id": "q56",
@@ -1007,7 +1007,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 6.33
+        "latency_ms": 9.12
       },
       {
         "id": "q57",
@@ -1024,7 +1024,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 4.38
+        "latency_ms": 8.51
       },
       {
         "id": "q58",
@@ -1041,7 +1041,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 4.28
+        "latency_ms": 7.91
       },
       {
         "id": "q59",
@@ -1059,7 +1059,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 5.49
+        "latency_ms": 6.18
       },
       {
         "id": "q60",
@@ -1077,7 +1077,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 3.73
+        "latency_ms": 6.24
       }
     ]
   },
@@ -1089,7 +1089,7 @@
     "hit_rate_at_k": 1.0,
     "mrr": 0.9694,
     "ndcg_at_k": 0.9578,
-    "mean_latency_ms": 6.75,
+    "mean_latency_ms": 7.03,
     "without_answer": 0,
     "by_kind": {
       "lexical": {
@@ -1124,7 +1124,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 24.21
+        "latency_ms": 14.34
       },
       {
         "id": "q02",
@@ -1144,7 +1144,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 7.17
+        "latency_ms": 4.31
       },
       {
         "id": "q03",
@@ -1163,7 +1163,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 6.67
+        "latency_ms": 4.42
       },
       {
         "id": "q04",
@@ -1182,7 +1182,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 8.41
+        "latency_ms": 7.77
       },
       {
         "id": "q05",
@@ -1199,7 +1199,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 3.87
+        "latency_ms": 7.64
       },
       {
         "id": "q06",
@@ -1217,7 +1217,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 5.39
+        "latency_ms": 5.19
       },
       {
         "id": "q07",
@@ -1234,7 +1234,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 7.07
+        "latency_ms": 6.92
       },
       {
         "id": "q08",
@@ -1253,7 +1253,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 4.81
+        "latency_ms": 9.63
       },
       {
         "id": "q09",
@@ -1270,7 +1270,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 5.05
+        "latency_ms": 6.84
       },
       {
         "id": "q10",
@@ -1288,7 +1288,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 0.6131471927654584,
-        "latency_ms": 6.62
+        "latency_ms": 4.75
       },
       {
         "id": "q11",
@@ -1305,7 +1305,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 5.85
+        "latency_ms": 6.12
       },
       {
         "id": "q12",
@@ -1323,7 +1323,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 4.46
+        "latency_ms": 4.83
       },
       {
         "id": "q13",
@@ -1341,7 +1341,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 8.87
+        "latency_ms": 7.24
       },
       {
         "id": "q14",
@@ -1358,7 +1358,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 5.38
+        "latency_ms": 5.06
       },
       {
         "id": "q15",
@@ -1375,7 +1375,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 4.6
+        "latency_ms": 4.36
       },
       {
         "id": "q16",
@@ -1392,7 +1392,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 4.19
+        "latency_ms": 5.66
       },
       {
         "id": "q17",
@@ -1409,7 +1409,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 4.35
+        "latency_ms": 4.64
       },
       {
         "id": "q18",
@@ -1426,7 +1426,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 7.34
+        "latency_ms": 6.88
       },
       {
         "id": "q19",
@@ -1443,7 +1443,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 12.64
+        "latency_ms": 5.31
       },
       {
         "id": "q20",
@@ -1460,7 +1460,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 8.28
+        "latency_ms": 3.89
       },
       {
         "id": "q21",
@@ -1478,7 +1478,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 8.71
+        "latency_ms": 7.66
       },
       {
         "id": "q22",
@@ -1496,7 +1496,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 7.96
+        "latency_ms": 4.98
       },
       {
         "id": "q23",
@@ -1514,7 +1514,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 4.28
+        "latency_ms": 5.8
       },
       {
         "id": "q24",
@@ -1532,7 +1532,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 4.57
+        "latency_ms": 6.47
       },
       {
         "id": "q25",
@@ -1551,7 +1551,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 0.6131471927654584,
-        "latency_ms": 11.7
+        "latency_ms": 5.47
       },
       {
         "id": "q26",
@@ -1568,7 +1568,7 @@
         "hit": 1.0,
         "rr": 0.5,
         "ndcg": 0.6309297535714575,
-        "latency_ms": 5.43
+        "latency_ms": 8.09
       },
       {
         "id": "q27",
@@ -1585,7 +1585,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 8.75
+        "latency_ms": 4.93
       },
       {
         "id": "q28",
@@ -1603,7 +1603,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 0.6131471927654584,
-        "latency_ms": 4.64
+        "latency_ms": 3.76
       },
       {
         "id": "q29",
@@ -1620,7 +1620,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 14.18
+        "latency_ms": 5.93
       },
       {
         "id": "q30",
@@ -1638,7 +1638,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 5.68
+        "latency_ms": 7.22
       },
       {
         "id": "q31",
@@ -1656,7 +1656,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 4.61
+        "latency_ms": 7.12
       },
       {
         "id": "q32",
@@ -1673,7 +1673,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 4.35
+        "latency_ms": 4.91
       },
       {
         "id": "q33",
@@ -1690,7 +1690,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 4.77
+        "latency_ms": 4.9
       },
       {
         "id": "q34",
@@ -1708,7 +1708,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 8.01
+        "latency_ms": 4.86
       },
       {
         "id": "q35",
@@ -1726,7 +1726,7 @@
         "hit": 1.0,
         "rr": 0.3333333333333333,
         "ndcg": 0.5,
-        "latency_ms": 9.63
+        "latency_ms": 8.92
       },
       {
         "id": "q36",
@@ -1744,7 +1744,7 @@
         "hit": 1.0,
         "rr": 0.3333333333333333,
         "ndcg": 0.5,
-        "latency_ms": 6.87
+        "latency_ms": 8.44
       },
       {
         "id": "q37",
@@ -1761,7 +1761,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 6.93
+        "latency_ms": 7.43
       },
       {
         "id": "q38",
@@ -1778,7 +1778,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 7.24
+        "latency_ms": 7.27
       },
       {
         "id": "q39",
@@ -1795,7 +1795,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 6.59
+        "latency_ms": 7.35
       },
       {
         "id": "q40",
@@ -1812,7 +1812,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 7.4
+        "latency_ms": 10.99
       },
       {
         "id": "q41",
@@ -1829,7 +1829,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 7.35
+        "latency_ms": 5.92
       },
       {
         "id": "q42",
@@ -1847,7 +1847,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 11.75
+        "latency_ms": 7.59
       },
       {
         "id": "q43",
@@ -1865,7 +1865,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 5.88
+        "latency_ms": 6.31
       },
       {
         "id": "q44",
@@ -1882,7 +1882,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 4.38
+        "latency_ms": 7.8
       },
       {
         "id": "q45",
@@ -1899,7 +1899,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 3.88
+        "latency_ms": 12.7
       },
       {
         "id": "q46",
@@ -1916,7 +1916,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 5.2
+        "latency_ms": 24.33
       },
       {
         "id": "q47",
@@ -1933,7 +1933,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 6.45
+        "latency_ms": 7.86
       },
       {
         "id": "q48",
@@ -1950,7 +1950,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 6.48
+        "latency_ms": 8.36
       },
       {
         "id": "q49",
@@ -1968,7 +1968,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 7.0
+        "latency_ms": 7.26
       },
       {
         "id": "q50",
@@ -1985,7 +1985,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 6.96
+        "latency_ms": 5.53
       },
       {
         "id": "q51",
@@ -1993,7 +1993,6 @@
         "question": "How should retrieved passages and tool outputs be treated to resist prompt injection?",
         "retrieved_sources": [
           "prompt-injection.md",
-          "doc2.txt",
           "doc3.txt"
         ],
         "relevant_sources": [
@@ -2003,7 +2002,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 5.81
+        "latency_ms": 8.99
       },
       {
         "id": "q52",
@@ -2020,7 +2019,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 4.08
+        "latency_ms": 7.05
       },
       {
         "id": "q53",
@@ -2038,7 +2037,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 4.56
+        "latency_ms": 7.64
       },
       {
         "id": "q54",
@@ -2056,7 +2055,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 3.89
+        "latency_ms": 5.06
       },
       {
         "id": "q55",
@@ -2073,7 +2072,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 5.16
+        "latency_ms": 5.66
       },
       {
         "id": "q56",
@@ -2090,7 +2089,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 4.51
+        "latency_ms": 7.39
       },
       {
         "id": "q57",
@@ -2107,7 +2106,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 4.75
+        "latency_ms": 6.07
       },
       {
         "id": "q58",
@@ -2124,7 +2123,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 5.18
+        "latency_ms": 5.64
       },
       {
         "id": "q59",
@@ -2142,7 +2141,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 10.0
+        "latency_ms": 7.91
       },
       {
         "id": "q60",
@@ -2160,7 +2159,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 4.42
+        "latency_ms": 8.36
       }
     ]
   }

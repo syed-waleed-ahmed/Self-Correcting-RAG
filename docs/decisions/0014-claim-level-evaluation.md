@@ -12,7 +12,12 @@
 - The evaluator lists every factual claim with the numbers of the passages that state it.
   The score is the share of supported claims and is computed in code. A claim counts as
   supported only if it names a passage that exists.
-- An answer that declines gets no score and the status `abstained`.
+- An answer passes only if all its claims are supported (`SCRAG_EVAL_THRESHOLD` is 1.0, it was
+  0.7). On human-labelled answers a limit of 0.7 found a third of the wrong ones, "any
+  unsupported claim" eleven of twelve (`docs/evaluation.md`).
+- An answer that declines gets no score and the status `abstained`. So does one that says
+  something true but not what was asked: its share of supported claims would be 1.00.
+- "The documents do not say who pays" is not a claim, so that saying it costs nothing.
 - A number outside 0 to 1 is an unusable reply, not a grade.
 - The evaluator is another model than the generator by default (`openai/gpt-oss-120b`). On
   Groq each model has its own free quota, so this also spreads the load.
@@ -28,5 +33,7 @@
 - Verdicts are longer: the evaluator needs up to 2,048 output tokens.
 - Scores are coarser and not comparable with those of earlier versions: an answer with three
   claims can only get 0, 0.33, 0.67 or 1.
+- `below_threshold` now includes good answers with one doubtful statement. The claims say
+  which one it is, and such answers are not cached.
 - The evaluator is still a model and can be wrong. `docs/evaluation.md` has its measured
   error rates.
