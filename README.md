@@ -422,7 +422,7 @@ Highlights:
 | `SCRAG_EVAL_THRESHOLD`         | `1.0`                            | Share of supported claims from which an answer is `passed` |
 | `SCRAG_MAX_SELF_CORRECT_STEPS` | `2`                              | Max generate/evaluate attempts (1-10)   |
 | `SCRAG_MAX_CORRECTIVE_SEARCHES`| `1`                              | Extra rounds of search when passages or answer lack something (0 = never) |
-| `SCRAG_RERANK_MODEL`           | (unset)                          | Cross-encoder that reorders `SCRAG_RERANK_CANDIDATES` (`20`) chunks per search |
+| `SCRAG_RERANK_MODEL`           | (unset)                          | Cross-encoder that reorders `SCRAG_RERANK_CANDIDATES` (`20`) chunks per search; [helps single facts, hurts questions over several passages](docs/evaluation.md) |
 | `SCRAG_API_AUTH_TOKEN`         | (unset)                          | If set, every route except `/health`, `/demo` and the API docs requires it; in demo mode only `/ingest`, `/metrics` and `/admin/stats` do |
 | `SCRAG_MAX_REQUEST_BYTES`      | `65536`                          | Largest request body outside uploads    |
 | `SCRAG_HTTP_TOOL_ALLOWED_HOSTS`| `[]`                             | Hosts the agent's `web_fetch` may GET over HTTPS (empty = tool off) |

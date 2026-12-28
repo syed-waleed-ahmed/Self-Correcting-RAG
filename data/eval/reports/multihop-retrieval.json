@@ -12,6 +12,7 @@
   "chunks": 8021,
   "dense_evidence_recall": 0.2866,
   "hybrid_evidence_recall": 0.3988,
+  "reranked_evidence_recall": 0.3478,
   "all_evidence_found_by_hybrid": 0.14,
   "hybrid_minus_dense": {
     "difference": 0.1122,
@@ -19,5 +20,20 @@
       0.0946,
       0.1306
     ]
+  },
+  "rerank_model": "Xenova/ms-marco-MiniLM-L-6-v2",
+  "rerank_candidates": 20,
+  "all_evidence_found_by_reranked": 0.072,
+  "reranked_minus_hybrid": {
+    "difference": -0.051,
+    "interval_95": [
+      -0.0714,
+      -0.031
+    ]
+  },
+  "seconds_per_question": {
+    "dense": 0.052,
+    "hybrid": 0.101,
+    "reranked": 1.364
   }
 }

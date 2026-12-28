@@ -25,6 +25,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   round) and no other protection doesn't start any more, and says what is missing. Before, it
   started and was open.
 
+### Added
+
+- The reranker is measured. It finds slightly more for questions with one fact and clearly less for
+  questions that need several passages, so it stays off by default (`docs/evaluation.md`).
+
 ### Fixed
 
 - A question that lacked evidence for two or more things was searched again for only one of them,

@@ -94,7 +94,8 @@ class Settings(BaseSettings):
     warm_up_on_start: bool = True
 
     # A cross-encoder that reorders the best candidates of each search, for example
-    # "Xenova/ms-marco-MiniLM-L-6-v2" (80 MB, English; needs fastembed). Unset: off.
+    # "Xenova/ms-marco-MiniLM-L-6-v2" (80 MB, English; needs fastembed). Unset: off, because
+    # it finds less for questions that need several passages (docs/evaluation.md).
     rerank_model: str | None = None
     rerank_candidates: int = Field(default=20, ge=2, le=100)
 
