@@ -66,11 +66,12 @@ def require_auth(request: Request) -> None:
 
 
 def require_auth_unless_demo(request: Request) -> None:
-    """Public read endpoints on the demo; token-protected otherwise.
+    """Open to visitors on the demo; for the operator only on a private server.
 
-    In demo mode, /search, /query and /agent/run are open to anonymous visitors
-    (guarded by the rate limit and daily budget); operator auth only protects
-    state-changing endpoints such as /ingest.
+    In demo mode, anonymous visitors may search, ask and use sessions (guarded by the
+    rate limits and daily budgets); operator auth then protects only the endpoints that
+    change or watch the server, such as /ingest and /metrics. The credential never
+    collides with a session: that one has a header of its own, ``X-Session-Token``.
     """
     if get_container(request).settings.demo_mode:
         return

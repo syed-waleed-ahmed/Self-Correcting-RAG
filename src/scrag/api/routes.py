@@ -302,7 +302,8 @@ async def health(request: Request) -> HealthResponse:
     responses={200: {"content": {"text/plain": {}}}},
 )
 def metrics_endpoint() -> Response:
-    """Prometheus metrics. Operator-only on the public demo; open otherwise."""
+    """Prometheus metrics. Operator-only on the public demo and wherever operator auth is
+    configured; open otherwise."""
     body, content_type = metrics.render()
     return Response(content=body, media_type=content_type)
 
@@ -578,7 +579,12 @@ def _sample_names(c: Container) -> set[str]:
 
 
 # --- agent ----------------------------------------------------------------------------
-@router.get("/agent/tools", tags=["agent"])
+@router.get(
+    "/agent/tools",
+    tags=["agent"],
+    dependencies=[Depends(require_auth_unless_demo)],
+    responses=_ERRORS,
+)
 def agent_tools(request: Request) -> list[dict[str, Any]]:
     """The tool catalog: names, descriptions, permission levels and input schemas."""
     return get_container(request).tools.specs()

@@ -890,6 +890,32 @@ def test_api_an_upload_to_a_session_deleted_meanwhile_is_not_found(settings, dat
         _upload_via_api(client, container, _session(client))  # the failed one doesn't count
 
 
+def test_api_a_private_server_keeps_its_sessions_for_the_operator(settings, database):
+    """The two credentials travel side by side: neither replaces the other."""
+    client, container = _app(settings, api_auth_token="op-secret")
+    operator = {"Authorization": "Bearer op-secret"}
+    file = {"file": ("notes.md", GUARDRAIL_DOC.encode(), "text/plain")}
+    with client:
+        assert client.post("/api/v1/sessions").json()["error"] == "unauthorized"
+        assert _count(database, "sessions") == 0
+
+        token = client.post("/api/v1/sessions", headers=operator).json()["token"]
+        me = {"X-Session-Token": token}
+        assert client.post("/api/v1/documents", headers=me, files=file).status_code == 401
+        assert _count(database, "documents") == 0
+        alone = client.post("/api/v1/documents", headers=operator, files=file)
+        assert alone.status_code == 401 and alone.json()["error"] == "session_required"
+
+        both = {**me, **operator}
+        _upload_via_api(client, container, both)
+        ask = {"query": "What does the guardrail filter?", "scope": "session"}
+        answer = client.post("/api/v1/query", headers=both, json=ask).json()
+        assert answer["history_saved"] is True
+        history = f"/api/v1/conversations/{answer['conversation_id']}"
+        assert client.get(history, headers=me).json()["error"] == "unauthorized"
+        assert len(client.get(history, headers=both).json()["messages"]) == 2
+
+
 def test_api_admin_stats_needs_the_operator(settings, database):
     client, _ = _app(settings, demo_mode=True, api_auth_token="op-secret")
     with client:

@@ -1,8 +1,9 @@
 """Session-scoped routes: sessions, uploads, jobs, conversation history.
 
 All of them need a configured database (else 503 ``persistence_disabled``) and,
-except ``POST /sessions``, an ``X-Session-Token``. Resources of other sessions
-answer 404, exactly like resources that don't exist.
+except ``POST /sessions``, an ``X-Session-Token``. On a private server (operator auth,
+demo mode off) they need the operator's credential as well. Resources of other
+sessions answer 404, exactly like resources that don't exist.
 """
 
 from __future__ import annotations
@@ -46,11 +47,13 @@ from .deps import (
     get_container,
     get_persistence,
     rate_limit,
+    require_auth_unless_demo,
     require_operator,
     require_session,
 )
 
-router = APIRouter()
+# On the router, so that a route added here can't be left open by mistake.
+router = APIRouter(dependencies=[Depends(require_auth_unless_demo)])
 
 _ERRORS: dict[int | str, dict[str, Any]] = {
     status: {"model": ErrorResponse} for status in (401, 404, 409, 413, 415, 422, 429, 503)
@@ -86,7 +89,11 @@ def _charge(request: Request, quota: ClientShare | None) -> Callable[[], None]:
     responses=_ERRORS,
 )
 def create_session(request: Request) -> SessionCreated:
-    """Start an anonymous session. Everything in it is deleted when it expires."""
+    """Start an anonymous session. Everything in it is deleted when it expires.
+
+    Send its token as `X-Session-Token`. A private server (operator auth, demo mode off)
+    also wants the operator's credential, here and on every other request.
+    """
     persistence = get_persistence(request)
     rate_limit(request)
     refund = _charge(request, get_container(request).session_quota)
