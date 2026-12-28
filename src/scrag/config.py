@@ -135,8 +135,9 @@ class Settings(BaseSettings):
     eval_threshold: float = Field(default=1.0, ge=0.0, le=1.0)
     # Bounded on purpose: each step costs two LLM calls.
     max_self_correct_steps: int = Field(default=2, ge=1, le=10)
-    # Searches with other words when the first results don't answer the question, or when
-    # the answer lacks something. Each costs one guardrail call; 0 turns them off.
+    # How often to search again when the first results don't answer the question, or when
+    # the answer lacks something. One round looks for everything that is missing, with a
+    # query for each thing, and costs one guardrail call. 0 turns it off.
     max_corrective_searches: int = Field(default=1, ge=0, le=3)
     # For a whole question, retries and fallback models included. What is finished by then
     # is returned; without any answer the request fails with 504 `run_timeout`.

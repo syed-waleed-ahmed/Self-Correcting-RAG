@@ -4,7 +4,7 @@ import { useRef, useState, type ReactNode } from "react";
 import { useApp } from "@/app/providers";
 import { answerOf, claimsText, isUncovered, passageFromChunk, type Answer, type Passage } from "@/lib/answers";
 import { answerForClipboard, markdownFilename, turnToMarkdown } from "@/lib/exporting";
-import { SCOPE_NAME, formatDate, plural } from "@/lib/format";
+import { SCOPE_NAME, formatDate, listed, plural } from "@/lib/format";
 import { excerpt } from "@/lib/passages";
 import { toolName } from "@/lib/progress";
 import { isRunning, type Turn } from "@/lib/threads";
@@ -142,8 +142,8 @@ function AnswerView({ turn, answer, last }: { turn: Turn; answer: Answer; last: 
 /** What the self-check changed on the way to this answer. */
 function Corrections({ turn, answer }: { turn: Turn; answer: Answer }) {
   const lines: string[] = [];
-  const again = turn.query?.searches[1];
-  if (again) lines.push(`Searched again for “${again.query}”.`);
+  const again = turn.query?.searches.slice(1).map((search) => `“${search.query}”`) ?? [];
+  if (again.length) lines.push(`Searched again for ${listed(again)}.`);
   if (answer.drafts > 1) {
     lines.push(
       answer.returned === answer.drafts

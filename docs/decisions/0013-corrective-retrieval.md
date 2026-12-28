@@ -1,6 +1,7 @@
 # 0013: Correct the evidence before the wording
 
-**Status:** Accepted (2026-12-28). Implemented in 0.8.0.
+**Status:** Accepted (2026-12-28). Implemented in 0.8.0. Extended after it: one round
+searches for everything that is missing, not for one thing (see the end).
 
 **Context.**
 - Until 0.7.7 the only correction was to write the answer again. Measured on our own
@@ -36,3 +37,10 @@
   for most of its claims, and below any other.
 - A wrong "not relevant" from the guardrail now costs an answer instead of being hidden.
   Rejected passages are returned with their scores, so that this can be seen.
+
+**Extension: one search for each gap.** In 0.8.0 the guardrail gave one search query. A
+question with two gaps got a search for one of them, and as the run had no search left, the
+answer said that the documents don't cover the other, although they do. Now the guardrail
+gives up to three queries, one for each thing that is missing. They run in the same round, and
+one call grades what they found (at most three new passages for each), so a corrected run takes
+no more LLM calls than before.

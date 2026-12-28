@@ -80,9 +80,10 @@ def verdict(score: float, missing: str = "", *, answered: bool = True) -> str:
 ABSTAINS = json.dumps({"claims": [], "missing": "", "question_answered": False})
 
 
-def ratings(*scores: float, search: str = "", sufficient: bool = True) -> str:
-    """A batched guardrail's reply."""
-    return json.dumps({"scores": list(scores), "search_query": search, "sufficient": sufficient})
+def ratings(*scores: float, search: str | list[str] = "", sufficient: bool = True) -> str:
+    """A batched guardrail's reply. ``search``: what it would search for next."""
+    queries = [search] if isinstance(search, str) else search
+    return json.dumps({"scores": list(scores), "search_queries": queries, "sufficient": sufficient})
 
 
 class FakeChatClient:

@@ -8,6 +8,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- A question that lacked evidence for two or more things was searched again for only one of them,
+  and the answer then said that the documents don't cover the rest. Now each missing thing gets its
+  own search in the same round. The number of model calls stays the same.
 - The test that guards against slow parsing of a hostile table now measures how the cost grows, not
   the seconds it takes, so it no longer fails on a slow machine.
 

@@ -416,7 +416,7 @@ Highlights:
 | `SCRAG_GUARDRAIL_MAX_TOKENS`   | `8`                              | Reply budget in `per_chunk` mode (use 256 for reasoning models such as `openai/gpt-oss-20b`) |
 | `SCRAG_EVAL_THRESHOLD`         | `1.0`                            | Share of supported claims from which an answer is `passed` |
 | `SCRAG_MAX_SELF_CORRECT_STEPS` | `2`                              | Max generate/evaluate attempts (1-10)   |
-| `SCRAG_MAX_CORRECTIVE_SEARCHES`| `1`                              | Extra searches when passages or answer lack something (0 = never) |
+| `SCRAG_MAX_CORRECTIVE_SEARCHES`| `1`                              | Extra rounds of search when passages or answer lack something (0 = never) |
 | `SCRAG_RERANK_MODEL`           | (unset)                          | Cross-encoder that reorders `SCRAG_RERANK_CANDIDATES` (`20`) chunks per search |
 | `SCRAG_API_AUTH_TOKEN`         | (unset)                          | If set, `/search`, `/query`, `/agent/run` (and their `/stream` variants), `/ingest`, `/metrics` and `/admin/stats` require it; demo mode opens search, query and agent runs |
 | `SCRAG_MAX_REQUEST_BYTES`      | `65536`                          | Largest request body outside uploads    |

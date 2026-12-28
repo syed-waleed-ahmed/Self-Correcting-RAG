@@ -79,6 +79,89 @@ def test_insufficient_results_are_completed_with_other_words(settings):
     assert result.evaluation_status == "passed"
 
 
+def test_everything_that_is_missing_is_searched_in_one_round(settings):
+    # Two things were missing and only one was searched for: the answer then said that the
+    # documents don't cover the other, although they did.
+    chat = FakeChatClient(
+        guardrail=[
+            ratings(0.7, search=["who pays", "when it is due"], sufficient=False),
+            ratings(0.9, 0.8, 0.1),
+        ]
+    )
+    results = {
+        QUESTION: ["rules"],
+        "who pays": ["tenant", "garden"],
+        "when it is due": ["tenant", "monthly"],
+    }
+    result, retriever, events = _run(settings, chat, results)
+    assert retriever.queries == [QUESTION, "who pays", "when it is due"]
+    # One call grades what all the searches found, the best results of each first.
+    assert chat.calls == ["guardrail", "guardrail", "generator", "evaluator"]
+    assert _texts(result.used_chunks) == ["rules", "tenant", "monthly"]
+    assert _texts(result.rejected_chunks) == ["garden"]
+    # A chunk counts for the search that found it first.
+    assert [(s.query, s.reason, s.found, s.kept) for s in result.searches] == [
+        (QUESTION, "question", 1, 1),
+        ("who pays", "insufficient", 2, 1),
+        ("when it is due", "insufficient", 1, 1),
+    ]
+    assert [
+        (e["stage"], e["search"]) for e in events if e["stage"] in ("retrieve", "guardrail")
+    ] == [
+        ("retrieve", 1),
+        ("guardrail", 1),
+        ("retrieve", 2),
+        ("retrieve", 3),
+        ("guardrail", 3),
+    ]
+
+
+def test_a_round_has_a_limit_and_gives_each_search_its_share(settings):
+    queries = ["a", "b", "A ", "c", "d"]  # one is a repetition, and three are enough
+    chat = FakeChatClient(
+        guardrail=[ratings(0.7, search=queries, sufficient=False), ratings(*[0.9] * 9)]
+    )
+    results = {q: [f"{q}{i}" for i in range(5)] for q in "abcd"} | {QUESTION: ["rules"]}
+    result, retriever, events = _run(settings, chat, results)
+    assert retriever.queries == [QUESTION, "a", "b", "c"]
+    assert [s.found for s in result.searches] == [1, 3, 3, 3]
+    assert [e["count"] for e in events if e["stage"] == "retrieve"] == [1, 3, 3, 3]
+    assert _texts(result.used_chunks)[1:4] == ["a0", "b0", "c0"]
+
+
+def test_a_search_that_fails_leaves_what_the_others_found(settings):
+    class Failing(ScriptedRetriever):
+        def retrieve(self, query, top_k=None):
+            if query == "due":
+                raise DatabaseUnavailableError("down")
+            return super().retrieve(query, top_k)
+
+    settings.guardrail_mode = "batch"
+    events: list[dict] = []
+
+    def run(first: float, second: float):
+        chat = FakeChatClient(
+            guardrail=[
+                ratings(first, search=["payer", "due"], sufficient=False),
+                ratings(second),
+            ]
+        )
+        found = Failing({QUESTION: ["rules"], "payer": ["tenant"]})
+        pipeline = make_container(settings, [], chat).pipeline
+        return pipeline.run(QUESTION, retriever=found, on_event=events.append)
+
+    result = run(0.7, 0.9)
+    assert _texts(result.used_chunks) == ["rules", "tenant"]
+    assert [s.query for s in result.searches] == [QUESTION, "payer"]
+    assert [(e["search"], e["status"]) for e in events if e["stage"] == "retrieve"] == [
+        (1, "done"),
+        (2, "done"),
+        (3, "error"),
+    ]
+    with pytest.raises(DatabaseUnavailableError):  # "not covered" would be a guess
+        run(0.1, 0.1)
+
+
 def test_rejected_chunks_are_not_used_as_an_answers_context(settings):
     # They used to come back in through the "raw retrieval" fallback.
     chat = FakeChatClient(guardrail=ratings(0.0, 0.1, search="", sufficient=False))
@@ -231,8 +314,9 @@ def test_declining_is_better_than_an_unsupported_answer_and_worse_than_a_good_on
     "reply",
     [
         {"scores": [0.9]},
-        {"scores": [0.9], "search_query": 5, "sufficient": "no"},
-        {"scores": [0.9], "search_query": None, "sufficient": None},
+        {"scores": [0.9], "search_queries": 5, "sufficient": "no"},
+        {"scores": [0.9], "search_queries": None, "sufficient": None},
+        {"scores": [0.9], "search_queries": [5, None, ""], "sufficient": False},
     ],
 )
 def test_scores_count_even_if_the_rest_of_the_reply_is_unusable(settings, reply):

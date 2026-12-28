@@ -44,11 +44,10 @@ function putPipeline(e: PipelineEvent, events: ProgressEvent[], put: Put): void 
           state: "failed",
         });
       }
-      const why = e.reason === "incomplete" ? "for what the draft left out" : "because the first results were not enough";
       return put(
         {
           key: `retrieve-${e.search ?? 1}`,
-          text: again ? `Searched again ${why}: ${e.count ? `${found} more` : "nothing new"}` : `Found ${found}`,
+          text: again ? `Searched again for “${e.query}”: ${e.count ? `${found} more` : "nothing new"}` : `Found ${found}`,
           correction: again,
         },
         e.ms,

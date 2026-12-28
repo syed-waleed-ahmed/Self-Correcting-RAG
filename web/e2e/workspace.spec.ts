@@ -59,7 +59,7 @@ test("a follow-up without a session sends the history and shows how it was under
   const release = api.holdAt("evaluate");
   await ui.send(WHICH_CONSTANT);
   const turn = ui.turn(WHICH_CONSTANT);
-  await expect(turn).toContainText("Searched again because the first results were not enough: 2 passages more");
+  await expect(turn).toContainText("Searched again for “RRF constant k value SCRAG”: 2 passages more");
   // The answer before it keeps its own place and verdict, and the new one has none yet.
   await expect(turn).not.toContainText("claims supported");
   await expect(ui.turn(HYBRID)).toContainText("4 of 4 claims supported");
