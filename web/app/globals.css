@@ -127,8 +127,14 @@ dialog::backdrop {
     color: HighlightText;
   }
 
+  [role="tab"][aria-selected="true"] {
+    border-color: Highlight;
+  }
+
   [role="tab"][aria-selected="false"] {
-    border-color: Canvas;
+    forced-color-adjust: none;
+    border-color: transparent;
+    color: CanvasText;
   }
 
   .caret {
