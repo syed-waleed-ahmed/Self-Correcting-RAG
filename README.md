@@ -57,8 +57,8 @@ history are deleted after 24 hours; please don't upload personal data.
 [![Play the demo video of Self-Correcting RAG](docs/images/demo-video.jpg)](https://www.syedwaleedahmed.me/work/self-correcting-rag/#demo)
 
 *The demo as a [silent video of 30 seconds](https://www.syedwaleedahmed.me/work/self-correcting-rag/#demo):
-a question with two halves, the second search for the half that is missing, and an answer that
-says what the documents don't tell.*
+one question about four things, three more searches for the one that is missing, and an answer
+with its sources and all 5 claims supported.*
 
 ## Why this exists
 
