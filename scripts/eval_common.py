@@ -20,6 +20,8 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
 from scrag.config import Settings  # noqa: E402
+from scrag.container import Container, build_container  # noqa: E402
+from scrag.embeddings import embed_in_batches  # noqa: E402
 from scrag.evaluation_runs import (  # noqa: E402
     Limits,
     PacedClient,
@@ -27,6 +29,7 @@ from scrag.evaluation_runs import (  # noqa: E402
     SetupChangedError,
     UsageLog,
 )
+from scrag.ingest import chunk_documents  # noqa: E402
 from scrag.llm.client import OpenAICompatibleClient  # noqa: E402
 from scrag.logging_config import configure_logging  # noqa: E402
 
@@ -46,6 +49,12 @@ def add_run_options(parser: argparse.ArgumentParser) -> None:
         action="append",
         default=[],
         help=f"most requests to MODEL in 24 hours (default: {DAILY_REQUESTS} for each model)",
+    )
+    parser.add_argument(
+        "--requests-per-minute", type=int, default=9, help="to each model (0: no limit)"
+    )
+    parser.add_argument(
+        "--tokens-per-minute", type=int, default=7000, help="of each model (0: no limit)"
     )
     parser.add_argument(
         "--checkpoint", type=Path, help="finished results (default: data/eval/runs)"
@@ -81,13 +90,38 @@ def open_client(
             max_retries=0,
             reasoning_effort=settings.llm_reasoning_effort,
         ),
-        Limits(daily_requests=shares),
+        Limits(
+            requests_per_minute=args.requests_per_minute or None,
+            tokens_per_minute=args.tokens_per_minute or None,
+            daily_requests=shares,
+        ),
         usage=UsageLog(args.state),
         replies=ReplyStore(args.state / f"replies-{replies}.jsonl"),
     )
     for model, share in sorted(shares.items()):
         print(f"{model}: {client.usage.requests_today(model)} of {share} requests spent")
     return client
+
+
+def open_container(
+    settings: Settings, client: PacedClient, documents: list[tuple[str, str]]
+) -> Container:
+    """The whole application over an index of ``documents``, which is built when they or
+    the way they are divided have changed."""
+    container = build_container(settings, chat_client=client)
+    container.load_index()
+    chunks = chunk_documents(documents, container.chunker)
+    if [chunk.id for chunk in container.store.snapshot()[1]] != [chunk.id for chunk in chunks]:
+        print(f"Embedding {len(chunks)} chunks of {len(documents)} documents ...", flush=True)
+        vectors = embed_in_batches(
+            container.embedder,
+            [chunk.text for chunk in chunks],
+            container.store.dim,
+            settings.embedding_batch_size,
+        )
+        container.store.replace(vectors, chunks)
+        container.store.save()
+    return container
 
 
 def finish(report: dict[str, Any], path: Path, show: Callable[[dict[str, Any]], None]) -> int:

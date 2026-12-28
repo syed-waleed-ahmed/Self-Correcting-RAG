@@ -101,6 +101,7 @@ def answer_with(container: Container, config: str, question: str, top_k: int) ->
             container.embedder,
             container.store,
             mode="dense" if config == "baseline" else "hybrid",
+            reranker=container.reranker,
         )
         chunks = retriever.retrieve(question, top_k)
         reply = pipeline.generator.generate(question, chunks)
@@ -155,6 +156,8 @@ def answer_setup(container: Container, top_k: int) -> dict[str, Any]:
         "top_k": top_k,
         "eval_threshold": settings.eval_threshold,
         "guardrail_threshold": settings.guardrail_threshold,
+        "corrective_searches": settings.max_corrective_searches,
+        "reranker": settings.rerank_model,
         "corpus": container.corpus_fingerprint(),
         "code": code_fingerprint(
             pipeline_module, _prompting, evaluator, generator, guardrail, tools, workflow
