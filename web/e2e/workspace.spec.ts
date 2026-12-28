@@ -520,14 +520,16 @@ test("without a database there are no uploads, and questions work", async ({ pag
   await expect(await ui.ask(HYBRID)).toContainText("4 of 4 claims supported");
 });
 
-test("an answer can be copied and exported", async ({ page, context }) => {
-  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+test("an answer can be copied and exported", async ({ page }) => {
   const ui = new Workspace(page);
   await ui.open();
   const turn = await ui.ask(HYBRID);
   await turn.getByRole("button", { name: "Copy" }).click();
   await expect(turn.getByRole("button", { name: "Copied" })).toBeVisible();
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain("[2] hybrid-search-rrf.md");
+  // Pasted, because only Chromium lets a test read the clipboard.
+  await ui.question.focus();
+  await page.keyboard.press("ControlOrMeta+V");
+  await expect(ui.question).toHaveValue(/\[2\] hybrid-search-rrf\.md/);
   const download = page.waitForEvent("download");
   await turn.getByRole("button", { name: "Export" }).click();
   const file = await download;

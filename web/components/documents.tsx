@@ -220,7 +220,7 @@ function SampleList({ names, onPick }: { names: string[]; onPick: () => void }) 
   const { inspector } = useWorkspace();
   return (
     <details className="group/samples mt-2 px-2">
-      <summary className="flex items-center gap-1 rounded-[5px] px-2 py-1.5 text-muted hover:bg-rule/50 hover:text-ink max-md:min-h-11">
+      <summary className="flex items-center gap-1 rounded-[5px] px-2 py-1.5 text-muted hover:bg-rule/50 hover:text-ink max-md:min-h-11 pointer-coarse:min-h-11">
         <ChevronIcon className="h-3.5 w-3.5 -rotate-90 group-open/samples:rotate-0" />
         {plural(names.length, "sample document")}
       </summary>
@@ -233,7 +233,7 @@ function SampleList({ names, onPick }: { names: string[]; onPick: () => void }) 
                 inspector.showDocument({ name, candidates: [{ origin: "sample", id: name }], passage: null });
                 onPick();
               }}
-              className="w-full truncate rounded-[5px] py-1 pl-6.5 pr-2 text-left hover:bg-rule/50 max-md:min-h-11"
+              className="w-full truncate rounded-[5px] py-1 pl-6.5 pr-2 text-left hover:bg-rule/50 max-md:min-h-11 pointer-coarse:min-h-11"
             >
               {name}
             </button>
@@ -270,7 +270,7 @@ function SessionNote() {
   return (
     <div className="mt-2 px-4 text-note leading-relaxed text-muted">
       <p>Documents and saved conversations are deleted {left ?? "now"}.</p>
-      <button type="button" onClick={() => setAsking(true)} className={`${buttonClass.link} max-md:min-h-11`}>
+      <button type="button" onClick={() => setAsking(true)} className={`${buttonClass.link} max-md:min-h-11 pointer-coarse:min-h-11`}>
         Delete all my data
       </button>
       {asking && (

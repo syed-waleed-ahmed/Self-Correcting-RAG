@@ -45,6 +45,14 @@ export function useUndo(): Undo {
     return () => window.removeEventListener("pagehide", leave);
   }, [settle]);
 
+  const hold = useCallback(
+    (held: boolean) => {
+      clearTimeout(timer.current);
+      if (!held) timer.current = setTimeout(settle, UNDO_MS);
+    },
+    [settle],
+  );
+
   return useMemo(
     () => ({
       notice,
@@ -70,31 +78,46 @@ export function useUndo(): Undo {
         pending.current = null;
         settle();
       },
-      hold: (held) => {
-        clearTimeout(timer.current);
-        if (!held) timer.current = setTimeout(settle, UNDO_MS);
-      },
+      hold,
     }),
-    [notice, settle],
+    [notice, settle, hold],
   );
 }
 
 /** The line above the composer that says what was deleted, with the way back. */
 export function UndoNotice({ undo }: { undo: Undo }) {
-  const { notice } = undo;
+  const { notice, hold } = undo;
+  const button = useRef<HTMLButtonElement>(null);
+  const known = useRef(notice);
+
+  // With the keyboard it is a long way from the deleted row to this line, and its time is short.
+  // So the focus comes here, which stops the clock, and goes back when the line is gone.
+  useEffect(() => {
+    if (notice === known.current) return;
+    known.current = notice;
+    const from = document.activeElement;
+    if (!notice?.undoable || !(from instanceof HTMLElement) || !from.matches(":focus-visible")) return;
+    button.current?.focus();
+    return () => {
+      if (document.activeElement === document.body && from.isConnected) from.focus();
+    };
+  }, [notice]);
+  // The drawer can close over it while it is held.
+  useEffect(() => () => hold(false), [hold]);
+
   return (
     <div role="status">
       {notice && (
         <div
           className="flex items-center gap-2 border-t border-rule bg-desk py-1.5 pl-4 pr-2 sm:pl-6"
-          onMouseEnter={() => undo.hold(true)}
-          onMouseLeave={() => undo.hold(false)}
-          onFocus={() => undo.hold(true)}
-          onBlur={() => undo.hold(false)}
+          onMouseEnter={() => hold(true)}
+          onMouseLeave={() => hold(false)}
+          onFocus={() => hold(true)}
+          onBlur={() => hold(false)}
         >
           <p className="min-w-0 flex-1 truncate">{notice.text}</p>
           {notice.undoable && (
-            <button type="button" onClick={undo.restore} className={buttonClass.small}>
+            <button ref={button} type="button" onClick={undo.restore} className={buttonClass.small}>
               Undo
             </button>
           )}

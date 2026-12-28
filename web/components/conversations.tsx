@@ -125,7 +125,7 @@ function ConversationItem({ thread, now, onPick }: { thread: Thread; now: Date; 
         }}
         aria-current={current ? "true" : undefined}
         title={thread.title}
-        className="min-w-0 flex-1 rounded-[5px] px-2 py-1.5 text-left max-md:min-h-11"
+        className="min-w-0 flex-1 rounded-[5px] px-2 py-1.5 text-left max-md:min-h-11 pointer-coarse:min-h-11"
       >
         <span className={`block truncate ${current ? "font-semibold" : ""}`}>{thread.title}</span>
         <span className="flex items-center gap-1.5 text-note text-muted">
@@ -183,7 +183,7 @@ function KeepOffer({ available }: { available: boolean }) {
           type="button"
           onClick={() => void start()}
           disabled={state === "busy" || connection !== "online"}
-          className={`${buttonClass.link} max-md:min-h-11`}
+          className={`${buttonClass.link} max-md:min-h-11 pointer-coarse:min-h-11`}
         >
           {state === "busy" ? "Starting…" : "Save new ones for 24 hours"}
         </button>

@@ -117,7 +117,7 @@ function Start() {
                   <button
                     type="button"
                     onClick={() => ask({ question, mode, scope })}
-                    className="w-full py-2 text-left text-[0.9375rem] leading-snug underline-offset-[3px] hover:underline max-md:min-h-11"
+                    className="w-full py-2 text-left text-[0.9375rem] leading-snug underline-offset-[3px] hover:underline max-md:min-h-11 pointer-coarse:min-h-11"
                   >
                     {question}
                   </button>

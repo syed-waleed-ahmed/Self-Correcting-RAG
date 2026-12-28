@@ -60,10 +60,13 @@ export function useInspector(): Inspector {
     if (readPreference(PANEL_KEY) === "closed") setView((now) => ({ ...now, open: false }));
   }, []);
 
-  const show = useCallback((change: Partial<View>) => {
-    // Inside the panel (e.g. "[2]" in a claim), what opened the panel stays the way back.
+  /** Inside the panel (e.g. "[2]" in a claim), what opened the panel stays the way back. */
+  const rememberOpener = () => {
     const focused = document.activeElement;
     if (focused instanceof HTMLElement && !focused.closest("[data-inspector]")) opener.current = focused;
+  };
+  const show = useCallback((change: Partial<View>) => {
+    rememberOpener();
     setView((now) => ({ ...now, document: null, ...change, open: true, request: now.request + 1 }));
   }, []);
 
@@ -78,7 +81,9 @@ export function useInspector(): Inspector {
         setView((now) => ({ ...now, turnId: null, passage: null, document: null })),
       toggle: (visible: boolean) => {
         writePreference(PANEL_KEY, visible ? null : "closed");
-        setView((now) => ({ ...now, open: visible }));
+        if (visible) rememberOpener();
+        // Opened, it gets the focus: beside the conversation, the button for it goes away.
+        setView((now) => ({ ...now, open: visible, request: now.request + (visible ? 1 : 0) }));
       },
       close: (keep = false) => {
         // On a smaller screen it is only open while someone looks something up.
@@ -89,7 +94,9 @@ export function useInspector(): Inspector {
         // After the panel is gone: a modal sheet would take the focus back.
         requestAnimationFrame(() => {
           if (back?.isConnected) back.focus();
-          else document.getElementById("question")?.focus();
+          // Only where nothing has it: a sheet gives it back by itself, and the question box
+          // would open the keyboard of a phone.
+          else if (document.activeElement === document.body) document.getElementById("question")?.focus();
         });
       },
     }),

@@ -9,11 +9,12 @@ import { Conversations } from "./conversations";
 import { Documents } from "./documents";
 import { CrossIcon, LeftPanelIcon, PlusIcon } from "./icons";
 import { Choice, IconButton, buttonClass } from "./ui";
+import { UndoNotice } from "./undo";
 import { useWorkspace } from "./workspace-state";
 
 /** Conversations, documents and settings. `drawer`: shown over the page on a small screen. */
 export function LeftPanel({ drawer, onClose }: { drawer: boolean; onClose: () => void }) {
-  const { openThread } = useWorkspace();
+  const { openThread, undo } = useWorkspace();
   // In the drawer, choosing something is the end of the visit.
   const onPick = () => drawer && onClose();
   return (
@@ -44,6 +45,8 @@ export function LeftPanel({ drawer, onClose }: { drawer: boolean; onClose: () =>
         <Conversations onPick={onPick} />
         <Documents onPick={onPick} />
       </div>
+      {/* Over the page, the drawer covers the line that the workspace has for this. */}
+      {drawer && <UndoNotice undo={undo} />}
       <Footer />
     </div>
   );
@@ -80,7 +83,7 @@ function Footer() {
       </div>
       <div className="flex items-center justify-between gap-2">
         <ThemeChoice />
-        <Link href="/about/" className={`${buttonClass.link} inline-flex items-center max-md:min-h-11`}>
+        <Link href="/about/" className={`${buttonClass.link} inline-flex items-center max-md:min-h-11 pointer-coarse:min-h-11`}>
           About
         </Link>
       </div>

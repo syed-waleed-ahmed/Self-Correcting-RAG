@@ -39,6 +39,7 @@ export function Workspace() {
     else requestAnimationFrame(() => document.getElementById("new-question")?.focus());
   };
   const panelOpen = inspector.open ?? roomy;
+  const drawerOpen = drawer && !wide;
 
   return (
     <DropZone>
@@ -53,7 +54,7 @@ export function Workspace() {
           {wide && <LeftPanel drawer={false} onClose={() => showLeft(false)} />}
         </aside>
       )}
-      {drawer && !wide && (
+      {drawerOpen && (
         <Modal kind="drawer" label="Conversations and documents" onClose={() => setDrawer(false)}>
           <LeftPanel drawer onClose={() => setDrawer(false)} />
         </Modal>
@@ -94,7 +95,7 @@ export function Workspace() {
         <div className="min-h-0 flex-1">
           <ThreadView />
         </div>
-        <UndoNotice undo={undo} />
+        {!drawerOpen && <UndoNotice undo={undo} />}
         <ServerStatus />
         <div className="shrink-0 border-t border-rule">
           <Composer />
@@ -109,6 +110,15 @@ export function Workspace() {
   );
 }
 
+/**
+ * Safari doesn't move the focus to a button that is clicked, as the others do. Closing a panel or
+ * dialog gives the focus back to what opened it, so here a clicked button always gets it.
+ */
+function focusClicked(event: React.MouseEvent) {
+  const button = event.target instanceof Element ? event.target.closest("button") : null;
+  if (button && button !== document.activeElement) button.focus({ preventScroll: true, focusVisible: false });
+}
+
 /** Files can be dropped anywhere on the page. */
 function DropZone({ children }: { children: React.ReactNode }) {
   const { addFiles } = useWorkspace();
@@ -118,6 +128,7 @@ function DropZone({ children }: { children: React.ReactNode }) {
   return (
     <div
       className="relative flex h-dvh overflow-hidden"
+      onClickCapture={focusClicked}
       onDragEnter={(event) => {
         if (!hasFiles(event)) return;
         depth.current += 1;

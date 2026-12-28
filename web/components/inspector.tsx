@@ -61,7 +61,9 @@ function Panel() {
         ? body.current?.querySelector<HTMLElement>(`[data-passage="${inspector.passage}"]`)
         : body.current;
     target?.focus({ preventScroll: true });
-    if (target !== body.current) target?.scrollIntoView({ block: "start", behavior: "smooth" });
+    // Asked for by name, a smooth scroll ignores the style sheet, also its rule for reduced motion.
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (target !== body.current) target?.scrollIntoView({ block: "start", behavior: still ? "auto" : "smooth" });
     else body.current?.scrollTo({ top: 0 });
   }, [request, tab, inspector.passage, opened]);
 
