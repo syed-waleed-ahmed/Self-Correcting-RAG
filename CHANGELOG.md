@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-28
+
 ### Added
 
 - A new web UI: one workspace instead of four pages. Conversations and documents are on the left,
@@ -804,7 +806,9 @@ deployable package with a REST API and CLI over a shared core.
 - Removed an f-string backslash that raised `SyntaxError` on Python < 3.12; the
   package now runs on Python 3.10+.
 
-[Unreleased]: https://github.com/syed-waleed-ahmed/Self-Correcting-RAG/compare/v0.7.6...HEAD
+[Unreleased]: https://github.com/syed-waleed-ahmed/Self-Correcting-RAG/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/syed-waleed-ahmed/Self-Correcting-RAG/compare/v0.7.7...v0.8.0
+[0.7.7]: https://github.com/syed-waleed-ahmed/Self-Correcting-RAG/compare/v0.7.6...v0.7.7
 [0.7.6]: https://github.com/syed-waleed-ahmed/Self-Correcting-RAG/compare/v0.7.5...v0.7.6
 [0.7.5]: https://github.com/syed-waleed-ahmed/Self-Correcting-RAG/compare/v0.7.4...v0.7.5
 [0.7.4]: https://github.com/syed-waleed-ahmed/Self-Correcting-RAG/compare/v0.7.3...v0.7.4
