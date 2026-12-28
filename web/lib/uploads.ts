@@ -144,7 +144,7 @@ export class UploadQueue {
       } catch (err) {
         const seconds = this.deps.waitFor(err);
         if (seconds !== null && waits < MAX_WAITS) {
-          this.change(id, { state: "paused", message: `The server takes a few files a minute. Continues in ${seconds} s.` });
+          this.change(id, { state: "paused", message: `The server takes a few files a minute. This one follows in about ${seconds} s.` });
           await sleep(seconds);
           if (!this.items.some(({ item }) => item.id === id)) return; // dismissed while it waited
           continue;

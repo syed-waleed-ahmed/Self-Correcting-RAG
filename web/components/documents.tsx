@@ -198,7 +198,7 @@ function QueueItem({ item }: { item: UploadItem }) {
             <Spinner /> Uploading {formatBytes(item.size)}
           </span>
         ) : (
-          (item.message ?? "Next")
+          (item.message ?? "Waiting")
         )
       }
     >
