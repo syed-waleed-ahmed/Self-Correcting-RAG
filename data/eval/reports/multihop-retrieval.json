@@ -1,0 +1,23 @@
+{
+  "dataset": {
+    "title": "MultiHop-RAG",
+    "licence": "ODC-BY 1.0",
+    "homepage": "https://github.com/yixuantt/MultiHop-RAG"
+  },
+  "seed": 0,
+  "top_k": 5,
+  "embedding_model": "all-MiniLM-L6-v2",
+  "stopped": null,
+  "questions": 750,
+  "chunks": 8021,
+  "dense_evidence_recall": 0.2866,
+  "hybrid_evidence_recall": 0.3988,
+  "all_evidence_found_by_hybrid": 0.14,
+  "hybrid_minus_dense": {
+    "difference": 0.1122,
+    "interval_95": [
+      0.0946,
+      0.1306
+    ]
+  }
+}

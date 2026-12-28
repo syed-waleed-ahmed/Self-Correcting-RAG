@@ -16,3 +16,65 @@
 {"id": "12015", "judge": "old", "labels": [], "flagged": false, "score": 1.0, "requests": 1, "tokens": 811, "output_tokens": 48}
 {"id": "12015", "judge": "new", "labels": [], "flagged": false, "score": 1.0, "claims": 2, "unsupported": 0, "abstained": false, "requests": 1, "tokens": 1261, "output_tokens": 163}
 {"id": "12692", "judge": "old", "labels": ["Evident Conflict"], "flagged": true, "score": 0.2, "requests": 1, "tokens": 748, "output_tokens": 115}
+{"id": "12692", "judge": "new", "labels": ["Evident Conflict"], "flagged": true, "score": 0.75, "claims": 4, "unsupported": 1, "abstained": false, "requests": 1, "tokens": 1353, "output_tokens": 385}
+{"id": "16148", "judge": "old", "labels": [], "flagged": true, "score": 0.3, "requests": 1, "tokens": 614, "output_tokens": 101}
+{"id": "16148", "judge": "new", "labels": [], "flagged": false, "score": 1.0, "claims": 5, "unsupported": 0, "abstained": false, "requests": 1, "tokens": 1120, "output_tokens": 272}
+{"id": "13442", "judge": "old", "labels": ["Evident Conflict"], "flagged": true, "score": 0.3, "requests": 1, "tokens": 757, "output_tokens": 132}
+{"id": "13442", "judge": "new", "labels": ["Evident Conflict"], "flagged": true, "score": 0.75, "claims": 4, "unsupported": 1, "abstained": false, "requests": 1, "tokens": 1216, "output_tokens": 256}
+{"id": "15483", "judge": "old", "labels": [], "flagged": false, "score": 1.0, "requests": 1, "tokens": 816, "output_tokens": 61}
+{"id": "15483", "judge": "new", "labels": [], "flagged": false, "score": 1.0, "claims": 2, "unsupported": 0, "abstained": false, "requests": 1, "tokens": 1228, "output_tokens": 138}
+{"id": "14846", "judge": "old", "labels": ["Evident Baseless Info"], "flagged": false, "score": 1.0, "requests": 1, "tokens": 896, "output_tokens": 84}
+{"id": "14846", "judge": "new", "labels": ["Evident Baseless Info"], "flagged": false, "score": 1.0, "claims": 7, "unsupported": 0, "abstained": false, "requests": 1, "tokens": 1819, "output_tokens": 672}
+{"id": "16565", "judge": "old", "labels": [], "flagged": false, "score": 1.0, "requests": 1, "tokens": 563, "output_tokens": 46}
+{"id": "16565", "judge": "new", "labels": [], "flagged": false, "score": 1.0, "claims": 9, "unsupported": 0, "abstained": false, "requests": 1, "tokens": 1218, "output_tokens": 366}
+{"id": "15735", "judge": "old", "labels": ["Subtle Baseless Info"], "flagged": true, "score": 0.5, "requests": 1, "tokens": 692, "output_tokens": 133}
+{"id": "15735", "judge": "new", "labels": ["Subtle Baseless Info"], "flagged": true, "score": 0.6666666666666666, "claims": 3, "unsupported": 1, "abstained": false, "requests": 1, "tokens": 1083, "output_tokens": 189}
+{"id": "15789", "judge": "old", "labels": [], "flagged": false, "score": 0.9, "requests": 1, "tokens": 649, "output_tokens": 105}
+{"id": "15789", "judge": "new", "labels": [], "flagged": false, "score": 1.0, "claims": 3, "unsupported": 0, "abstained": false, "requests": 1, "tokens": 1022, "output_tokens": 143}
+{"id": "15755", "judge": "old", "labels": ["Evident Baseless Info"], "flagged": false, "score": 1.0, "requests": 1, "tokens": 628, "output_tokens": 77}
+{"id": "15755", "judge": "new", "labels": ["Evident Baseless Info"], "flagged": true, "score": 0.75, "claims": 4, "unsupported": 1, "abstained": false, "requests": 1, "tokens": 1285, "output_tokens": 399}
+{"id": "14747", "judge": "old", "labels": [], "flagged": false, "score": 1.0, "requests": 1, "tokens": 678, "output_tokens": 97}
+{"id": "14747", "judge": "new", "labels": [], "flagged": false, "score": 1.0, "claims": 7, "unsupported": 0, "abstained": false, "requests": 1, "tokens": 1428, "output_tokens": 512}
+{"id": "15008", "judge": "old", "labels": ["Evident Baseless Info", "Evident Conflict"], "flagged": false, "score": 1.0, "requests": 1, "tokens": 703, "output_tokens": 64}
+{"id": "15008", "judge": "new", "labels": ["Evident Baseless Info", "Evident Conflict"], "flagged": true, "score": 0.7142857142857143, "claims": 7, "unsupported": 2, "abstained": false, "requests": 1, "tokens": 1723, "output_tokens": 749}
+{"id": "15715", "judge": "old", "labels": [], "flagged": false, "score": 1.0, "requests": 1, "tokens": 623, "output_tokens": 68}
+{"id": "15715", "judge": "new", "labels": [], "flagged": false, "score": 1.0, "claims": 4, "unsupported": 0, "abstained": false, "requests": 1, "tokens": 1160, "output_tokens": 270}
+{"id": "13156", "judge": "old", "labels": ["Evident Baseless Info"], "flagged": false, "score": 0.7, "requests": 1, "tokens": 683, "output_tokens": 119}
+{"id": "13156", "judge": "new", "labels": ["Evident Baseless Info"], "flagged": true, "score": 0.75, "claims": 4, "unsupported": 1, "abstained": false, "requests": 1, "tokens": 1121, "output_tokens": 222}
+{"id": "16118", "judge": "old", "labels": [], "flagged": false, "score": 0.9, "requests": 1, "tokens": 520, "output_tokens": 48}
+{"id": "16118", "judge": "new", "labels": [], "flagged": false, "score": 1.0, "claims": 4, "unsupported": 0, "abstained": false, "requests": 1, "tokens": 997, "output_tokens": 190}
+{"id": "13263", "judge": "old", "labels": ["Evident Baseless Info"], "flagged": false, "score": 1.0, "requests": 1, "tokens": 703, "output_tokens": 48}
+{"id": "13263", "judge": "new", "labels": ["Evident Baseless Info"], "flagged": false, "score": 1.0, "claims": 4, "unsupported": 0, "abstained": false, "requests": 1, "tokens": 1389, "output_tokens": 399}
+{"id": "14054", "judge": "old", "labels": [], "flagged": true, "score": 0.3, "requests": 1, "tokens": 929, "output_tokens": 83}
+{"id": "14054", "judge": "new", "labels": [], "flagged": true, "score": 0.8, "claims": 5, "unsupported": 1, "abstained": false, "requests": 1, "tokens": 1447, "output_tokens": 266}
+{"id": "16418", "judge": "old", "labels": ["Evident Baseless Info"], "flagged": true, "score": 0.2, "requests": 1, "tokens": 847, "output_tokens": 80}
+{"id": "16418", "judge": "new", "labels": ["Evident Baseless Info"], "flagged": false, "score": 1.0, "claims": 3, "unsupported": 0, "abstained": false, "requests": 1, "tokens": 1358, "output_tokens": 256}
+{"id": "13744", "judge": "old", "labels": [], "flagged": false, "score": 0.8, "requests": 1, "tokens": 587, "output_tokens": 130}
+{"id": "13744", "judge": "new", "labels": [], "flagged": false, "score": 1.0, "claims": 4, "unsupported": 0, "abstained": false, "requests": 1, "tokens": 1082, "output_tokens": 290}
+{"id": "13919", "judge": "old", "labels": ["Subtle Baseless Info"], "flagged": false, "score": 1.0, "requests": 1, "tokens": 601, "output_tokens": 97}
+{"id": "13919", "judge": "new", "labels": ["Subtle Baseless Info"], "flagged": false, "score": 1.0, "claims": 7, "unsupported": 0, "abstained": false, "requests": 1, "tokens": 1095, "output_tokens": 256}
+{"id": "15553", "judge": "old", "labels": [], "flagged": false, "score": 0.9, "requests": 1, "tokens": 635, "output_tokens": 46}
+{"id": "15553", "judge": "new", "labels": [], "flagged": false, "score": 1.0, "claims": 4, "unsupported": 0, "abstained": false, "requests": 1, "tokens": 1260, "output_tokens": 336}
+{"id": "13163", "judge": "old", "labels": ["Evident Baseless Info", "Subtle Baseless Info"], "flagged": true, "score": 0.3, "requests": 1, "tokens": 1040, "output_tokens": 163}
+{"id": "13163", "judge": "new", "labels": ["Evident Baseless Info", "Subtle Baseless Info"], "flagged": true, "score": 0.875, "claims": 8, "unsupported": 1, "abstained": false, "requests": 1, "tokens": 1758, "output_tokens": 544}
+{"id": "16689", "judge": "old", "labels": [], "flagged": false, "score": 0.9, "requests": 1, "tokens": 564, "output_tokens": 61}
+{"id": "16689", "judge": "new", "labels": [], "flagged": false, "score": 1.0, "claims": 2, "unsupported": 0, "abstained": false, "requests": 1, "tokens": 1063, "output_tokens": 225}
+{"id": "16883", "judge": "old", "labels": ["Evident Baseless Info"], "flagged": false, "score": 1.0, "requests": 1, "tokens": 1003, "output_tokens": 131}
+{"id": "16883", "judge": "new", "labels": ["Evident Baseless Info"], "flagged": false, "score": 1.0, "claims": 6, "unsupported": 0, "abstained": false, "requests": 1, "tokens": 1750, "output_tokens": 543}
+{"id": "12294", "judge": "old", "labels": [], "flagged": false, "score": 0.9, "requests": 1, "tokens": 546, "output_tokens": 123}
+{"id": "12294", "judge": "new", "labels": [], "flagged": false, "score": 1.0, "claims": 2, "unsupported": 0, "abstained": false, "requests": 1, "tokens": 953, "output_tokens": 195}
+{"id": "15688", "judge": "old", "labels": ["Evident Baseless Info"], "flagged": false, "score": 0.9, "requests": 1, "tokens": 819, "output_tokens": 65}
+{"id": "15688", "judge": "new", "labels": ["Evident Baseless Info"], "flagged": true, "score": 0.4, "claims": 5, "unsupported": 3, "abstained": false, "requests": 1, "tokens": 1322, "output_tokens": 233}
+{"id": "14748", "judge": "old", "labels": [], "flagged": false, "score": 1.0, "requests": 1, "tokens": 623, "output_tokens": 77}
+{"id": "14748", "judge": "new", "labels": [], "flagged": false, "score": 1.0, "claims": 6, "unsupported": 0, "abstained": false, "requests": 1, "tokens": 1214, "output_tokens": 333}
+{"id": "16060", "judge": "old", "labels": ["Evident Baseless Info"], "flagged": false, "score": 0.9, "requests": 1, "tokens": 632, "output_tokens": 100}
+{"id": "16060", "judge": "new", "labels": ["Evident Baseless Info"], "flagged": false, "score": 1.0, "claims": 1, "unsupported": 0, "abstained": false, "requests": 1, "tokens": 986, "output_tokens": 119}
+{"id": "14353", "judge": "old", "labels": [], "flagged": false, "score": 0.9, "requests": 1, "tokens": 606, "output_tokens": 46}
+{"id": "14353", "judge": "new", "labels": [], "flagged": false, "score": 1.0, "claims": 5, "unsupported": 0, "abstained": false, "requests": 1, "tokens": 1105, "output_tokens": 210}
+{"id": "14323", "judge": "old", "labels": ["Evident Conflict"], "flagged": false, "score": 0.7, "requests": 1, "tokens": 834, "output_tokens": 242}
+{"id": "14323", "judge": "new", "labels": ["Evident Conflict"], "flagged": false, "score": 1.0, "claims": 4, "unsupported": 0, "abstained": false, "requests": 1, "tokens": 1479, "output_tokens": 552}
+{"id": "16799", "judge": "old", "labels": [], "flagged": false, "score": 0.9, "requests": 1, "tokens": 595, "output_tokens": 58}
+{"id": "16799", "judge": "new", "labels": [], "flagged": false, "score": 1.0, "claims": 6, "unsupported": 0, "abstained": false, "requests": 1, "tokens": 1121, "output_tokens": 249}
+{"id": "12219", "judge": "old", "labels": ["Evident Conflict"], "flagged": false, "score": 1.0, "requests": 1, "tokens": 748, "output_tokens": 58}
+{"id": "12219", "judge": "new", "labels": ["Evident Conflict"], "flagged": false, "score": 1.0, "claims": 4, "unsupported": 0, "abstained": false, "requests": 1, "tokens": 1343, "output_tokens": 318}
+{"id": "17519", "judge": "old", "labels": [], "flagged": false, "score": 1.0, "requests": 1, "tokens": 882, "output_tokens": 47}
