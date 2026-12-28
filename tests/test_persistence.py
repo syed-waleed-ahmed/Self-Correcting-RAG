@@ -41,6 +41,7 @@ from scrag.persistence import (
 from scrag.persistence.budget import purge_client_counters
 from scrag.persistence.sessions import hash_token
 from scrag.pipeline import NO_CONTEXT_ANSWER
+from scrag.run_control import current_run
 
 from .conftest import (
     TEST_DATABASE_URL,
@@ -184,6 +185,35 @@ def test_keyword_search_finds_words_outside_a_to_z(settings, database, text, que
     assert [hit.document_id for hit in hits] == [document.id]
 
 
+@pytest.mark.parametrize(
+    ("text", "question"),
+    [
+        ("The limits are in config.py.", "What is in config.py?"),
+        ("The limits are in src/scrag/config.py:12.", "What is in config.py?"),
+        ("Version 0.7.6 reads large files.", "What changed in version 0.7.6?"),
+        ("Tagged v0.7.6 in December.", "0.7.6"),
+        ("Release 0.7.6 reads large files.", "v0.7.6"),
+        ("The deadline is 2026-11-10.", "What happens on 2026-11-10?"),
+        ("Set SCRAG_EVAL_THRESHOLD to 0.8.", "What does SCRAG_EVAL_THRESHOLD do?"),
+        ("The parser is written in C++.", "C++"),
+    ],
+)
+def test_keyword_search_finds_file_names_versions_and_settings(settings, database, text, question):
+    p = _persistence(settings, database)
+    session, _ = p.sessions.create()
+    # Has the parts of all of them, and words that only look like them.
+    _upload(
+        p,
+        session.id,
+        "Version 10.7.65 has 0 changes on 7 of 6 pages. The config of the eval, my_config.pyx,"
+        " sets a threshold for py files: threshold 7, threshold 6, threshold 0.",
+    )
+    document, _ = _upload(p, session.id, text)
+    p.worker.run_until_idle()
+    hits = p.documents.search_keyword(session.id, question, 5)
+    assert hits and hits[0].document_id == document.id
+
+
 def test_duplicate_upload_returns_the_existing_document(settings, database):
     p = _persistence(settings, database)
     session, _ = p.sessions.create()
@@ -222,6 +252,14 @@ def test_per_session_and_global_document_quotas(settings, database):
     _upload(p, b.id, EMBEDDING_DOC)
     with pytest.raises(StorageFullError):
         _upload(p, c.id, GUARDRAIL_DOC)
+
+
+def test_an_upload_to_a_deleted_session_is_not_found(settings, database):
+    p = _persistence(settings, database)
+    session, _ = p.sessions.create()
+    p.sessions.delete(session.id)
+    with pytest.raises(NotFoundError):
+        _upload(p, session.id, GUARDRAIL_DOC)
 
 
 def test_too_long_document_fails_its_job_permanently(settings, database):
@@ -275,7 +313,7 @@ def test_failed_job_is_retried_then_succeeds(database):
 def test_job_fails_after_max_attempts_and_runs_its_failure_hook(database):
     failures = []
     handler = JobHandler(
-        run=lambda job: 1 / 0, on_failure=lambda job, exc: failures.append(type(exc))
+        run=lambda job: 1 / 0, on_failure=lambda job, exc, conn: failures.append(type(exc))
     )
     queue, worker = _queue_with(database, handler, max_attempts=2)
     job_id = queue.enqueue("test", {})
@@ -346,6 +384,22 @@ def test_daily_budget_survives_restarts_and_resets_daily(database):
     assert first.status()["remaining"] == 3
 
 
+def test_a_refund_after_midnight_goes_to_the_day_that_was_charged(database):
+    now = [datetime(2026, 11, 10, 23, 59, tzinfo=timezone.utc)]
+    budget = PersistentDailyBudget(database, 3, now=lambda: now[0])
+    quota = PersistentClientQuota(database, 3, secret=b"key", now=lambda: now[0])
+    budget_day, quota_day = budget.consume(2), quota.consume("a", 2)
+    assert budget_day == quota_day == now[0].date()
+    now[0] += timedelta(minutes=2)
+    budget.consume()
+    quota.consume("a")
+    budget.refund(2, day=budget_day)
+    quota.refund("a", 2, day=quota_day)
+    assert budget.status()["remaining"] == 2 and quota.remaining("a") == 2
+    now[0] -= timedelta(minutes=2)
+    assert budget.status()["remaining"] == 3 and quota.remaining("a") == 3
+
+
 # --- conversations -----------------------------------------------------------------------------
 def test_conversation_turns_and_message_quota(settings, database):
     p = _persistence(settings, database)
@@ -385,6 +439,34 @@ def _upload_via_api(client, container, headers, text=GUARDRAIL_DOC, name="notes.
     assert response.status_code == 202, response.text
     container.persistence.worker.run_until_idle()
     return response.json()
+
+
+@pytest.mark.parametrize(
+    ("path", "body"),
+    [
+        ("/api/v1/query/stream", {"query": "What does the guardrail filter?"}),
+        ("/api/v1/agent/run/stream", {"task": "What does the guardrail filter?"}),
+    ],
+)
+def test_a_run_stopped_in_its_last_call_is_not_saved(settings, database, path, body):
+    class Stopped(FakeChatClient):
+        def complete(self, **kwargs):
+            text = super().complete(**kwargs)
+            if self.calls[-1] == "evaluator":  # the visitor hangs up while it is running
+                run = current_run()
+                while run._parent is not None:
+                    run = run._parent
+                run.cancel()
+            return text
+
+    chat = Stopped()
+    client, container = _app(settings, chat)
+    with client:
+        me = _session(client)
+        _upload_via_api(client, container, me)
+        client.post(path, headers=me, json={**body, "scope": "session"})
+        assert "evaluator" in chat.calls
+        assert client.get("/api/v1/conversations", headers=me).json() == []
 
 
 def test_api_session_upload_query_and_history(settings, database):
@@ -728,6 +810,82 @@ def test_api_refuses_sessions_past_the_live_cap(settings, database):
     assert full.status_code == 503
     assert full.json()["error"] == "session_capacity"
     assert full.headers["Retry-After"] == "3600"
+
+
+DEMO = {
+    "demo_mode": True,
+    "demo_rate_limit_burst": 50,
+    "forwarded_ip_header": "x-forwarded-for",
+}
+
+
+def test_api_demo_limits_the_sessions_a_client_starts_in_a_day(settings, database):
+    client, container = _app(settings, demo_client_daily_sessions=1, **DEMO)
+    me, other = {"X-Forwarded-For": "203.0.113.9"}, {"X-Forwarded-For": "198.51.100.1"}
+    container.persistence.sessions.max_live = 0
+    with client:
+        full = client.post("/api/v1/sessions", headers=me)
+        assert full.json()["error"] == "session_capacity"  # and doesn't count
+        container.persistence.sessions.max_live = None
+        assert client.post("/api/v1/sessions", headers=me).status_code == 201
+        refused = client.post("/api/v1/sessions", headers=me)
+        assert client.post("/api/v1/sessions", headers=other).status_code == 201
+    assert refused.status_code == 429
+    assert refused.json()["error"] == "client_session_quota_exceeded"
+    assert 0 < int(refused.headers["Retry-After"]) <= 24 * 3600
+    with database.connection() as conn:
+        rows = conn.execute("SELECT subject, used FROM scrag.usage_counters").fetchall()
+    assert [row["used"] for row in rows] == [1, 1]
+    assert all(row["subject"].startswith("client:sessions:") for row in rows)
+    assert not any("203.0.113" in row["subject"] for row in rows)
+
+
+def test_api_demo_limits_the_uploads_of_a_client_across_its_sessions(settings, database):
+    client, container = _app(settings, demo_client_daily_uploads=2, **DEMO)
+    with client:
+
+        def post(headers, name, data):
+            return client.post("/api/v1/documents", headers=headers, files={"file": (name, data)})
+
+        first, second = _session(client), _session(client)
+        assert post(first, "empty.txt", b"  ").status_code == 422
+        assert post(first, "a.txt", b"rag retrieval").status_code == 202
+        assert post(first, "copy.txt", b"rag retrieval").status_code == 200  # nothing new
+        document = post(second, "b.txt", b"vector embedding").json()["document"]
+        # Deleting a document makes room in the session, not in the day.
+        path = f"/api/v1/documents/{document['id']}"
+        assert client.delete(path, headers=second).status_code == 204
+        refused = post(second, "c.txt", b"guardrail agent")
+    assert refused.status_code == 429
+    assert refused.json()["error"] == "client_upload_quota_exceeded"
+    assert 0 < int(refused.headers["Retry-After"]) <= 24 * 3600
+
+
+def test_api_without_demo_mode_has_no_daily_limits(settings, database):
+    client, _ = _app(settings, demo_client_daily_sessions=1)
+    with client:
+        _session(client)
+        _session(client)
+
+
+def test_api_an_upload_to_a_session_deleted_meanwhile_is_not_found(settings, database):
+    client, container = _app(settings, demo_client_daily_uploads=1, **DEMO)
+    documents = container.persistence.documents
+    create = documents.create
+    with client:
+        me = _session(client)
+
+        def create_after_the_deletion(session_id, **kwargs):
+            container.persistence.sessions.delete(session_id)
+            return create(session_id, **kwargs)
+
+        documents.create = create_after_the_deletion
+        response = client.post(
+            "/api/v1/documents", headers=me, files={"file": ("n.md", GUARDRAIL_DOC.encode())}
+        )
+        assert response.status_code == 404 and response.json()["error"] == "not_found"
+        documents.create = create
+        _upload_via_api(client, container, _session(client))  # the failed one doesn't count
 
 
 def test_api_admin_stats_needs_the_operator(settings, database):

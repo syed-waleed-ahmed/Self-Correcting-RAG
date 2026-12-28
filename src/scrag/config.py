@@ -129,7 +129,10 @@ class Settings(BaseSettings):
     # "batch" scores all chunks in one LLM call (fewer requests against provider
     # rate limits), falling back to one call per chunk if the reply can't be parsed.
     guardrail_mode: Literal["batch", "per_chunk"] = "batch"
-    eval_threshold: float = Field(default=0.7, ge=0.0, le=1.0)
+    # Share of supported claims from which an answer counts as passed. At 1.0 none may be
+    # without support: on human-labelled answers a limit of 0.7 let most wrong ones pass
+    # (docs/evaluation.md).
+    eval_threshold: float = Field(default=1.0, ge=0.0, le=1.0)
     # Bounded on purpose: each step costs two LLM calls.
     max_self_correct_steps: int = Field(default=2, ge=1, le=10)
     # Searches with other words when the first results don't answer the question, or when
@@ -199,6 +202,10 @@ class Settings(BaseSettings):
     # so one visitor can't use up the whole demo's budget (an agent run costs
     # agent_budget_cost). In-process, like the rate limiter.
     demo_client_daily_runs: int = Field(default=10, ge=1)
+    # New sessions and accepted uploads per client and UTC day. Without them one client could
+    # fill the global storage limits below by starting session after session.
+    demo_client_daily_sessions: int = Field(default=10, ge=1)
+    demo_client_daily_uploads: int = Field(default=20, ge=1)
     # With a database, each client's share is kept in Postgres under a keyed hash
     # (HMAC-SHA256) of its address, never the address itself. Unset: derived from
     # api_auth_token; with neither, a random per-process key (shares then reset

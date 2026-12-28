@@ -57,7 +57,7 @@ logger = get_logger(__name__)
 # one, when the reasoning used up the token limit. Only the start counts: further on,
 # "<think>" is something the answer talks about.
 _REASONING_RE = re.compile(
-    r"\A\s*(?:<think>.*?(?:</think>|\Z)|(?:(?!<think>).)*?</think>[ \t]*(?=\n|\Z))",
+    r"\A(?:<think>.*?(?:</think>|\Z)|(?:(?!<think>).)*?</think>[ \t]*(?=\n|\Z))",
     re.DOTALL | re.IGNORECASE,
 )
 
@@ -67,7 +67,8 @@ _MAX_RETRY_WAIT_S = 20.0
 
 def strip_reasoning(content: str) -> str:
     """``content`` without the reasoning in front of the answer."""
-    return _REASONING_RE.sub("", content).strip()
+    # Space first: as part of the pattern, a long run of it would take quadratic time.
+    return _REASONING_RE.sub("", content.lstrip()).strip()
 
 
 class Completion(str):
@@ -179,18 +180,23 @@ class OpenAICompatibleClient:
         wait_for_rate_limit: bool,
     ) -> Completion:
         schema = None if model in self._no_schema else json_schema
+        schema_refused = False
         retries = 0
         while True:
             try:
-                return self._complete_once(model, request, json_mode, json_schema, schema)
+                reply = self._complete_once(model, request, json_mode, json_schema, schema)
             except LLMError as exc:
                 if (run := current_run()) is not None:
                     run.check()  # a call that used up the time is a timeout of the run
                 cause = exc.__cause__
-                if schema is not None and getattr(cause, "status_code", None) == 400:
-                    # The model has no schema support, or its reply didn't fit the schema.
-                    if "failed_generation" not in str(cause):
-                        self._no_schema.add(model)
+                if (
+                    schema is not None
+                    and getattr(cause, "status_code", None) == 400
+                    and not isinstance(exc, LLMModelUnavailableError)
+                ):
+                    # The model has no schema support, or its reply didn't fit the schema, or
+                    # the request itself is bad: then it fails without a schema, too.
+                    schema_refused = "failed_generation" not in str(cause)
                     schema = None
                     continue
                 if isinstance(exc, LLMRateLimitError) and not wait_for_rate_limit:
@@ -201,6 +207,10 @@ class OpenAICompatibleClient:
                 logger.warning("LLM model %s: retrying in %.1fs", model, delay)
                 self._sleep(delay)
                 retries += 1
+            else:
+                if schema_refused:
+                    self._no_schema.add(model)
+                return reply
 
     def _complete_once(
         self,
@@ -264,8 +274,9 @@ class OpenAICompatibleClient:
                 ledger = current_ledger()
                 if ledger is not None:
                     ledger.record(model, prompt, completion)
-        choice = response.choices[0]
-        text = strip_reasoning(storable_text(choice.message.content or ""))
+        choice = response.choices[0] if response.choices else None
+        content = None if choice is None else choice.message.content
+        text = strip_reasoning(storable_text(content or ""))
         truncated = getattr(choice, "finish_reason", None) == "length"
         metrics.LLM_CALLS.labels(model, "ok" if text else "empty").inc()
         if not text:

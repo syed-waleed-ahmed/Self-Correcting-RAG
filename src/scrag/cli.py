@@ -20,7 +20,14 @@ from .evaluation import (
     evaluate_retrieval,
     load_golden,
 )
-from .evaluation_compare import CONFIGS, ComparisonReport, compare_answers, stratified
+from .evaluation_compare import (
+    ALL_CONFIGS,
+    ComparisonReport,
+    answer_setup,
+    compare_answers,
+    stratified,
+)
+from .evaluation_runs import Checkpoint, SetupChangedError
 from .logging_config import configure_logging
 
 app = typer.Typer(
@@ -251,7 +258,13 @@ def evaluate(
         "sample of N questions (spends LLM quota; 0 = off).",
     ),
     configs: str = typer.Option(
-        "baseline,hybrid,self_correcting,agent", help="Configurations for --compare."
+        "baseline,hybrid,self_correcting,agent",
+        help="Configurations for --compare (also: no_search).",
+    ),
+    checkpoint: Path | None = typer.Option(
+        None,
+        help="Keep each finished answer of --answers or --compare in this JSONL file, and "
+        "continue there when the command is repeated (e.g. after a daily limit).",
     ),
     answer_top_k: int = typer.Option(3, help="Chunks per answer in --compare (demo uses 5)."),
     tpm: int = typer.Option(6000, help="Tokens-per-minute budget for --compare pacing."),
@@ -272,15 +285,23 @@ def evaluate(
     if any(m not in {"dense", "hybrid"} for m in modes):
         _fail("--mode must be dense, hybrid or both.")
 
+    if checkpoint and answers and compare > 0:
+        _fail("Use --checkpoint with either --answers or --compare.")
+
     report: dict[str, Any] = {"golden": str(golden), "index_size": len(container.store)}
     if retrieval:
         for r in _measure_retrieval(container, items, modes, k):
             report[f"retrieval_{r.mode}"] = asdict(r)
     if answers:
-        report["answers"] = asdict(_measure_answers(container, items))
+        report["answers"] = asdict(_measure_answers(container, items, checkpoint))
     if compare > 0:
         comparison = _compare_answers(
-            container, stratified(items, compare), configs, top_k=answer_top_k, tpm=tpm
+            container,
+            stratified(items, compare),
+            configs,
+            top_k=answer_top_k,
+            tpm=tpm,
+            checkpoint=checkpoint,
         )
         report["comparison"] = asdict(comparison)
 
@@ -314,10 +335,19 @@ def _measure_retrieval(
     return reports
 
 
-def _measure_answers(container: Container, items: list[GoldenItem]) -> AnswerReport:
+def _measure_answers(
+    container: Container, items: list[GoldenItem], checkpoint: Path | None
+) -> AnswerReport:
     if container.pipeline is None:
         _fail("--answers needs an LLM key (GROQ_API_KEY).")
-    a = evaluate_answers(container.pipeline, items)
+    try:
+        finished = checkpoint and Checkpoint(
+            checkpoint, answer_setup(container, container.settings.top_k), ("id",)
+        )
+    except SetupChangedError as exc:
+        _fail(str(exc))
+    a = evaluate_answers(container.pipeline, items, checkpoint=finished or None)
+    _tell_if_stopped(a.stopped, a.questions, a.planned)
     typer.secho(f"\nAnswers ({container.settings.retrieval_mode} retrieval)", bold=True)
     typer.echo(f"statuses: {a.status_counts}  errors: {a.errors}")
     typer.echo(
@@ -329,21 +359,37 @@ def _measure_answers(container: Container, items: list[GoldenItem]) -> AnswerRep
 
 
 def _compare_answers(
-    container: Container, sample: list[GoldenItem], configs: str, *, top_k: int, tpm: int
+    container: Container,
+    sample: list[GoldenItem],
+    configs: str,
+    *,
+    top_k: int,
+    tpm: int,
+    checkpoint: Path | None,
 ) -> ComparisonReport:
     if container.pipeline is None or container.agent is None:
         _fail("--compare needs an LLM key (GROQ_API_KEY).")
     chosen = tuple(c.strip() for c in configs.split(",") if c.strip())
-    if any(c not in CONFIGS for c in chosen):
-        _fail(f"--configs must be a subset of {','.join(CONFIGS)}.")
+    if any(c not in ALL_CONFIGS for c in chosen):
+        _fail(f"--configs must be a subset of {','.join(ALL_CONFIGS)}.")
     typer.secho(
         f"\nComparing {len(chosen)} configurations on {len(sample)} questions "
         f"(top_k={top_k}, pacing at {tpm} tokens/min)",
         bold=True,
     )
-    comparison = compare_answers(
-        container, sample, chosen, top_k=top_k, tokens_per_minute=tpm, on_row=_print_compared
-    )
+    try:
+        comparison = compare_answers(
+            container,
+            sample,
+            chosen,
+            top_k=top_k,
+            tokens_per_minute=tpm,
+            checkpoint=checkpoint,
+            on_row=_print_compared,
+        )
+    except SetupChangedError as exc:
+        _fail(str(exc))
+    _tell_if_stopped(comparison.stopped, len(comparison.per_question), len(sample) * len(chosen))
     typer.secho(f"\nAnswers (judge: {comparison.judge_model})", bold=True)
     typer.echo(
         f"{'config':<16} {'judge':>6} {'pass':>6} {'keywords':>9} {'abstain':>8} "
@@ -360,6 +406,12 @@ def _compare_answers(
             f"{_number(row['mean_latency_ms'], '.0f'):>7} {row['answered']:>3}"
         )
     return comparison
+
+
+def _tell_if_stopped(reason: str | None, finished: int, planned: int) -> None:
+    if reason:
+        typer.secho(f"\nStopped after {finished} of {planned} answers: {reason}.", bold=True)
+        typer.echo("With --checkpoint, the same command continues there.")
 
 
 def _print_compared(row: dict[str, Any]) -> None:

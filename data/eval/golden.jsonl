@@ -1,6 +1,6 @@
 {"id": "q01", "question": "What is retrieval-augmented generation?", "relevant_sources": ["doc1.txt"], "answer_contains": ["retriev", "generat"], "kind": "semantic"}
 {"id": "q02", "question": "What does a guardrail agent do with retrieved passages?", "relevant_sources": ["doc2.txt", "scrag-architecture.md", "reranking.md"], "answer_contains": ["drop"], "kind": "semantic"}
-{"id": "q03", "question": "When does the pipeline trigger self-correction?", "relevant_sources": ["doc3.txt", "scrag-architecture.md"], "answer_contains": ["threshold"], "kind": "semantic"}
+{"id": "q03", "question": "When does the pipeline trigger self-correction?", "relevant_sources": ["doc3.txt", "scrag-architecture.md"], "answer_contains": ["support"], "kind": "semantic"}
 {"id": "q04", "question": "Why can self-correction never return a worse answer than an earlier attempt?", "relevant_sources": ["doc3.txt", "scrag-architecture.md"], "answer_contains": ["highest"], "kind": "semantic"}
 {"id": "q05", "question": "What is the default chunk size and overlap?", "relevant_sources": ["chunking.md"], "answer_contains": ["1000", "150"], "kind": "lexical"}
 {"id": "q06", "question": "Why are long documents split into smaller passages before indexing?", "relevant_sources": ["chunking.md"], "answer_contains": ["context"], "kind": "semantic"}

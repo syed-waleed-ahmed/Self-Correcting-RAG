@@ -31,7 +31,11 @@ from .demo import (
     corpus_fingerprint,
 )
 from .embeddings import Embedder, create_embedder
-from .errors import IngestInProgressError
+from .errors import (
+    ClientSessionQuotaExceededError,
+    ClientUploadQuotaExceededError,
+    IngestInProgressError,
+)
 from .ingest import IngestStats, ingest
 from .llm.client import ChatClient, OpenAICompatibleClient
 from .logging_config import get_logger
@@ -77,6 +81,9 @@ class Container:
     # Demo mode only: each client's share of the budget (in Postgres when configured).
     client_quota: ClientShare | None = None
     budget: Budget | None = None  # demo mode only (persisted when a database is configured)
+    # Demo mode with a database only: each client's daily limits on new sessions and uploads.
+    session_quota: ClientShare | None = None
+    upload_quota: ClientShare | None = None
     persistence: Persistence | None = None  # None when no database is configured
     jwt_verifier: JWTVerifier | None = None  # None unless JWT admin auth is configured
     # One ingestion at a time per process; concurrent requests get a 409.
@@ -250,7 +257,7 @@ def build_container(
         container.rate_limiter = RateLimiter(
             settings.demo_rate_limit_per_minute, settings.demo_rate_limit_burst
         )
-        container.budget, container.client_quota = _build_quotas(settings, persistence)
+        _add_quotas(container, persistence)
     # Sensitive, state-changing tool: registered everywhere (so the approval
     # flow is visible) but disabled on the public demo.
     container.tools.register(
@@ -359,20 +366,33 @@ def _build_answer_cache(settings: Settings) -> AnswerCache:
     return answers
 
 
-def _build_quotas(
-    settings: Settings, persistence: Persistence | None
-) -> tuple[Budget, ClientShare]:
-    """The demo's daily budget and each client's share of it.
+def _add_quotas(container: Container, persistence: Persistence | None) -> None:
+    """The demo's daily budget, each client's share of it and, with a database, each
+    client's daily limits on new sessions and uploads.
 
     With a database, every instance shares them and they are kept across restarts.
     """
+    settings = container.settings
     budget, share = settings.demo_daily_query_budget, settings.demo_client_daily_runs
     if persistence is None:
-        return DailyBudget(budget), ClientQuota(share)
+        container.budget, container.client_quota = DailyBudget(budget), ClientQuota(share)
+        return
     from .persistence import PersistentClientQuota, PersistentDailyBudget
 
-    secret = _client_key_secret(settings)
-    return (
-        PersistentDailyBudget(persistence.db, budget),
-        PersistentClientQuota(persistence.db, share, secret=secret),
+    db, secret = persistence.db, _client_key_secret(settings)
+    container.budget = PersistentDailyBudget(db, budget)
+    container.client_quota = PersistentClientQuota(db, share, secret=secret)
+    container.session_quota = PersistentClientQuota(
+        db,
+        settings.demo_client_daily_sessions,
+        secret=secret,
+        purpose="sessions",
+        error=ClientSessionQuotaExceededError,
+    )
+    container.upload_quota = PersistentClientQuota(
+        db,
+        settings.demo_client_daily_uploads,
+        secret=secret,
+        purpose="uploads",
+        error=ClientUploadQuotaExceededError,
     )

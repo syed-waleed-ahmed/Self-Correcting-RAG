@@ -7,6 +7,7 @@ difference each time, and report the 2.5th and 97.5th percentiles.
 
     python scripts/paired_bootstrap.py data/eval/reports/retrieval-k5.json
 
+The other evaluation scripts take their intervals from here, too.
 Standard library only, so it runs without the project installed.
 """
 
@@ -15,18 +16,44 @@ from __future__ import annotations
 import json
 import random
 import sys
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from statistics import fmean
+from typing import TypeVar
 
 RESAMPLES = 10_000
 METRICS = ("recall", "hit", "rr", "ndcg")
 
+Item = TypeVar("Item")
+
 
 def interval(deltas: list[float], seed: int = 0) -> tuple[float, float]:
+    """95% interval of the mean difference."""
+    found = interval_of(fmean, [deltas], seed)
+    assert found is not None  # a mean always exists
+    return found
+
+
+def interval_of(
+    statistic: Callable[[list[Item]], float | None], strata: Sequence[list[Item]], seed: int = 0
+) -> tuple[float, float] | None:
+    """95% interval of any statistic of the items, such as a difference in F1.
+
+    Each stratum is resampled on its own, so a sample that was drawn with 50 items of two
+    kinds keeps 50 of each. Resamples for which the statistic is undefined (None, such as
+    the precision without a positive prediction) are left out.
+    """
     rng = random.Random(seed)
-    n = len(deltas)
-    means = sorted(fmean(rng.choices(deltas, k=n)) for _ in range(RESAMPLES))
-    return means[int(0.025 * RESAMPLES)], means[int(0.975 * RESAMPLES) - 1]
+    values = []
+    for _ in range(RESAMPLES):
+        sample = [item for items in strata for item in rng.choices(items, k=len(items))]
+        value = statistic(sample)
+        if value is not None:
+            values.append(value)
+    if not values:
+        return None
+    values.sort()
+    return values[int(0.025 * len(values))], values[max(0, int(0.975 * len(values)) - 1)]
 
 
 def compare(path: Path) -> None:

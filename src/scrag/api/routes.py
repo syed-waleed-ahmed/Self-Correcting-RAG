@@ -58,7 +58,7 @@ from ..observability import metrics
 from ..orchestration import AgentRunResult, ToolRegistry, calculator_tool, document_search_tool
 from ..reranker import without_reranking
 from ..retriever import SupportsRetrieve
-from ..run_control import control_run
+from ..run_control import control_run, current_run
 from ..usage import UsageLedger, estimate_cost, track_usage
 from .deps import (
     client_key,
@@ -130,20 +130,20 @@ def _charge(c: Container, client: str | None, units: int) -> Callable[[], None]:
     """
     quota = c.client_quota if client is not None else None
     if quota is not None and client is not None:
-        quota.consume(client, units)
+        quota_day = quota.consume(client, units)
     if c.budget is not None:
         try:
-            c.budget.consume(units)
+            budget_day = c.budget.consume(units)
         except ScragError:
             if quota is not None and client is not None:
-                quota.refund(client, units)
+                quota.refund(client, units, day=quota_day)
             raise
 
     def refund() -> None:
         if quota is not None and client is not None:
-            quota.refund(client, units)
+            quota.refund(client, units, day=quota_day)
         if c.budget is not None:
-            c.budget.refund(units)
+            c.budget.refund(units, day=budget_day)
 
     return refund
 
@@ -435,12 +435,19 @@ def _answer(c: Container, plan: _QueryPlan, emit: Emit | None = None) -> QueryRe
             refund()  # nothing was retrieved, so there was nothing to ask an LLM
 
     if plan.session is not None:
+        _stop_if_cancelled()
         response = _record_turn(c, plan.session, body, response)
     elif plan.history_degraded:
         response = response.model_copy(
             update={"conversation_id": body.conversation_id, "history_saved": False}
         )
     return response
+
+
+def _stop_if_cancelled() -> None:
+    """A visitor who stopped a run during its last call must not find it in the history."""
+    if (run := current_run()) is not None:
+        run.check()
 
 
 def _cached(
@@ -646,6 +653,7 @@ def _run_agent(c: Container, plan: _AgentPlan, emit: Emit | None = None) -> Agen
         standalone_question=standalone if standalone != task else None,
     )
     if plan.session is not None and response.answer:
+        _stop_if_cancelled()
         metadata = {
             "kind": "agent",
             "scope": plan.body.scope,

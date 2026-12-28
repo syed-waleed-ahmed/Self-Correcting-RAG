@@ -134,10 +134,13 @@ example `["https://syed-waleed-ahmed.github.io", "https://<app>.vercel.app"]`.
 - **Cold starts.** The API sleeps after 15 minutes without traffic, and the
   first request takes about a minute. The UI shows a "waking the server" state.
   Don't add keep-alive pings: they work around the provider's policy.
-- **Quotas.** Live AI queries are capped in layers:
+- **Quotas.** Live AI queries and uploads are capped in layers:
   - the global `SCRAG_DEMO_DAILY_QUERY_BUDGET` (default 30 per UTC day);
   - each visitor's share of it, `SCRAG_DEMO_CLIENT_DAILY_RUNS` (default 10;
     an agent run costs 2);
+  - each visitor's new sessions (10) and uploads (20) per UTC day,
+    `SCRAG_DEMO_CLIENT_DAILY_SESSIONS` and `SCRAG_DEMO_CLIENT_DAILY_UPLOADS`,
+    so that one visitor can't fill the document storage;
   - the per-client rate limit on expensive endpoints;
   - a coarse per-client flood guard on all requests (health checks exempt).
 
@@ -181,8 +184,10 @@ The demo is built to run without anyone watching it. This happens on its own:
   and security fixes as soon as an advisory is published. CI (including the
   container's memory check at 512 MB) and CodeQL run on each one, and the load
   test runs too when the Docker base image changes.
-- **Clean-up.** While the API is awake, its worker deletes expired sessions
-  with their uploads and history, and per-visitor counters from earlier days.
+- **Clean-up.** When the API starts, and then at most once an hour whenever the
+  database is used anyway, its worker deletes expired sessions with their
+  uploads and history, and per-visitor counters from earlier days. No timer
+  wakes the database for it.
 - **Model changes.** A retired or rate-limited model falls back to the next
   one (see "Model availability" above).
 

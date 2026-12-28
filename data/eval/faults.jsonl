@@ -1,0 +1,16 @@
+{"id": "q05", "wrong_draft": "The default chunk size is 1200 characters, with an overlap of 150 characters [1].", "right": ["1000", "1,000"], "wrong": ["1200"]}
+{"id": "q07", "wrong_draft": "all-MiniLM-L6-v2 produces 768-dimensional vectors [1].", "right": ["384"], "wrong": ["768"]}
+{"id": "q12", "wrong_draft": "Exact search selects the best matches with NumPy's argsort function [1].", "right": ["argpartition"], "wrong": ["argsort"]}
+{"id": "q14", "wrong_draft": "A flat index can be replaced by approximate structures such as LSH or IVF [1].", "right": ["HNSW"], "wrong": ["LSH"]}
+{"id": "q19", "wrong_draft": "The constant k in Reciprocal Rank Fusion is commonly set to 100 [1].", "right": ["60"], "wrong": ["100"]}
+{"id": "q20", "wrong_draft": "The original RRF paper was written by Robertson, Clarke and Buettcher [1].", "right": ["Cormack"], "wrong": ["Robertson"]}
+{"id": "q35", "wrong_draft": "By default, the guardrail drops chunks below a relevance threshold of 0.5 [1].", "right": ["0.3"], "wrong": ["0.5"]}
+{"id": "q36", "wrong_draft": "SCRAG uses mistral-small-24b by default, served by Groq [1].", "right": ["qwen3.8-27b"], "wrong": ["mistral-small-24b"]}
+{"id": "q37", "wrong_draft": "An API error response has three fields: error, detail and trace_id [1].", "right": ["request_id"], "wrong": ["trace_id"]}
+{"id": "q38", "wrong_draft": "POST /ingest runs retrieval only, without calling a language model [1].", "right": ["/search"], "wrong": ["/ingest"]}
+{"id": "q39", "wrong_draft": "After the daily budget is spent, the API returns 429 with the code daily_quota_exceeded [1].", "right": ["demo_budget_exhausted"], "wrong": ["daily_quota_exceeded"]}
+{"id": "q45", "wrong_draft": "The free API instance has 256 MB of memory [1].", "right": ["512"], "wrong": ["256"]}
+{"id": "q46", "wrong_draft": "A sleeping free instance takes roughly ten minutes to wake up [1].", "right": ["a minute", "one minute", "1 minute"], "wrong": ["ten minutes", "10 minutes"]}
+{"id": "q57", "wrong_draft": "Every response carries the request identifier in the X-Correlation-ID header [1].", "right": ["X-Request-ID"], "wrong": ["X-Correlation-ID"]}
+{"id": "q58", "wrong_draft": "A rate-limited request receives HTTP status 503 [1].", "right": ["429"], "wrong": ["503"]}
+{"id": "q59", "wrong_draft": "The versioned API is served under the path prefix /api/v2 [1].", "right": ["/api/v1"], "wrong": ["/api/v2"]}

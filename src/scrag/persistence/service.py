@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass
+from typing import Any
 
 from ..chunking import Chunker
 from ..config import Settings
@@ -98,9 +99,9 @@ def ingest_document_handler(
             return {"skipped": "document deleted"}
         return {"chunks": stored}
 
-    def on_failure(job: JobRecord, exc: BaseException) -> None:
+    def on_failure(job: JobRecord, exc: BaseException, conn: Any) -> None:
         code = exc.code if isinstance(exc, PermanentJobError) else "processing_failed"
-        documents.mark_failed(uuid.UUID(str(job.payload["document_id"])), code)
+        documents.mark_failed(uuid.UUID(str(job.payload["document_id"])), code, conn=conn)
 
     return JobHandler(run=run, on_failure=on_failure)
 
@@ -147,4 +148,5 @@ def build_persistence(
         embedder=embedder,
     )
     worker.maintenance = persistence.maintenance
+    db.on_use(worker.wake_for_maintenance)
     return persistence

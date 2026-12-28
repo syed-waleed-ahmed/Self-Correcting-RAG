@@ -81,7 +81,11 @@ class Assessment:
     @property
     def failed(self) -> bool:
         """True when nothing could be scored, so everything was kept unchecked."""
-        return bool(self.kept) and all(rc.guardrail_score is None for rc in self.kept)
+        return (
+            bool(self.kept)
+            and not self.rejected
+            and all(rc.guardrail_score is None for rc in self.kept)
+        )
 
 
 class GuardrailAgent:

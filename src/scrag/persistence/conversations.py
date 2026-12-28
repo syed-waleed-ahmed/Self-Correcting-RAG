@@ -11,7 +11,7 @@ from typing import Any
 
 from ..errors import NotFoundError
 from ..loaders import storable_json, storable_text
-from .database import Database
+from .database import Database, retry_conflicts
 from .records import ConversationDetail, ConversationRecord, MessageRecord
 
 _TITLE_CHARS = 80
@@ -97,6 +97,7 @@ class ConversationStore:
             raise NotFoundError("conversation not found in this session")
         return ConversationRecord(**row)
 
+    @retry_conflicts
     def delete(self, session_id: uuid.UUID, conversation_id: uuid.UUID) -> None:
         with self.db.connection() as conn:
             cur = conn.execute(
@@ -106,6 +107,7 @@ class ConversationStore:
             if not cur.rowcount:
                 raise NotFoundError("conversation not found in this session")
 
+    @retry_conflicts
     def append_turn(
         self,
         session_id: uuid.UUID,

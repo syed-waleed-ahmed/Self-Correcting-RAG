@@ -111,10 +111,11 @@ class Chunker:
         units: list[_Unit] = []  # the chunk so far, without those it only repeats
         for unit in self._units(text, 0, len(text), _SENTENCE, fits):
             if units and not fits(start, unit.end):
-                # A heading goes with what follows it.
+                # A heading goes with what follows it, if anything else is left here.
                 last = len(units)
-                while last > 1 and _HEADING.match(text, units[last - 1].start, units[last - 1].end):
+                while last and _HEADING.match(text, units[last - 1].start, units[last - 1].end):
                     last -= 1
+                last = last or len(units)
                 yield start, units[last - 1].end
                 units, repeated = units[last:], units[:last]
                 if units and not fits(units[0].start, unit.end):

@@ -359,7 +359,7 @@ response carries an `X-Request-ID` header that matches the server logs:
 | 404    | `not_found` (also for another session's resources)                               |
 | 409    | `index_empty`, `ingest_in_progress`, `documents_not_found`, `no_documents`, `session_quota_exceeded` |
 | 411 / 413 / 415 / 422 | `length_required`, `upload_too_large` / `payload_too_large` / `document_too_long`, `unsupported_file_type`, `unreadable_document` |
-| 429    | `rate_limited`, `demo_budget_exhausted`, `client_quota_exceeded` (your daily share of the demo budget) |
+| 429    | `rate_limited`, `demo_budget_exhausted`, `client_quota_exceeded` (your daily share of the demo budget), `client_session_quota_exceeded`, `client_upload_quota_exceeded` (sessions or uploads per day on the demo) |
 | 500    | `internal_error`, `configuration_error`, `embedding_dimension_mismatch`, `embedding_error`, `index_incompatible` |
 | 502    | `llm_error`, `llm_model_unavailable` (the provider no longer serves the model), `llm_empty_reply` |
 | 503    | `llm_not_configured`, `llm_rate_limited`, `persistence_disabled`, `database_unavailable`, `storage_full`, `session_capacity` (too many active sessions) |
@@ -395,6 +395,8 @@ Highlights:
 | `SCRAG_DEMO_MODE`              | `false`                          | Rate limits, daily budget, query caps, operator-only ingest |
 | `SCRAG_DEMO_DAILY_QUERY_BUDGET`| `30`                             | Live pipeline runs per UTC day (demo)   |
 | `SCRAG_DEMO_CLIENT_DAILY_RUNS` | `10`                             | Each client's share of that budget (demo) |
+| `SCRAG_DEMO_CLIENT_DAILY_SESSIONS` | `10`                         | Sessions each client may start per UTC day (demo) |
+| `SCRAG_DEMO_CLIENT_DAILY_UPLOADS` | `20`                          | Documents each client may upload per UTC day (demo) |
 | `SCRAG_LLM_FALLBACK_MODELS`    | `[]`                             | Models to try when the main one is rate limited, retired or silent |
 | `SCRAG_GUARDRAIL_THRESHOLD`    | `0.3`                            | Min relevance to keep a chunk           |
 | `SCRAG_GUARDRAIL_MAX_TOKENS`   | `8`                              | Reply budget in `per_chunk` mode (use 256 for reasoning models such as `openai/gpt-oss-20b`) |
@@ -558,15 +560,16 @@ that, and what needs a maintainer, is in
     private or internal addresses (checked after DNS and pinned for the
     connection, so DNS rebinding can't get around it).
 - Layered quotas on the demo: a flood guard before routing, per-client rate
-  limits, each visitor's daily share, a global daily budget, and caps on
-  stored documents and live sessions.
+  limits, each visitor's daily share, a global daily budget, daily limits on
+  each visitor's sessions and uploads, and caps on stored documents and live
+  sessions.
 - API responses carry `Cache-Control: no-store`, `nosniff`, a deny-all CSP and
   `X-Frame-Options: DENY`; secrets never appear in `repr(settings)` or logs.
 - Questions, uploads and answers are sent to the configured LLM provider
   (Groq on the demo). The UI says so.
-- With a database, each visitor's daily share is stored under a keyed hash
-  (HMAC-SHA256) of their address, never the address itself, and deleted after
-  a day. The UI says so.
+- With a database, each visitor's daily counts (live runs, sessions, uploads)
+  are stored under a keyed hash (HMAC-SHA256) of their address, never the
+  address itself, and deleted after a day. The UI says so.
 - A daily GitHub Actions run (`live-check.yml`) smoke-tests the live demo; a
   failure emails the maintainer.
 - Sessions: tokens are 256-bit random values stored only as SHA-256 hashes;
