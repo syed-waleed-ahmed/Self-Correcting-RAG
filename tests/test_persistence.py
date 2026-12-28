@@ -39,6 +39,7 @@ from scrag.persistence import (
     rollback_migrations,
 )
 from scrag.persistence.budget import purge_client_counters
+from scrag.persistence.documents import INGEST_JOB
 from scrag.persistence.sessions import hash_token
 from scrag.pipeline import NO_CONTEXT_ANSWER
 from scrag.run_control import current_run
@@ -228,9 +229,25 @@ def test_uploading_a_failed_document_again_starts_it_again(settings, database):
     first, _ = _upload(p, session.id, "same text")
     p.documents.mark_failed(first.id, "worker stopped")
     again, job_id = _upload(p, session.id, "same text")
-    assert again.id == first.id and job_id is not None
-    assert again.status == "queued" and again.error is None
+    assert job_id is not None and again.status == "queued" and again.error is None
     assert _count(database, "documents") == 1
+    # The web UI sends a deletion seconds after the click: it must not hit the new upload.
+    with pytest.raises(NotFoundError):
+        p.documents.delete(session.id, first.id)
+    assert p.documents.get(session.id, again.id).status == "queued"
+
+
+def test_a_job_that_runs_again_leaves_a_finished_document_alone(settings, database):
+    p = _persistence(settings, database)
+    session, _ = p.sessions.create()
+    document, _ = _upload(p, session.id, GUARDRAIL_DOC)
+    p.worker.run_until_idle()
+    # Its worker died after it had stored the chunks and before it could say so.
+    job_id = p.jobs.enqueue(INGEST_JOB, {"document_id": str(document.id)}, session_id=session.id)
+    assert p.documents.start_processing(document.id) is None
+    p.worker.run_until_idle()
+    assert p.jobs.get(job_id).result == {"skipped": "nothing left to do"}
+    assert p.documents.get(session.id, document.id).status == "ready"
 
 
 def test_characters_postgres_cannot_store_never_break_a_turn(settings, database):
@@ -280,7 +297,7 @@ def test_document_deleted_before_processing_is_skipped(settings, database):
     p.documents.delete(session.id, document.id)
     assert p.worker.run_until_idle() == 1
     job = p.jobs.get(job_id)
-    assert job.status == "succeeded" and job.result == {"skipped": "document deleted"}
+    assert job.status == "succeeded" and job.result == {"skipped": "nothing left to do"}
     assert _count(database, "chunks") == 0
 
 

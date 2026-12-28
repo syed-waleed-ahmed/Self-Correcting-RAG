@@ -214,6 +214,7 @@ test("an agent run that changes something waits for approval", async ({ page, ap
   await expect(page.getByRole("article")).toHaveCount(2);
   const approved = () => api.last("/agent/run/stream")?.body.approved_tools;
   await expect.poll(approved).toEqual(["reindex_documents"]);
+  expect(api.last("/agent/run/stream")?.body.approved_steps).toEqual([{ tool: "reindex_documents", input: {} }]);
 });
 
 test("files go up one after another, wait for the rate limit, and keep their own errors", async ({ page, api }) => {

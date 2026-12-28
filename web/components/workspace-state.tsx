@@ -19,7 +19,7 @@ import { answerOf, checkText } from "@/lib/answers";
 import { api, connection as monitor } from "@/lib/api";
 import { ApiError, StoppedError, describeError, hasCode, isConnectionError } from "@/lib/errors";
 import { completeAgent, completeQuery, turnsFromMessages } from "@/lib/responses";
-import { repeat } from "@/lib/tasks";
+import { inOrder, repeat } from "@/lib/tasks";
 import {
   NO_THREADS,
   historyFor,
@@ -40,7 +40,7 @@ import { UploadQueue } from "@/lib/uploads";
 import { useInspector, type Inspector } from "./inspector-state";
 import { useUndo, type Undo } from "./undo";
 
-type Ask = Pick<Turn, "question" | "mode" | "scope"> & Partial<Pick<Turn, "live" | "sentAs" | "approvedTools">>;
+type Ask = Pick<Turn, "question" | "mode" | "scope"> & Partial<Pick<Turn, "live" | "sentAs" | "approvedTools" | "approvedSteps">>;
 
 interface WorkspaceState {
   threads: Thread[];
@@ -116,6 +116,13 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [hiddenDocuments, setHiddenDocuments] = useState<ReadonlySet<string>>(new Set());
   const [samples, setSamples] = useState<string[] | null>(null);
   const runs = useRef(new Map<string, AbortController>()).current;
+  /** The document whose deletion can still be undone, those whose deletion was sent, and its answers. */
+  const deletion = useRef({
+    pending: null as string | null,
+    sent: new Set<string>(),
+    answered: Promise.resolve() as Promise<unknown>,
+  }).current;
+  const lists = useRef({ threads: inOrder(), documents: inOrder() }).current;
   const inspector = useInspector();
   const undo = useUndo();
   const { showLatest } = inspector;
@@ -133,14 +140,15 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const syncThreads = useCallback(async () => {
     const current = currentSession();
     if (!current) return;
+    const isNewest = lists.threads();
     try {
       const records = await api.conversations(current.token);
-      if (currentSession()?.token === current.token) dispatch({ type: "synced", records });
+      if (currentSession()?.token === current.token && isNewest()) dispatch({ type: "synced", records });
     } catch (err) {
       if (hasCode(err, "session_required")) rejectSession(current.token);
       /* otherwise the list stays as it is; the next answer refreshes it */
     }
-  }, [currentSession, dispatch, rejectSession]);
+  }, [currentSession, dispatch, lists, rejectSession]);
 
   /** Follow-ups search what the conversation did; a new one searches what the composer shows. */
   const show = useCallback(
@@ -209,14 +217,12 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           const current = currentSession();
           const serverId = latest.current.threads.find((t) => t.id === id)?.serverId;
           if (!serverId || !current) return dispatch({ type: "removed", threadId: id });
-          api
-            .deleteConversation(current.token, serverId, closing)
-            .then(() => dispatch({ type: "removed", threadId: id }))
-            .catch((err) => {
-              if (hasCode(err, "not_found")) return dispatch({ type: "removed", threadId: id });
-              dispatch({ type: "hidden", threadId: id, hidden: false });
-              undo.notify(`“${thread.title}” could not be deleted. ${describeError(err)}`);
-            });
+          // It stays hidden instead of removed: a list from before may still be under way.
+          api.deleteConversation(current.token, serverId, closing).catch((err) => {
+            if (hasCode(err, "not_found")) return;
+            dispatch({ type: "hidden", threadId: id, hidden: false });
+            undo.notify(`“${thread.title}” could not be deleted. ${describeError(err)}`);
+          });
         },
       });
     },
@@ -245,7 +251,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           return { search: await api.search({ query: question, scope: turn.scope }, sessionToken, signal) };
         }
         if (turn.mode === "agent") {
-          const raw = await api.agent({ ...body, task: question, approved_tools: turn.approvedTools }, options);
+          const approvals = { approved_tools: turn.approvedTools, approved_steps: turn.approvedSteps };
+          const raw = await api.agent({ ...body, task: question, ...approvals }, options);
           return { agent: completeAgent(raw) };
         }
         const raw = await api.query({ ...body, query: question, use_cache: !turn.live }, options);
@@ -338,8 +345,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
   const retry = useCallback(
     (turn: Turn) => {
-      const { question, mode: ownMode, scope: ownScope, sentAs, approvedTools } = turn;
-      const own = { question, mode: ownMode, scope: ownScope, sentAs, approvedTools };
+      const { question, mode: ownMode, scope: ownScope, sentAs, approvedTools, approvedSteps } = turn;
+      const own = { question, mode: ownMode, scope: ownScope, sentAs, approvedTools, approvedSteps };
       const thread = latest.current.threads.find((t) => t.turns.some((x) => x.id === turn.id));
       if (!thread || isRunning(thread.turns.at(-1))) return;
       // A stopped or failed run has nothing worth keeping, and nothing was saved: it starts
@@ -361,23 +368,25 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const loadDocuments = useCallback(async () => {
     const current = currentSession();
     if (!current) return;
+    const isNewest = lists.documents();
     try {
       const list = await api.documents(current.token);
-      if (currentSession()?.token !== current.token) return;
+      if (currentSession()?.token !== current.token || !isNewest()) return;
       setAllDocuments(list);
       setDocumentsError(null);
     } catch (err) {
       if (hasCode(err, "session_required")) rejectSession(current.token);
       else setDocumentsError(describeError(err));
     }
-  }, [currentSession, rejectSession]);
+  }, [currentSession, lists, rejectSession]);
 
-  const services = useRef({ loadDocuments, rejectSession, currentSession, startSession, perMinute: 6 });
+  const services = useRef({ loadDocuments, rejectSession, currentSession, startSession, undo, perMinute: 6 });
   services.current = {
     loadDocuments,
     rejectSession,
     currentSession,
     startSession,
+    undo,
     perMinute: demo?.limits.rate_limit_per_minute ?? 6,
   };
   const awaited = useRef(new Set<string>()).current; // stored from this page, not yet known to be ready
@@ -387,20 +396,24 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       try {
         return await api.upload(current.token, file, signal);
       } catch (err) {
-        // Whoever deletes everything doesn't want this file in a new session.
-        if (signal.aborted || !hasCode(err, "session_required")) throw err;
-        services.current.rejectSession(current.token); // it had ended: this file starts a new one
-        const next = services.current.currentSession() ?? (await services.current.startSession());
-        return await api.upload(next.token, file, signal);
+        // Not on to a new session: the old one may be gone because everything was deleted in another
+        // tab. The person hears that it has ended, and can send the file again.
+        if (hasCode(err, "session_required")) services.current.rejectSession(current.token);
+        throw err;
       }
     };
     return new UploadQueue({
       send: async (file, signal) => {
         await monitor.whenOnline(signal);
+        await deletion.answered; // the same file may have been deleted just now, to add it again
+        const stored = await store(file, signal);
+        if (!stored.duplicate || !deletion.sent.has(stored.document.id)) return stored;
+        await deletion.answered; // it was found just before its deletion arrived
         return store(file, signal);
       },
       onStored: ({ document, duplicate }) => {
         if (!duplicate) awaited.add(document.id);
+        else if (deletion.pending === document.id) services.current.undo.restore(); // added again: it stays
         void services.current.loadDocuments();
       },
       describe: describeError,
@@ -442,29 +455,43 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       hide(true);
       undo.offer({
         text: `Deleted “${doc.filename}”.`,
-        restore: () => hide(false),
+        restore: () => {
+          deletion.pending = null;
+          hide(false);
+        },
         commit: (closing) => {
+          deletion.pending = null;
           const current = currentSession();
           if (!current) return;
-          api
+          deletion.sent.add(doc.id);
+          const answer = api
             .deleteDocument(current.token, doc.id, closing)
-            .then(() => loadDocuments())
+            .then(() => void loadDocuments())
             .catch((err) => {
               if (hasCode(err, "not_found")) return void loadDocuments();
+              deletion.sent.delete(doc.id);
               hide(false);
               undo.notify(`“${doc.filename}” could not be deleted. ${describeError(err)}`);
             });
+          deletion.answered = Promise.all([deletion.answered, answer]);
         },
       });
+      deletion.pending = doc.id; // after the offer, which carries out the one before
     },
-    [currentSession, loadDocuments, undo],
+    [currentSession, deletion, loadDocuments, undo],
   );
 
   const deleteEverything = useCallback(async () => {
     for (const controller of runs.values()) controller.abort();
-    uploads.clear(); // before the session goes: an upload that finds none would start a new one
+    uploads.clear();
+    undo.hold(true); // if this fails, a deletion from just before can still be undone or carried out
+    try {
+      await deleteSession();
+    } catch (err) {
+      undo.hold(false);
+      throw err;
+    }
     undo.forget();
-    await deleteSession();
     dispatch({ type: "cleared" });
     setScope("samples");
     showLatest();
@@ -475,7 +502,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const previous = useRef<string | null>(null);
   useEffect(() => {
     if (previous.current !== token) {
-      if (previous.current) dispatch({ type: "sessionEnded" });
+      if (previous.current) {
+        dispatch({ type: "sessionEnded" });
+        uploads.interrupt(describeError(new ApiError(401, "session_required", "")));
+      }
       previous.current = token;
       setAllDocuments(null);
       setDocumentsError(null);
@@ -484,7 +514,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     if (!token || connection !== "online") return;
     void loadDocuments();
     void syncThreads();
-  }, [token, connection, dispatch, loadDocuments, syncThreads]);
+  }, [token, connection, dispatch, loadDocuments, syncThreads, uploads]);
 
   useEffect(() => {
     if (connection !== "online" || samples) return;

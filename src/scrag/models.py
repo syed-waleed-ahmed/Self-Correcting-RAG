@@ -254,6 +254,11 @@ class QueryResponse(BaseModel):
     )
 
 
+class ApprovedStep(BaseModel):
+    tool: str
+    input: dict[str, Any] = Field(default_factory=dict)
+
+
 class AgentRunRequest(BaseModel):
     task: str = Field(min_length=1, max_length=1000, description="What the agent should do.")
     scope: Scope = Field(
@@ -263,6 +268,13 @@ class AgentRunRequest(BaseModel):
         default_factory=list,
         max_length=10,
         description="Sensitive tools a human approved for this run (operator only on the demo).",
+    )
+    approved_steps: list[ApprovedStep] | None = Field(
+        default=None,
+        max_length=10,
+        description="What the human saw: the steps of `pending_approval`. The plan is made again, "
+        "and if it has another sensitive step or input, the run waits for approval again. "
+        "Without this field, an approved tool may run with any input.",
     )
     conversation_id: UUID | None = Field(
         default=None, description="Continue this conversation, as in /query (session only)."

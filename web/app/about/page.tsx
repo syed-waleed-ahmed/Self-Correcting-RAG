@@ -18,7 +18,7 @@ const STEPS = [
   },
   {
     name: "Relevance check",
-    text: "A language model scores each passage and says whether they are enough for an answer. Irrelevant ones are left out. What is missing is searched for once more, with other words and one search for each thing.",
+    text: "A language model scores each passage and says whether they are enough for an answer. Irrelevant ones are left out. What is missing is searched for once more, with other words and up to three searches.",
   },
   {
     name: "Answer",

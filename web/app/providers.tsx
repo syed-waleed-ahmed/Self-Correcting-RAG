@@ -98,6 +98,13 @@ export function Providers({ children }: { children: ReactNode }) {
     starting.current ??= (async () => {
       try {
         const created = await api.createSession();
+        const other = loadSession();
+        if (other) {
+          // Another tab was faster. Only one can be kept, and nobody could delete what is in the other.
+          void api.deleteSession(created.token).catch(() => undefined);
+          setSession(other);
+          return other;
+        }
         const stored = { token: created.token, sessionId: created.session_id, expiresAt: created.expires_at };
         saveSession(stored);
         setSession(stored);

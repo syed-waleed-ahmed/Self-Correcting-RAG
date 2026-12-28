@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { repeat } from "./tasks.ts";
+import { inOrder, repeat } from "./tasks.ts";
+
+test("an answer that arrives after a newer one is not used", () => {
+  const next = inOrder();
+  const [first, second, third] = [next(), next(), next()];
+  assert.deepEqual([second(), first(), third()], [true, false, true]);
+});
 
 test("a task is repeated, also after a run that changed nothing, until it is stopped", async () => {
   let runs = 0;

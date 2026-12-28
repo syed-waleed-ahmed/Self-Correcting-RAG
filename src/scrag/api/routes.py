@@ -502,7 +502,12 @@ def _run_live(c: Container, plan: _QueryPlan, notify: Emit) -> QueryResponse:
     response = to_query_response(result, c.settings.llm_prices).model_copy(
         update={"scope": body.scope}
     )
-    if plan.fingerprint is not None and response.evaluation_status in _CACHED_STATUSES:
+    if (
+        plan.fingerprint is not None
+        and response.evaluation_status in _CACHED_STATUSES
+        # Not if a re-index ended meanwhile: the answer may be from other documents.
+        and plan.fingerprint == c.corpus_fingerprint()
+    ):
         c.answers.put(
             question, plan.top_k, plan.fingerprint, response.model_dump(exclude=DELIVERY_FIELDS)
         )
@@ -641,7 +646,11 @@ def _run_agent(c: Container, plan: _AgentPlan, emit: Emit | None = None) -> Agen
             if standalone != task and emit is not None:
                 emit({"stage": "rewrite", "status": "done", "query": standalone})
             result = c.agent.run(
-                standalone, approved=plan.approved, registry=plan.registry, on_event=emit
+                standalone,
+                approved=plan.approved,
+                approved_steps=plan.body.approved_steps,
+                registry=plan.registry,
+                on_event=emit,
             )
     except RunCancelledError:
         raise
