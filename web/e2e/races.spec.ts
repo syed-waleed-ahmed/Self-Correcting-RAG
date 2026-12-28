@@ -14,14 +14,14 @@ test("deleting everything in one tab ends the uploads that wait in another", asy
   await expect(ui.left.getByTitle(`Read ${LEASE.name}`)).toBeVisible();
   const other = new Workspace(await page.context().newPage());
   await other.open();
-  api.refuse("/documents", 429, "rate_limited", "Slow down.", 2, "POST");
+  await other.left.getByRole("button", { name: "Delete all my data" }).click(); // only one click is left for the wait
+  api.refuse("/documents", 429, "rate_limited", "Slow down.", 4, "POST");
   await ui.addFiles(SALARY, DIARY);
   await expect(ui.left).toContainText("The server takes a few files a minute.");
 
-  await other.left.getByRole("button", { name: "Delete all my data" }).click();
   await other.page.getByRole("button", { name: "Delete everything" }).click();
   await expect(other.page.getByRole("dialog")).toHaveCount(0);
-  await page.waitForTimeout(2_500); // longer than the wait that the server asked for
+  await page.waitForTimeout(4_500); // longer than the wait that the server asked for
   expect(api.count("POST", "/sessions")).toBe(1);
   expect(api.sessions.size).toBe(0);
   for (const { name } of [SALARY, DIARY]) {
