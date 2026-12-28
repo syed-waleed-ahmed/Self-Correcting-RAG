@@ -62,6 +62,20 @@ def test_route_labels_are_templates_never_raw_paths(settings, sample_chunks):
     assert 'route="unmatched"' in text
 
 
+def test_made_up_names_and_methods_never_become_metric_labels(settings, sample_chunks):
+    with _app(settings, sample_chunks) as client:
+        client.get("/api/v1/samples/probe-1")
+        client.get("/api/v1/samples/probe-2/probe-3/probe-4")
+        client.get("/samples/samples/probe-5")
+        client.request("PROBE6", "/api/v1/health")
+        client.request("PROBE7", "/probe-8")
+        text = client.get("/api/v1/metrics").text
+    assert "probe" not in text.lower()
+    for path in ("/api/v1/samples/{name}", "/samples/{name}"):
+        assert f'{{method="GET",route="{path}",status="404"}}' in text
+    assert '{method="other",route="/api/v1/health",status="405"}' in text
+
+
 def test_metrics_need_the_operator_on_the_demo(settings, sample_chunks):
     with _app(settings, sample_chunks, demo_mode=True, api_auth_token="op") as client:
         assert client.get("/api/v1/metrics").status_code == 401
