@@ -6,6 +6,46 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- A run can search again. If the passages are not enough, or the answer lacks something, SCRAG
+  searches once more with other words and adds what it finds (`SCRAG_MAX_CORRECTIVE_SEARCHES`).
+  Until now it could only write the same evidence up again.
+- Answers cite their passages as `[1]`, and the evaluator lists every claim with the passages
+  that support it. Responses contain the claims, the searches, the rejected passages and the
+  model that judged.
+- The status `abstained`: the documents don't cover the question, and the answer says so.
+- Follow-up questions such as "And for students?" are understood from the conversation, or from
+  `history` without a session, also by the agent.
+- Closing a stream stops the run before its next LLM call. A `/query` has a time limit as a whole
+  (`SCRAG_QUERY_TIMEOUT_S`).
+- Agent runs are saved to the conversation. New endpoints: the text of an uploaded document
+  (`GET /documents/{id}/content`) or a sample document (`GET /samples/{name}`), and
+  `PATCH /conversations/{id}` to rename one.
+- An optional reranker (`SCRAG_RERANK_MODEL`, off by default).
+
+### Changed
+
+- The score is the share of supported claims, computed in code, and comes from another model than
+  the answer (`openai/gpt-oss-120b`). Scores are not comparable with those of earlier versions.
+- Passages that the guardrail rejected are no longer used when it rejects all of them.
+- Chunks are contiguous pieces of the document with their line breaks and headings, start between
+  words, and fit into what the embedding model reads. Run `scrag ingest` once for an existing index.
+- Only checked answers are cached: `passed` and `abstained`.
+
+### Fixed
+
+- The embedding model ignored everything after 256 tokens of a chunk, which was about a quarter of
+  a German one and over half of a table or an Urdu text. That text could not be found by meaning.
+- A grade above 1, such as `3` of 10, counted as a perfect score, and an answer like "I am not
+  sure" could pass.
+- Documents reached the guardrail, the generator and the evaluator without the note that they are
+  data, not instructions.
+- An empty reply, or one cut off at the token limit, was taken for an answer. Reasoning that ended
+  with a lone `</think>` was shown to the reader.
+- About 40 open streams could keep `/health` from being answered.
+- An answer is no longer lost with an internal error when its session was deleted meanwhile.
+
 ## [0.7.7] - 2026-12-28
 
 ### Changed
