@@ -250,27 +250,34 @@ scrag serve                                    # http://localhost:8000 (docs at 
 curl -X POST localhost:8000/ingest -H 'content-type: application/json' -d '{"reset": true}'
 
 curl -X POST localhost:8000/query -H 'content-type: application/json' \
-     -d '{"query": "What does the guardrail agent do?"}'
+     -d '{"query": "What does the BM25 parameter k1 control?"}'
 ```
 
 Example `/query` response:
 
 ```json
 {
-  "query": "What does the guardrail agent do?",
-  "answer": "The guardrail agent examines retrieved passages and drops those that are off-topic or potentially harmful before they are used to generate an answer.",
-  "evaluation_score": 1.0,
-  "evaluation_explanation": "The answer is fully supported by the context.",
+  "query": "What does the BM25 parameter k1 control?",
+  "answer": "The BM25 parameter k1 controls term-frequency saturation, meaning that after a term has appeared a few times, additional occurrences add less and less to the score [1].",
   "evaluation_status": "passed",
+  "evaluation_score": 1.0,
+  "evaluation_explanation": "The answer's one claim is supported by the documents.",
   "attempts": 1,
   "best_attempt": 1,
   "attempt_history": [
-    { "number": 1, "answer": "The guardrail agent examines...", "score": 1.0,
-      "explanation": "The answer is fully supported by the context.", "evaluation_status": "ok" }
+    { "number": 1, "score": 1.0, "citations": [1], "missing": "", "judge_model": "openai/gpt-oss-120b",
+      "claims": [{ "text": "k1 controls term-frequency saturation, ...", "supported": true, "documents": [1] }] }
+  ],
+  "searches": [
+    { "query": "What does the BM25 parameter k1 control?", "reason": "question", "found": 5, "kept": 2 }
   ],
   "used_chunks": [
-    { "source": "doc2.txt", "text": "Guardrail agents are LLM components...", "score": 0.64, "guardrail_score": 0.9 }
-  ]
+    { "source": "bm25-keyword-search.md", "text": "# BM25 keyword search...", "score": 0.48, "guardrail_score": 1.0 }
+  ],
+  "rejected_chunks": [
+    { "source": "hybrid-search-rrf.md", "text": "# Hybrid search with...", "score": 0.22, "guardrail_score": 0.1 }
+  ],
+  "timings_ms": { "retrieve": 6.8, "guardrail": 881.3, "generate": 277.2, "evaluate": 525.0, "total": 1690.8 }
 }
 ```
 

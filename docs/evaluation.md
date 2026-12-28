@@ -309,22 +309,21 @@ retrieval requests, and reads the cgroup counters. First recorded run
 ## Recorded demo answers
 
 `scripts/record_samples.py` ran the full pipeline live for the 8 demo sample
-questions on 2026-11-10:
-- model: `qwen/qwen3.8-27b`;
-- retrieval: hybrid, top_k = 3;
-- guardrail: batched.
+questions on 2026-12-28:
+- generator and guardrail `qwen/qwen3.8-27b`, evaluator `openai/gpt-oss-120b`;
+- retrieval: hybrid, top_k = 5.
 
-All 8 runs passed evaluation on the first attempt (judge score 1.0), so these
-recordings don't exercise self-correction. Live queries show the attempt
-timeline whenever a retry happens.
+All 8 runs passed on the first attempt: 32 claims, each with a passage that
+supports it. So these recordings don't exercise self-correction. Live queries
+show every draft and every search whenever a correction happens.
 
 ## Limitations
 
 - The corpus and golden set are small and were written by the same author,
   which makes the absolute numbers optimistic. The comparison between modes
   on identical data is what matters.
-- The evaluator is an LLM judge. Its scores are heuristic signals, and the same
-  model family also generates the answers (self-preference bias).
+- The evaluator is an LLM judge. Its scores are heuristic signals. Since 0.8.0 it
+  is another model than the generator, unless a fallback has to answer.
 - Answer-level evaluation (`--answers`) was not run on the full golden set,
   because it would not fit in a day: the 8-question sample above used 63.7k
   tokens over its four configurations, so all 60 questions would need about
