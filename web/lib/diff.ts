@@ -1,4 +1,4 @@
-// What changed between two drafts of an answer, word by word.
+// What changed between two drafts of an answer.
 
 export interface Change {
   kind: "same" | "removed" | "added";
@@ -26,24 +26,47 @@ export function diffWords(before: string, after: string): Change[] {
       longest[i]![j] = same(i, j) ? longest[i + 1]![j + 1]! + 1 : Math.max(longest[i + 1]![j]!, longest[i]![j + 1]!);
     }
   }
+  const steps: { before: string; after: string }[] = []; // both sides of a word in common, one of any other
+  for (let i = 0, j = 0; i < a.length || j < b.length; ) {
+    if (i < a.length && j < b.length && same(i, j)) steps.push({ before: a[i++]!, after: b[j++]! });
+    else if (i < a.length && (j === b.length || longest[i + 1]![j]! >= longest[i]![j + 1]!)) {
+      steps.push({ before: a[i++]!, after: "" });
+    } else steps.push({ before: "", after: b[j++]! });
+  }
+  return inPhrases(steps);
+}
+
+const MIN_SAME = 3; // words
+
+/**
+ * A word or two in common between two changes, such as "the", say nothing: they count as
+ * changed too, so that whole phrases go and come instead of single words.
+ */
+function inPhrases(steps: { before: string; after: string }[]): Change[] {
   const changes: Change[] = [];
-  const add = (kind: Change["kind"], text: string) => {
-    const last = changes[changes.length - 1];
-    if (last?.kind === kind) last.text += text;
-    else changes.push({ kind, text });
+  let removed = "";
+  let added = "";
+  const flush = () => {
+    if (removed) changes.push({ kind: "removed", text: removed });
+    if (added) changes.push({ kind: "added", text: added });
+    removed = added = "";
   };
-  let i = 0;
-  let j = 0;
-  while (i < a.length || j < b.length) {
-    if (i < a.length && j < b.length && same(i, j)) {
-      add("same", b[j]!);
-      i += 1;
-      j += 1;
-    } else if (i < a.length && (j === b.length || longest[i + 1]![j]! >= longest[i]![j + 1]!)) {
-      add("removed", a[i++]!);
+  for (let i = 0; i < steps.length; ) {
+    let end = i;
+    while (end < steps.length && steps[end]!.before && steps[end]!.after) end++;
+    const atEdge = i === 0 || end === steps.length;
+    if (end > i && (atEdge || end - i >= MIN_SAME)) {
+      flush();
+      changes.push({ kind: "same", text: steps.slice(i, end).map((step) => step.after).join("") });
+      i = end;
     } else {
-      add("added", b[j++]!);
+      const to = Math.max(end, i + 1);
+      for (; i < to; i++) {
+        removed += steps[i]!.before;
+        added += steps[i]!.after;
+      }
     }
   }
+  flush();
   return changes;
 }

@@ -134,7 +134,7 @@ test("Run live repeats the turn's own mode and documents, whatever the composer 
   const ui = new Workspace(page);
   await ui.open();
   const turn = await ui.ask(HYBRID);
-  await page.getByText("Agent", { exact: true }).click();
+  await ui.setMode("Agent");
   await expect(turn).toContainText("4 of 4 claims supported"); // changing the mode leaves it alone
   await ui.turn(HYBRID).first().getByRole("button", { name: "Run live" }).click();
   await expect(page.getByRole("article")).toHaveCount(2);
@@ -147,7 +147,7 @@ test("Run live repeats the turn's own mode and documents, whatever the composer 
 test("Search only lists passages without a live run", async ({ page, api }) => {
   const ui = new Workspace(page);
   await ui.open();
-  await page.getByText("Search only", { exact: true }).click();
+  await ui.setMode("Search only");
   const turn = await ui.ask(HYBRID);
   await expect(turn).toContainText("5 passages, best match first");
   expect(api.live.remaining).toBe(24);
@@ -158,7 +158,7 @@ test("Search only lists passages without a live run", async ({ page, api }) => {
 test("the agent shows its plan, its tools and what it checked", async ({ page, api }) => {
   const ui = new Workspace(page);
   await ui.open();
-  await page.getByText("Agent", { exact: true }).click();
+  await ui.setMode("Agent");
   const release = api.holdAt("synthesize");
   await ui.send(CALCULATION);
   const turn = ui.turn(CALCULATION);
@@ -177,7 +177,7 @@ test("an agent run that changes something waits for approval", async ({ page, ap
   api.demoMode = false;
   const ui = new Workspace(page);
   await ui.open();
-  await page.getByText("Agent", { exact: true }).click();
+  await ui.setMode("Agent");
   const turn = await ui.ask(REINDEX);
   await expect(turn).toContainText("The agent needs approval");
   await turn.getByRole("button", { name: "Show the plan" }).click();

@@ -6,7 +6,7 @@ import { readPreference, writePreference } from "@/lib/preferences";
 import { Composer, ServerStatus } from "./composer";
 import { Modal } from "./dialogs";
 import { downloadText } from "./download";
-import { LeftPanelIcon, MenuIcon, RightPanelIcon } from "./icons";
+import { DownloadIcon, LeftPanelIcon, MenuIcon, RightPanelIcon } from "./icons";
 import { InspectorPanel } from "./inspector";
 import { LeftPanel } from "./left-panel";
 import { ThreadView } from "./thread";
@@ -60,7 +60,7 @@ export function Workspace() {
       )}
 
       <main className="flex min-w-0 flex-1 flex-col bg-sheet">
-        <header className="flex h-12 shrink-0 items-center gap-1 border-b border-rule pl-2 pr-2 max-md:h-14 lg:pl-4">
+        <header className="@container flex h-12 shrink-0 items-center gap-1 border-b border-rule pl-2 pr-2 max-md:h-14 lg:pl-4">
           <IconButton
             ref={menu}
             label={wide ? "Show conversations and documents" : "Open menu"}
@@ -78,9 +78,11 @@ export function Workspace() {
               type="button"
               onClick={() => downloadText(markdownFilename(active.title), threadToMarkdown(active))}
               title="Save the whole conversation as a Markdown file"
-              className={`${buttonClass.quiet} max-sm:hidden`}
+              aria-label="Export conversation"
+              className={`${buttonClass.quiet} max-md:min-w-11 max-md:justify-center`}
             >
-              Export conversation
+              <DownloadIcon className="@xl:hidden" />
+              <span className="hidden @xl:inline">Export conversation</span>
             </button>
           )}
           {!(inspector.open === null && roomy) && !(inspector.open && roomy) && (

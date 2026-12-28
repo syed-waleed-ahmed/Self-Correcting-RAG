@@ -14,6 +14,15 @@ test("shows the words that went and came, and keeps both texts whole", () => {
   assert.deepEqual(changes[0], { kind: "same", text: "The fee is " });
 });
 
+test("a word in common between two changes doesn't cut the phrase in two", () => {
+  const changes = diffWords("It uses k = 60, the value of the paper.", "It uses k = 60 [2]. That is the common one.");
+  assert.deepEqual(changes, [
+    { kind: "same", text: "It uses k = " },
+    { kind: "removed", text: "60, the value of the paper." },
+    { kind: "added", text: "60 [2]. That is the common one." },
+  ]);
+});
+
 test("equal and empty texts", () => {
   assert.deepEqual(diffWords("same text", "same text"), [{ kind: "same", text: "same text" }]);
   assert.deepEqual(diffWords("", ""), []);

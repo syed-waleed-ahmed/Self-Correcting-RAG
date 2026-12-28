@@ -103,6 +103,12 @@ export const ChevronIcon = (props: IconProps) => (
   </Icon>
 );
 
+export const DownloadIcon = (props: IconProps) => (
+  <Icon {...props}>
+    <path d="M8 2.5v7.5M4.75 7L8 10.25 11.25 7M3 13.5h10" />
+  </Icon>
+);
+
 export const StopIcon = (props: IconProps) => (
   <Icon {...props}>
     <path d="M4.5 4.5h7v7h-7z" fill="currentColor" />

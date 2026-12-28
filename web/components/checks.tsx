@@ -265,9 +265,9 @@ function Diff({ before, after }: { before: string; after: string }) {
         change.kind === "same" ? (
           <Fragment key={i}>{change.text}</Fragment>
         ) : change.kind === "removed" ? (
-          <del key={i} className="text-pencil decoration-mark">
-            {change.text}
-          </del>
+          <Fragment key={i}>
+            <del className="text-pencil decoration-mark">{change.text.trim()}</del>{" "}
+          </Fragment>
         ) : (
           <ins key={i} className="bg-notice-tint no-underline">
             {change.text}

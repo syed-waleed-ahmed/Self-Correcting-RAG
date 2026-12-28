@@ -54,6 +54,13 @@ export class Workspace {
     return this.page.getByRole("article", { name: question, exact: true });
   }
 
+  /** The buttons for the mode are a list where there is no room for them. */
+  async setMode(mode: "Auto" | "Search only" | "Agent"): Promise<void> {
+    const list = this.page.getByRole("combobox", { name: "Mode" });
+    if (await list.isVisible()) await list.selectOption(mode);
+    else await this.page.getByText(mode, { exact: true }).click();
+  }
+
   async send(question: string): Promise<void> {
     await this.question.fill(question);
     await this.question.press("Enter");

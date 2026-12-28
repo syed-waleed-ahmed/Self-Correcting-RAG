@@ -89,11 +89,15 @@ export function Markdown({
                 <table className="border-b border-rule text-left text-base">
                   <thead>
                     <tr className="border-b border-ink">
-                      {block.header.map((cell, j) => (
-                        <th key={j} scope="col" className="py-1.5 pr-5 font-semibold">
-                          {inline(cell, cite)}
-                        </th>
-                      ))}
+                      {block.header.map((cell, j) =>
+                        cell.length === 0 ? (
+                          <td key={j} /> // the corner above the row names
+                        ) : (
+                          <th key={j} scope="col" className="py-1.5 pr-5 font-semibold">
+                            {inline(cell, cite)}
+                          </th>
+                        ),
+                      )}
                     </tr>
                   </thead>
                   <tbody>

@@ -14,6 +14,10 @@ import { useWorkspace } from "./workspace-state";
 const AGENT_MAX_CHARS = 1000; // of a task, whatever the server's own limit for questions is
 const MAX_HEIGHT = 200;
 
+// Only as wide as what is chosen, where the browser can do that.
+const SELECT =
+  "h-7.5 rounded-[5px] border border-line bg-sheet px-1.5 font-medium text-ink [field-sizing:content] max-md:h-11.5 pointer-coarse:h-11.5";
+
 export function Composer() {
   const { demo } = useApp();
   const { draft, setDraft, mode, setMode, scope, setScope, ask, stop, active, documents } = useWorkspace();
@@ -24,6 +28,18 @@ export function Composer() {
   const length = draft.trim().length;
   const hasDocuments = Boolean(documents?.length);
   const sendable = length > 0 && length <= limit && !busy && !(active && !active.loaded);
+
+  const cost = demo?.demo_mode ? `; uses ${demo.limits.agent_budget_cost ?? 2} live runs` : "";
+  const modes = [
+    { value: "auto" as const, label: "Auto", hint: "An answer whose claims are checked against the documents" },
+    { value: "search" as const, label: "Search only", hint: "The passages themselves, without a language model" },
+    {
+      value: "agent" as const,
+      label: "Agent",
+      hint: `Plans several searches and can calculate${cost}`,
+      disabled: demo?.features?.agent === false,
+    },
+  ];
 
   useLayoutEffect(() => {
     const area = box.current;
@@ -46,7 +62,7 @@ export function Composer() {
       }}
       className="mx-auto w-full max-w-[46rem] px-4 pb-3 pt-3 sm:px-6"
     >
-      <div className="grid grid-cols-[minmax(0,1fr)_auto] rounded-[8px] border border-line bg-sheet has-[textarea:focus-visible]:border-ink has-[textarea:focus-visible]:outline-1 has-[textarea:focus-visible]:outline-ink">
+      <div className="@container rounded-[8px] border border-line bg-sheet has-[textarea:focus-visible]:border-ink has-[textarea:focus-visible]:outline-1 has-[textarea:focus-visible]:outline-ink">
         <label htmlFor="question" className="sr-only">
           {mode === "agent" ? "Task for the agent" : mode === "search" ? "What to search for" : "Question"}
         </label>
@@ -73,25 +89,25 @@ export function Composer() {
                   ? "Ask a follow-up or something else"
                   : `Ask about ${scope === "samples" ? "the sample documents" : "your documents"}`
           }
-          className="block w-full resize-none bg-transparent px-3.5 py-3 text-base leading-6 outline-none placeholder:text-muted md:col-span-2"
+          className="block w-full resize-none bg-transparent px-3.5 py-3 text-base leading-6 outline-none placeholder:text-muted"
         />
-        <div className="col-span-2 row-start-2 flex min-w-0 flex-wrap items-center gap-2 px-2 pb-2 md:col-span-1">
-          <Choice<Mode>
-            label="Mode"
-            name="mode"
+        <div className="flex items-center gap-2 px-2 pb-2">
+          <div className="hidden shrink-0 @lg:block">
+            <Choice<Mode> label="Mode" name="mode" value={mode} onChange={setMode} options={modes} />
+          </div>
+          {/* In a narrow column the same choice has to fit beside the others. */}
+          <select
+            aria-label="Mode"
             value={mode}
-            onChange={setMode}
-            options={[
-              { value: "auto", label: "Auto", hint: "An answer whose claims are checked against the documents" },
-              { value: "search", label: "Search only", hint: "The passages themselves, without a language model" },
-              {
-                value: "agent",
-                label: "Agent",
-                hint: `Plans several searches and can calculate${demo?.demo_mode ? `; uses ${demo.limits.agent_budget_cost ?? 2} live runs` : ""}`,
-                disabled: demo?.features?.agent === false,
-              },
-            ]}
-          />
+            onChange={(event) => setMode(event.target.value as Mode)}
+            className={`${SELECT} shrink-0 @lg:hidden`}
+          >
+            {modes.map(({ value, label, disabled }) => (
+              <option key={value} value={value} disabled={disabled}>
+                {label}
+              </option>
+            ))}
+          </select>
           <label className="sr-only" htmlFor="scope">
             Documents to search
           </label>
@@ -100,7 +116,7 @@ export function Composer() {
             value={scope}
             onChange={(event) => setScope(event.target.value as Scope)}
             title={hasDocuments ? undefined : "Add your own documents to search them"}
-            className="h-[1.875rem] min-w-0 max-w-44 truncate rounded-[5px] border border-line bg-sheet px-1.5 font-medium text-ink max-md:h-[2.875rem] pointer-coarse:h-[2.875rem]"
+            className={`${SELECT} min-w-0 truncate`}
           >
             <option value="samples">{SCOPE_NAME.samples}</option>
             <option value="session" disabled={!hasDocuments}>
@@ -112,26 +128,26 @@ export function Composer() {
             </option>
           </select>
           {length > limit * 0.8 && (
-            <span className={`text-note tabular-nums ${length > limit ? "font-medium text-error" : "text-muted"}`}>
-              {length} of {limit} characters
+            <span className={`shrink-0 text-note tabular-nums ${length > limit ? "font-medium text-error" : "text-muted"}`}>
+              {length} of {limit}
             </span>
           )}
-        </div>
-        <div className="col-start-2 row-start-1 flex items-end self-end p-2 md:row-start-2 md:pt-0">
+          <span className="flex-1" />
           {busy ? (
-            <button type="button" onClick={() => stop(running!.id)} className={`${buttonClass.secondary} md:h-[1.875rem]`}>
+            <button type="button" onClick={() => stop(running!.id)} className={`${buttonClass.secondary} h-7.5!`}>
               <StopIcon className="h-3.5 w-3.5" />
               Stop
             </button>
           ) : (
-            <button type="submit" disabled={!sendable} className={`${buttonClass.primary} md:h-[1.875rem]`}>
+            <button type="submit" disabled={!sendable} className={`${buttonClass.primary} h-7.5!`}>
               {mode === "agent" ? "Run" : mode === "search" ? "Search" : "Ask"}
             </button>
           )}
         </div>
       </div>
       <p id="composer-note" className="mt-2 text-note text-muted">
-        Questions and passages go to the model provider (Groq), so leave out personal data.
+        <span className="max-sm:hidden">Questions and passages are processed by the model provider</span>
+        <span className="sm:hidden">Processed by</span> Groq. Leave out personal data.
       </p>
     </form>
   );
