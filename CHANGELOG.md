@@ -43,7 +43,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   data, not instructions.
 - An empty reply, or one cut off at the token limit, was taken for an answer. Reasoning that ended
   with a lone `</think>` was shown to the reader.
-- About 40 open streams could keep `/health` from being answered.
+- About 40 open streams or slow requests could keep `/health` from being answered.
+- HTML files keep the text after their last tag, and the words of neighbouring blocks such as
+  `article` and `main` no longer run together.
+- An index records its embedding model. One made with another model is refused instead of returning
+  wrong results, and `scrag ingest --no-reset` no longer overwrites an index that it can't load.
+- Rate limits read every `X-Forwarded-For` line, count an IPv6 client by its /64 network, and can't
+  be avoided with made-up addresses.
+- Input with `NaN`, half a Unicode character or very deep nesting gets a 422 instead of a 500, and
+  half a character written by a model no longer breaks the response.
+- Clients can no longer create metric labels with invented methods.
+- The web UI can read `Retry-After` from another origin.
 - An answer is no longer lost with an internal error when its session was deleted meanwhile.
 
 ## [0.7.7] - 2026-12-28

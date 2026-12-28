@@ -142,10 +142,6 @@ class Container:
         if not self.ingest_lock.acquire(blocking=False):
             raise IngestInProgressError()
         try:
-            if not reset:
-                # Upsert against the newest persisted index, not a stale copy
-                # (another worker may have ingested since this one loaded).
-                self.refresh_index()
             return ingest(
                 embedder=self.embedder,
                 store=self.store,

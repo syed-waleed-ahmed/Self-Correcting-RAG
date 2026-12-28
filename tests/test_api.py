@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
+
+from anyio.to_thread import current_default_thread_limiter
 from fastapi.testclient import TestClient
 
 from scrag.api import create_app
@@ -22,6 +25,20 @@ def test_health(settings):
     assert body["status"] == "ok"
     assert body["llm_configured"] is True
     assert body["vector_backend"] == "numpy"
+
+
+def test_health_answers_while_slow_requests_hold_every_thread(settings):
+    with _client(settings) as client, ThreadPoolExecutor() as pool:
+        assert client.portal is not None
+        limiter = client.portal.call(current_default_thread_limiter)
+        requests = [object() for _ in range(int(limiter.total_tokens))]
+        for slow in requests:
+            client.portal.call(limiter.acquire_on_behalf_of_nowait, slow)
+        try:
+            assert pool.submit(client.get, "/health").result(timeout=5).status_code == 200
+        finally:
+            for slow in requests:
+                client.portal.call(limiter.release_on_behalf_of, slow)
 
 
 def test_query_returns_answer(settings, sample_chunks):

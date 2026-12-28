@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ipaddress
 import secrets
 from typing import TYPE_CHECKING
 
@@ -87,24 +88,48 @@ def require_operator(request: Request) -> None:
         raise ForbiddenError("operator endpoint called without operator credentials on the demo")
 
 
-def client_address(scope: Scope, header: str | None, hops: int) -> str:
-    """The client IP of an ASGI request, read from a trusted proxy header if configured.
+def _address_key(value: str) -> str | None:
+    """``value`` as one client, or None if it is not an IP address.
 
-    With a header, the address ``hops`` from the right is used: the one the
-    trusted proxy appended, which clients cannot spoof.
+    That is an IPv4 address, or the /64 of an IPv6 one: a single connection usually gets
+    a whole /64, and can take a new address in it for every request.
+    """
+    host = value.strip()
+    if host.startswith("["):  # some proxies add the port: [2001:db8::1]:443
+        host = host[1:].partition("]")[0]
+    elif host.count(":") == 1:  # 203.0.113.9:443
+        host = host.partition(":")[0]
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        return None
+    if isinstance(address, ipaddress.IPv4Address):
+        return str(address)
+    if (mapped := address.ipv4_mapped) is not None:
+        return str(mapped)
+    return str(ipaddress.IPv6Network((int(address), 64), strict=False))
+
+
+def client_address(scope: Scope, header: str | None, hops: int) -> str:
+    """The client of an ASGI request as the key for its limits: an IP address or IPv6 /64.
+
+    With a trusted proxy header configured, the address ``hops`` from the right is used:
+    the one the trusted proxy appended, which clients cannot spoof. A proxy may append it
+    as a header line of its own, so all lines count. Where no address stands there, the
+    peer is used, so that made-up values share one key instead of each being a new client.
     """
     if header:
         name = header.lower().encode("latin-1")
-        value = next((v.decode("latin-1") for k, v in scope.get("headers", ()) if k == name), "")
-        addresses = [part.strip() for part in value.split(",") if part.strip()]
-        if len(addresses) >= hops:
-            return addresses[-hops]
+        lines = (v.decode("latin-1") for k, v in scope.get("headers", ()) if k == name)
+        addresses = [part for line in lines for part in line.split(",") if part.strip()]
+        if len(addresses) >= hops and (key := _address_key(addresses[-hops])):
+            return key
     client = scope.get("client")
-    return str(client[0]) if client else "unknown"
+    return (_address_key(str(client[0])) if client else None) or "unknown"
 
 
 def client_key(request: Request) -> str:
-    """Rate-limit key: the client IP, read from a trusted proxy header if configured."""
+    """Rate-limit key: see :func:`client_address`."""
     settings = get_container(request).settings
     return client_address(request.scope, settings.forwarded_ip_header, settings.forwarded_ip_hops)
 

@@ -277,9 +277,10 @@ def _save_turn(
 
 
 @router.get("/health", response_model=HealthResponse, tags=["ops"])
-def health(request: Request) -> HealthResponse:
+async def health(request: Request) -> HealthResponse:
     # Liveness only: deliberately no index reload, database query or other I/O
-    # here, so a slow dependency can never fail a container health check.
+    # here, so a slow dependency can never fail a container health check. Async,
+    # so that it needs none of the pool's threads, which slow requests can use up.
     c = get_container(request)
     return HealthResponse(
         status="ok",

@@ -514,6 +514,23 @@ def test_api_an_agent_run_is_part_of_the_conversation(settings, database):
     assert shown["standalone_question"] == "What does the guardrail filter?"
 
 
+@pytest.mark.parametrize(("path", "field"), [("query", "query"), ("agent/run", "task")])
+def test_api_a_question_with_a_nul_character_is_saved(
+    settings, sample_chunks, database, path, field
+):
+    # Postgres refuses it in text and in JSON, and the metadata of an answer repeats the question.
+    client, _ = _app(settings, samples=sample_chunks)
+    with client:
+        me = _session(client)
+        asked = client.post(f"/api/v1/{path}", headers=me, json={field: "what is\x00 rag"})
+        assert asked.status_code == 200, asked.text
+        assert asked.json()["history_saved"] is True
+        saved = client.get(f"/api/v1/conversations/{asked.json()['conversation_id']}", headers=me)
+    question, answer = saved.json()["messages"]
+    assert question["content"] == "what is rag" and answer["content"] == asked.json()["answer"]
+    assert answer["metadata"]["scope"] == "samples"
+
+
 def test_api_an_answer_survives_the_deletion_of_its_session(settings, database):
     client, container = _app(settings)
     with client:

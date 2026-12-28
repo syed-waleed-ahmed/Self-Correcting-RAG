@@ -33,8 +33,8 @@ class NumpyVectorStore(PersistentVectorStore):
     backend = "numpy"
     legacy_files = ("vectors.npy", "chunks.jsonl")
 
-    def __init__(self, dim: int, path: Path | str) -> None:
-        super().__init__(dim, path)
+    def __init__(self, dim: int, path: Path | str, embedding_model: str | None = None) -> None:
+        super().__init__(dim, path, embedding_model)
         self._state: _State = (self._empty(), (), 0)
 
     def __len__(self) -> int:

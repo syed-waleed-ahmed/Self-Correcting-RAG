@@ -1,29 +1,30 @@
 {
   "golden": "data/eval/golden.jsonl",
-  "index_size": 29,
+  "index_size": 30,
   "retrieval_dense": {
     "mode": "dense",
     "k": 5,
     "questions": 60,
-    "recall_at_k": 0.9667,
-    "hit_rate_at_k": 0.9833,
-    "mrr": 0.9431,
-    "ndcg_at_k": 0.939,
-    "mean_latency_ms": 9.15,
+    "recall_at_k": 0.9917,
+    "hit_rate_at_k": 1.0,
+    "mrr": 0.95,
+    "ndcg_at_k": 0.9542,
+    "mean_latency_ms": 18.18,
+    "without_answer": 0,
     "by_kind": {
       "lexical": {
         "questions": 25,
-        "recall_at_k": 0.96,
-        "hit_rate_at_k": 0.96,
-        "mrr": 0.8833,
-        "ndcg_at_k": 0.9025
+        "recall_at_k": 1.0,
+        "hit_rate_at_k": 1.0,
+        "mrr": 0.9,
+        "ndcg_at_k": 0.9252
       },
       "semantic": {
         "questions": 35,
-        "recall_at_k": 0.9714,
+        "recall_at_k": 0.9857,
         "hit_rate_at_k": 1.0,
         "mrr": 0.9857,
-        "ndcg_at_k": 0.9651
+        "ndcg_at_k": 0.9749
       }
     },
     "per_question": [
@@ -35,7 +36,6 @@
           "doc1.txt",
           "hallucination.md",
           "reranking.md",
-          "scrag-architecture.md",
           "evaluation-metrics.md"
         ],
         "relevant_sources": [
@@ -45,7 +45,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 11.68
+        "latency_ms": 73.97
       },
       {
         "id": "q02",
@@ -55,8 +55,7 @@
           "doc2.txt",
           "reranking.md",
           "scrag-architecture.md",
-          "doc3.txt",
-          "hallucination.md"
+          "hybrid-search-rrf.md"
         ],
         "relevant_sources": [
           "doc2.txt",
@@ -67,7 +66,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 10.66
+        "latency_ms": 5.29
       },
       {
         "id": "q03",
@@ -76,8 +75,9 @@
         "retrieved_sources": [
           "doc3.txt",
           "scrag-architecture.md",
+          "scrag-api.md",
           "hallucination.md",
-          "scrag-api.md"
+          "prompt-injection.md"
         ],
         "relevant_sources": [
           "doc3.txt",
@@ -87,7 +87,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 8.69
+        "latency_ms": 34.31
       },
       {
         "id": "q04",
@@ -97,7 +97,7 @@
           "doc3.txt",
           "scrag-architecture.md",
           "hallucination.md",
-          "evaluation-metrics.md"
+          "llm-as-judge.md"
         ],
         "relevant_sources": [
           "doc3.txt",
@@ -107,7 +107,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 9.3
+        "latency_ms": 14.64
       },
       {
         "id": "q05",
@@ -126,7 +126,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 7.45
+        "latency_ms": 27.07
       },
       {
         "id": "q06",
@@ -144,7 +144,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 8.15
+        "latency_ms": 15.4
       },
       {
         "id": "q07",
@@ -153,8 +153,8 @@
         "retrieved_sources": [
           "embeddings.md",
           "vector-search.md",
-          "bm25-keyword-search.md",
-          "hybrid-search-rrf.md"
+          "chunking.md",
+          "evaluation-metrics.md"
         ],
         "relevant_sources": [
           "embeddings.md"
@@ -163,7 +163,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 9.61
+        "latency_ms": 27.31
       },
       {
         "id": "q08",
@@ -172,8 +172,8 @@
         "retrieved_sources": [
           "embeddings.md",
           "free-tier-deployment.md",
-          "reranking.md",
-          "chunking.md"
+          "chunking.md",
+          "reranking.md"
         ],
         "relevant_sources": [
           "embeddings.md",
@@ -183,7 +183,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 8.72
+        "latency_ms": 10.89
       },
       {
         "id": "q09",
@@ -192,7 +192,7 @@
         "retrieved_sources": [
           "embeddings.md",
           "scrag-architecture.md",
-          "bm25-keyword-search.md",
+          "chunking.md",
           "free-tier-deployment.md"
         ],
         "relevant_sources": [
@@ -202,7 +202,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 8.8
+        "latency_ms": 25.14
       },
       {
         "id": "q10",
@@ -212,7 +212,7 @@
           "embeddings.md",
           "reranking.md",
           "scrag-architecture.md",
-          "free-tier-deployment.md"
+          "chunking.md"
         ],
         "relevant_sources": [
           "bm25-keyword-search.md",
@@ -222,7 +222,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 0.6131471927654584,
-        "latency_ms": 7.78
+        "latency_ms": 8.63
       },
       {
         "id": "q11",
@@ -231,7 +231,7 @@
         "retrieved_sources": [
           "vector-search.md",
           "embeddings.md",
-          "bm25-keyword-search.md"
+          "hybrid-search-rrf.md"
         ],
         "relevant_sources": [
           "vector-search.md"
@@ -240,7 +240,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 9.04
+        "latency_ms": 25.8
       },
       {
         "id": "q12",
@@ -260,7 +260,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 7.14
+        "latency_ms": 13.0
       },
       {
         "id": "q13",
@@ -269,8 +269,8 @@
         "retrieved_sources": [
           "vector-search.md",
           "scrag-api.md",
-          "chunking.md",
-          "hybrid-search-rrf.md"
+          "embeddings.md",
+          "scrag-architecture.md"
         ],
         "relevant_sources": [
           "vector-search.md"
@@ -279,7 +279,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 7.21
+        "latency_ms": 26.03
       },
       {
         "id": "q14",
@@ -288,7 +288,8 @@
         "retrieved_sources": [
           "vector-search.md",
           "reranking.md",
-          "hybrid-search-rrf.md"
+          "hybrid-search-rrf.md",
+          "embeddings.md"
         ],
         "relevant_sources": [
           "vector-search.md"
@@ -297,7 +298,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 7.05
+        "latency_ms": 9.07
       },
       {
         "id": "q15",
@@ -315,7 +316,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 6.65
+        "latency_ms": 6.27
       },
       {
         "id": "q16",
@@ -324,7 +325,7 @@
         "retrieved_sources": [
           "bm25-keyword-search.md",
           "chunking.md",
-          "hybrid-search-rrf.md"
+          "scrag-architecture.md"
         ],
         "relevant_sources": [
           "bm25-keyword-search.md"
@@ -333,7 +334,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 10.41
+        "latency_ms": 45.97
       },
       {
         "id": "q17",
@@ -352,15 +353,15 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 9.6
+        "latency_ms": 7.76
       },
       {
         "id": "q18",
         "kind": "semantic",
         "question": "Why is it hard to merge cosine similarities with BM25 scores directly?",
         "retrieved_sources": [
-          "bm25-keyword-search.md",
           "hybrid-search-rrf.md",
+          "bm25-keyword-search.md",
           "reranking.md"
         ],
         "relevant_sources": [
@@ -368,9 +369,9 @@
         ],
         "recall": 1.0,
         "hit": 1.0,
-        "rr": 0.5,
-        "ndcg": 0.6309297535714575,
-        "latency_ms": 9.16
+        "rr": 1.0,
+        "ndcg": 1.0,
+        "latency_ms": 40.02
       },
       {
         "id": "q19",
@@ -388,7 +389,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 8.84
+        "latency_ms": 33.93
       },
       {
         "id": "q20",
@@ -396,9 +397,8 @@
         "question": "Who wrote the original RRF paper?",
         "retrieved_sources": [
           "hybrid-search-rrf.md",
-          "evaluation-metrics.md",
           "doc1.txt",
-          "vector-search.md",
+          "evaluation-metrics.md",
           "bm25-keyword-search.md"
         ],
         "relevant_sources": [
@@ -408,7 +408,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 7.98
+        "latency_ms": 5.4
       },
       {
         "id": "q21",
@@ -417,8 +417,8 @@
         "retrieved_sources": [
           "reranking.md",
           "embeddings.md",
-          "scrag-architecture.md",
-          "hybrid-search-rrf.md"
+          "hybrid-search-rrf.md",
+          "chunking.md"
         ],
         "relevant_sources": [
           "reranking.md"
@@ -427,7 +427,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 9.89
+        "latency_ms": 11.5
       },
       {
         "id": "q22",
@@ -436,7 +436,7 @@
         "retrieved_sources": [
           "reranking.md",
           "hybrid-search-rrf.md",
-          "evaluation-metrics.md",
+          "bm25-keyword-search.md",
           "vector-search.md"
         ],
         "relevant_sources": [
@@ -446,7 +446,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 8.89
+        "latency_ms": 48.93
       },
       {
         "id": "q23",
@@ -466,7 +466,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 9.61
+        "latency_ms": 8.84
       },
       {
         "id": "q24",
@@ -477,7 +477,7 @@
           "doc1.txt",
           "prompt-injection.md",
           "scrag-api.md",
-          "chunking.md"
+          "hybrid-search-rrf.md"
         ],
         "relevant_sources": [
           "hallucination.md"
@@ -486,7 +486,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 10.12
+        "latency_ms": 33.78
       },
       {
         "id": "q25",
@@ -495,8 +495,8 @@
         "retrieved_sources": [
           "hallucination.md",
           "doc3.txt",
-          "llm-as-judge.md",
-          "scrag-architecture.md"
+          "scrag-architecture.md",
+          "llm-as-judge.md"
         ],
         "relevant_sources": [
           "hallucination.md",
@@ -505,26 +505,26 @@
         "recall": 1.0,
         "hit": 1.0,
         "rr": 1.0,
-        "ndcg": 0.9197207891481876,
-        "latency_ms": 7.71
+        "ndcg": 0.8772153153380493,
+        "latency_ms": 6.5
       },
       {
         "id": "q26",
         "kind": "lexical",
         "question": "What is self-preference bias?",
         "retrieved_sources": [
-          "evaluation-metrics.md",
           "doc3.txt",
-          "llm-as-judge.md"
+          "llm-as-judge.md",
+          "evaluation-metrics.md"
         ],
         "relevant_sources": [
           "llm-as-judge.md"
         ],
         "recall": 1.0,
         "hit": 1.0,
-        "rr": 0.3333333333333333,
-        "ndcg": 0.5,
-        "latency_ms": 8.13
+        "rr": 0.5,
+        "ndcg": 0.6309297535714575,
+        "latency_ms": 4.67
       },
       {
         "id": "q27",
@@ -543,7 +543,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 9.5
+        "latency_ms": 38.65
       },
       {
         "id": "q28",
@@ -551,19 +551,19 @@
         "question": "How should a missing judgement be recorded?",
         "retrieved_sources": [
           "llm-as-judge.md",
-          "evaluation-metrics.md",
-          "hallucination.md",
-          "prompt-injection.md"
+          "scrag-architecture.md",
+          "prompt-injection.md",
+          "evaluation-metrics.md"
         ],
         "relevant_sources": [
           "llm-as-judge.md",
           "scrag-architecture.md"
         ],
-        "recall": 0.5,
+        "recall": 1.0,
         "hit": 1.0,
         "rr": 1.0,
-        "ndcg": 0.6131471927654584,
-        "latency_ms": 7.11
+        "ndcg": 1.0,
+        "latency_ms": 9.83
       },
       {
         "id": "q29",
@@ -581,7 +581,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 6.58
+        "latency_ms": 6.26
       },
       {
         "id": "q30",
@@ -589,9 +589,8 @@
         "question": "How can a malicious instruction reach the model without the user typing it?",
         "retrieved_sources": [
           "prompt-injection.md",
-          "hallucination.md",
           "scrag-api.md",
-          "scrag-architecture.md"
+          "hallucination.md"
         ],
         "relevant_sources": [
           "prompt-injection.md"
@@ -600,7 +599,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 11.53
+        "latency_ms": 39.87
       },
       {
         "id": "q31",
@@ -619,7 +618,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 7.37
+        "latency_ms": 9.18
       },
       {
         "id": "q32",
@@ -628,7 +627,8 @@
         "retrieved_sources": [
           "evaluation-metrics.md",
           "hybrid-search-rrf.md",
-          "reranking.md"
+          "reranking.md",
+          "bm25-keyword-search.md"
         ],
         "relevant_sources": [
           "evaluation-metrics.md"
@@ -637,7 +637,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 8.34
+        "latency_ms": 6.62
       },
       {
         "id": "q33",
@@ -647,7 +647,7 @@
           "evaluation-metrics.md",
           "hybrid-search-rrf.md",
           "reranking.md",
-          "llm-as-judge.md"
+          "doc3.txt"
         ],
         "relevant_sources": [
           "evaluation-metrics.md"
@@ -656,7 +656,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 9.07
+        "latency_ms": 34.64
       },
       {
         "id": "q34",
@@ -675,7 +675,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 8.45
+        "latency_ms": 14.05
       },
       {
         "id": "q35",
@@ -684,18 +684,18 @@
         "retrieved_sources": [
           "doc2.txt",
           "reranking.md",
+          "scrag-architecture.md",
           "hybrid-search-rrf.md",
-          "llm-as-judge.md",
-          "hallucination.md"
+          "llm-as-judge.md"
         ],
         "relevant_sources": [
           "scrag-architecture.md"
         ],
-        "recall": 0.0,
-        "hit": 0.0,
-        "rr": 0.0,
-        "ndcg": 0.0,
-        "latency_ms": 8.53
+        "recall": 1.0,
+        "hit": 1.0,
+        "rr": 0.3333333333333333,
+        "ndcg": 0.5,
+        "latency_ms": 8.18
       },
       {
         "id": "q36",
@@ -703,19 +703,18 @@
         "question": "Which language model does SCRAG use by default?",
         "retrieved_sources": [
           "scrag-api.md",
-          "embeddings.md",
           "chunking.md",
           "scrag-architecture.md",
-          "hybrid-search-rrf.md"
+          "embeddings.md"
         ],
         "relevant_sources": [
           "scrag-architecture.md"
         ],
         "recall": 1.0,
         "hit": 1.0,
-        "rr": 0.25,
-        "ndcg": 0.43067655807339306,
-        "latency_ms": 8.28
+        "rr": 0.3333333333333333,
+        "ndcg": 0.5,
+        "latency_ms": 11.59
       },
       {
         "id": "q37",
@@ -734,7 +733,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 7.41
+        "latency_ms": 6.95
       },
       {
         "id": "q38",
@@ -742,18 +741,19 @@
         "question": "Which endpoint runs retrieval without calling a language model?",
         "retrieved_sources": [
           "scrag-architecture.md",
-          "scrag-api.md",
           "reranking.md",
-          "hallucination.md"
+          "scrag-api.md",
+          "hallucination.md",
+          "doc1.txt"
         ],
         "relevant_sources": [
           "scrag-api.md"
         ],
         "recall": 1.0,
         "hit": 1.0,
-        "rr": 0.5,
-        "ndcg": 0.6309297535714575,
-        "latency_ms": 8.13
+        "rr": 0.3333333333333333,
+        "ndcg": 0.5,
+        "latency_ms": 3.95
       },
       {
         "id": "q39",
@@ -772,7 +772,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 8.73
+        "latency_ms": 6.94
       },
       {
         "id": "q40",
@@ -780,10 +780,10 @@
         "question": "Why is the sample knowledge base built into the container image?",
         "retrieved_sources": [
           "free-tier-deployment.md",
+          "prompt-injection.md",
           "hallucination.md",
-          "hybrid-search-rrf.md",
-          "chunking.md",
-          "embeddings.md"
+          "embeddings.md",
+          "evaluation-metrics.md"
         ],
         "relevant_sources": [
           "free-tier-deployment.md"
@@ -792,7 +792,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 9.8
+        "latency_ms": 47.69
       },
       {
         "id": "q41",
@@ -802,7 +802,7 @@
           "chunking.md",
           "scrag-architecture.md",
           "scrag-api.md",
-          "vector-search.md"
+          "embeddings.md"
         ],
         "relevant_sources": [
           "chunking.md"
@@ -811,7 +811,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 8.39
+        "latency_ms": 15.94
       },
       {
         "id": "q42",
@@ -819,8 +819,8 @@
         "question": "When does the chunker fall back to hard character cuts?",
         "retrieved_sources": [
           "chunking.md",
-          "scrag-architecture.md",
           "reranking.md",
+          "scrag-architecture.md",
           "hybrid-search-rrf.md"
         ],
         "relevant_sources": [
@@ -830,7 +830,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 11.31
+        "latency_ms": 16.41
       },
       {
         "id": "q43",
@@ -839,8 +839,8 @@
         "retrieved_sources": [
           "chunking.md",
           "vector-search.md",
-          "reranking.md",
-          "scrag-architecture.md"
+          "scrag-architecture.md",
+          "scrag-api.md"
         ],
         "relevant_sources": [
           "chunking.md"
@@ -849,7 +849,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 6.97
+        "latency_ms": 5.46
       },
       {
         "id": "q44",
@@ -868,7 +868,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 7.79
+        "latency_ms": 5.44
       },
       {
         "id": "q45",
@@ -878,7 +878,7 @@
           "free-tier-deployment.md",
           "scrag-api.md",
           "scrag-architecture.md",
-          "reranking.md"
+          "chunking.md"
         ],
         "relevant_sources": [
           "free-tier-deployment.md"
@@ -887,7 +887,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 7.16
+        "latency_ms": 5.92
       },
       {
         "id": "q46",
@@ -895,9 +895,9 @@
         "question": "How long does a sleeping free instance take to wake up?",
         "retrieved_sources": [
           "free-tier-deployment.md",
-          "reranking.md",
           "scrag-architecture.md",
-          "embeddings.md"
+          "embeddings.md",
+          "scrag-api.md"
         ],
         "relevant_sources": [
           "free-tier-deployment.md"
@@ -906,7 +906,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 6.76
+        "latency_ms": 7.7
       },
       {
         "id": "q47",
@@ -914,9 +914,9 @@
         "question": "Why does the demo answer its sample questions from recorded results?",
         "retrieved_sources": [
           "free-tier-deployment.md",
-          "doc3.txt",
           "evaluation-metrics.md",
-          "llm-as-judge.md"
+          "doc3.txt",
+          "scrag-api.md"
         ],
         "relevant_sources": [
           "free-tier-deployment.md"
@@ -925,7 +925,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 10.77
+        "latency_ms": 18.37
       },
       {
         "id": "q48",
@@ -944,7 +944,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 9.37
+        "latency_ms": 14.29
       },
       {
         "id": "q49",
@@ -954,7 +954,7 @@
           "hallucination.md",
           "doc1.txt",
           "doc3.txt",
-          "scrag-architecture.md"
+          "evaluation-metrics.md"
         ],
         "relevant_sources": [
           "hallucination.md"
@@ -963,7 +963,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 9.15
+        "latency_ms": 15.62
       },
       {
         "id": "q50",
@@ -971,8 +971,9 @@
         "question": "What should the model say when the context does not contain the answer?",
         "retrieved_sources": [
           "hallucination.md",
+          "llm-as-judge.md",
           "scrag-architecture.md",
-          "llm-as-judge.md"
+          "free-tier-deployment.md"
         ],
         "relevant_sources": [
           "hallucination.md"
@@ -981,7 +982,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 10.18
+        "latency_ms": 14.47
       },
       {
         "id": "q51",
@@ -991,7 +992,7 @@
           "prompt-injection.md",
           "doc3.txt",
           "hallucination.md",
-          "scrag-architecture.md"
+          "doc2.txt"
         ],
         "relevant_sources": [
           "prompt-injection.md"
@@ -1000,7 +1001,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 16.4
+        "latency_ms": 59.2
       },
       {
         "id": "q52",
@@ -1018,7 +1019,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 15.96
+        "latency_ms": 8.33
       },
       {
         "id": "q53",
@@ -1037,25 +1038,25 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 14.97
+        "latency_ms": 4.84
       },
       {
         "id": "q54",
         "kind": "semantic",
         "question": "What does answer relevance ask?",
         "retrieved_sources": [
-          "evaluation-metrics.md",
           "hallucination.md",
-          "doc3.txt"
+          "evaluation-metrics.md",
+          "scrag-architecture.md"
         ],
         "relevant_sources": [
           "evaluation-metrics.md"
         ],
         "recall": 1.0,
         "hit": 1.0,
-        "rr": 1.0,
-        "ndcg": 1.0,
-        "latency_ms": 8.86
+        "rr": 0.5,
+        "ndcg": 0.6309297535714575,
+        "latency_ms": 11.04
       },
       {
         "id": "q55",
@@ -1074,7 +1075,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 10.31
+        "latency_ms": 20.44
       },
       {
         "id": "q56",
@@ -1092,7 +1093,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 9.45
+        "latency_ms": 15.18
       },
       {
         "id": "q57",
@@ -1100,8 +1101,8 @@
         "question": "Which response header carries the request identifier?",
         "retrieved_sources": [
           "scrag-api.md",
-          "prompt-injection.md",
           "scrag-architecture.md",
+          "prompt-injection.md",
           "evaluation-metrics.md"
         ],
         "relevant_sources": [
@@ -1111,7 +1112,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 10.33
+        "latency_ms": 13.66
       },
       {
         "id": "q58",
@@ -1120,8 +1121,8 @@
         "retrieved_sources": [
           "scrag-api.md",
           "reranking.md",
-          "evaluation-metrics.md",
-          "free-tier-deployment.md"
+          "free-tier-deployment.md",
+          "evaluation-metrics.md"
         ],
         "relevant_sources": [
           "scrag-api.md"
@@ -1130,7 +1131,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 9.84
+        "latency_ms": 5.15
       },
       {
         "id": "q59",
@@ -1139,7 +1140,8 @@
         "retrieved_sources": [
           "scrag-api.md",
           "scrag-architecture.md",
-          "free-tier-deployment.md"
+          "free-tier-deployment.md",
+          "doc2.txt"
         ],
         "relevant_sources": [
           "scrag-api.md"
@@ -1148,7 +1150,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 9.32
+        "latency_ms": 13.67
       },
       {
         "id": "q60",
@@ -1156,9 +1158,10 @@
         "question": "What does the evaluator agent return?",
         "retrieved_sources": [
           "doc3.txt",
-          "hallucination.md",
           "scrag-architecture.md",
-          "doc2.txt"
+          "hallucination.md",
+          "doc2.txt",
+          "llm-as-judge.md"
         ],
         "relevant_sources": [
           "doc3.txt"
@@ -1167,7 +1170,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 8.36
+        "latency_ms": 4.89
       }
     ]
   },
@@ -1177,23 +1180,24 @@
     "questions": 60,
     "recall_at_k": 0.9917,
     "hit_rate_at_k": 1.0,
-    "mrr": 0.9658,
-    "ndcg_at_k": 0.965,
-    "mean_latency_ms": 9.52,
+    "mrr": 0.9694,
+    "ndcg_at_k": 0.9666,
+    "mean_latency_ms": 22.84,
+    "without_answer": 0,
     "by_kind": {
       "lexical": {
         "questions": 25,
         "recall_at_k": 1.0,
         "hit_rate_at_k": 1.0,
-        "mrr": 0.938,
-        "ndcg_at_k": 0.9527
+        "mrr": 0.9267,
+        "ndcg_at_k": 0.9452
       },
       "semantic": {
         "questions": 35,
         "recall_at_k": 0.9857,
         "hit_rate_at_k": 1.0,
-        "mrr": 0.9857,
-        "ndcg_at_k": 0.9738
+        "mrr": 1.0,
+        "ndcg_at_k": 0.9819
       }
     },
     "per_question": [
@@ -1215,7 +1219,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 12.6
+        "latency_ms": 64.06
       },
       {
         "id": "q02",
@@ -1225,8 +1229,7 @@
           "doc2.txt",
           "reranking.md",
           "scrag-architecture.md",
-          "doc3.txt",
-          "hallucination.md"
+          "doc3.txt"
         ],
         "relevant_sources": [
           "doc2.txt",
@@ -1237,7 +1240,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 8.99
+        "latency_ms": 12.32
       },
       {
         "id": "q03",
@@ -1247,7 +1250,8 @@
           "doc3.txt",
           "scrag-architecture.md",
           "scrag-api.md",
-          "hallucination.md"
+          "hallucination.md",
+          "doc2.txt"
         ],
         "relevant_sources": [
           "doc3.txt",
@@ -1257,7 +1261,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 8.42
+        "latency_ms": 11.01
       },
       {
         "id": "q04",
@@ -1277,7 +1281,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 10.79
+        "latency_ms": 47.43
       },
       {
         "id": "q05",
@@ -1285,9 +1289,9 @@
         "question": "What is the default chunk size and overlap?",
         "retrieved_sources": [
           "chunking.md",
-          "hybrid-search-rrf.md",
           "vector-search.md",
-          "reranking.md"
+          "hybrid-search-rrf.md",
+          "scrag-api.md"
         ],
         "relevant_sources": [
           "chunking.md"
@@ -1296,7 +1300,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 8.69
+        "latency_ms": 16.98
       },
       {
         "id": "q06",
@@ -1304,10 +1308,10 @@
         "question": "Why are long documents split into smaller passages before indexing?",
         "retrieved_sources": [
           "chunking.md",
-          "bm25-keyword-search.md",
           "reranking.md",
+          "bm25-keyword-search.md",
           "doc1.txt",
-          "evaluation-metrics.md"
+          "embeddings.md"
         ],
         "relevant_sources": [
           "chunking.md"
@@ -1316,7 +1320,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 10.27
+        "latency_ms": 26.89
       },
       {
         "id": "q07",
@@ -1334,7 +1338,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 9.52
+        "latency_ms": 6.82
       },
       {
         "id": "q08",
@@ -1343,8 +1347,8 @@
         "retrieved_sources": [
           "embeddings.md",
           "free-tier-deployment.md",
-          "vector-search.md",
-          "chunking.md"
+          "chunking.md",
+          "vector-search.md"
         ],
         "relevant_sources": [
           "embeddings.md",
@@ -1354,7 +1358,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 9.9
+        "latency_ms": 24.99
       },
       {
         "id": "q09",
@@ -1362,9 +1366,9 @@
         "question": "What happens if the configured embedding dimension does not match the model?",
         "retrieved_sources": [
           "embeddings.md",
-          "bm25-keyword-search.md",
           "scrag-architecture.md",
-          "free-tier-deployment.md"
+          "chunking.md",
+          "bm25-keyword-search.md"
         ],
         "relevant_sources": [
           "embeddings.md"
@@ -1373,7 +1377,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 9.48
+        "latency_ms": 12.25
       },
       {
         "id": "q10",
@@ -1382,18 +1386,18 @@
         "retrieved_sources": [
           "embeddings.md",
           "hallucination.md",
-          "bm25-keyword-search.md",
-          "reranking.md"
+          "chunking.md",
+          "scrag-architecture.md"
         ],
         "relevant_sources": [
           "bm25-keyword-search.md",
           "embeddings.md"
         ],
-        "recall": 1.0,
+        "recall": 0.5,
         "hit": 1.0,
         "rr": 1.0,
-        "ndcg": 0.9197207891481876,
-        "latency_ms": 9.36
+        "ndcg": 0.6131471927654584,
+        "latency_ms": 17.38
       },
       {
         "id": "q11",
@@ -1401,25 +1405,6 @@
         "question": "Why is the inner product equal to cosine similarity in the vector store?",
         "retrieved_sources": [
           "vector-search.md",
-          "embeddings.md",
-          "hybrid-search-rrf.md"
-        ],
-        "relevant_sources": [
-          "vector-search.md"
-        ],
-        "recall": 1.0,
-        "hit": 1.0,
-        "rr": 1.0,
-        "ndcg": 1.0,
-        "latency_ms": 9.48
-      },
-      {
-        "id": "q12",
-        "kind": "lexical",
-        "question": "Which NumPy function selects the best matches in exact search?",
-        "retrieved_sources": [
-          "vector-search.md",
-          "bm25-keyword-search.md",
           "hybrid-search-rrf.md",
           "embeddings.md"
         ],
@@ -1430,7 +1415,27 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 9.51
+        "latency_ms": 16.88
+      },
+      {
+        "id": "q12",
+        "kind": "lexical",
+        "question": "Which NumPy function selects the best matches in exact search?",
+        "retrieved_sources": [
+          "vector-search.md",
+          "bm25-keyword-search.md",
+          "hybrid-search-rrf.md",
+          "embeddings.md",
+          "evaluation-metrics.md"
+        ],
+        "relevant_sources": [
+          "vector-search.md"
+        ],
+        "recall": 1.0,
+        "hit": 1.0,
+        "rr": 1.0,
+        "ndcg": 1.0,
+        "latency_ms": 28.49
       },
       {
         "id": "q13",
@@ -1438,8 +1443,26 @@
         "question": "What is the CURRENT file used for in index persistence?",
         "retrieved_sources": [
           "vector-search.md",
-          "chunking.md",
           "scrag-api.md",
+          "embeddings.md",
+          "chunking.md"
+        ],
+        "relevant_sources": [
+          "vector-search.md"
+        ],
+        "recall": 1.0,
+        "hit": 1.0,
+        "rr": 1.0,
+        "ndcg": 1.0,
+        "latency_ms": 27.51
+      },
+      {
+        "id": "q14",
+        "kind": "lexical",
+        "question": "Which approximate nearest neighbour structures can replace a flat index?",
+        "retrieved_sources": [
+          "vector-search.md",
+          "embeddings.md",
           "bm25-keyword-search.md"
         ],
         "relevant_sources": [
@@ -1449,26 +1472,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 9.06
-      },
-      {
-        "id": "q14",
-        "kind": "lexical",
-        "question": "Which approximate nearest neighbour structures can replace a flat index?",
-        "retrieved_sources": [
-          "vector-search.md",
-          "embeddings.md",
-          "bm25-keyword-search.md",
-          "scrag-api.md"
-        ],
-        "relevant_sources": [
-          "vector-search.md"
-        ],
-        "recall": 1.0,
-        "hit": 1.0,
-        "rr": 1.0,
-        "ndcg": 1.0,
-        "latency_ms": 8.86
+        "latency_ms": 19.12
       },
       {
         "id": "q15",
@@ -1486,7 +1490,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 8.69
+        "latency_ms": 18.59
       },
       {
         "id": "q16",
@@ -1505,7 +1509,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 8.71
+        "latency_ms": 35.36
       },
       {
         "id": "q17",
@@ -1524,7 +1528,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 10.55
+        "latency_ms": 48.84
       },
       {
         "id": "q18",
@@ -1533,7 +1537,7 @@
         "retrieved_sources": [
           "hybrid-search-rrf.md",
           "bm25-keyword-search.md",
-          "chunking.md"
+          "evaluation-metrics.md"
         ],
         "relevant_sources": [
           "hybrid-search-rrf.md"
@@ -1542,7 +1546,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 9.78
+        "latency_ms": 35.16
       },
       {
         "id": "q19",
@@ -1560,7 +1564,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 9.1
+        "latency_ms": 8.17
       },
       {
         "id": "q20",
@@ -1568,8 +1572,8 @@
         "question": "Who wrote the original RRF paper?",
         "retrieved_sources": [
           "hybrid-search-rrf.md",
-          "evaluation-metrics.md",
           "doc1.txt",
+          "evaluation-metrics.md",
           "scrag-api.md"
         ],
         "relevant_sources": [
@@ -1579,7 +1583,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 8.18
+        "latency_ms": 16.11
       },
       {
         "id": "q21",
@@ -1589,6 +1593,25 @@
           "reranking.md",
           "embeddings.md",
           "vector-search.md",
+          "evaluation-metrics.md"
+        ],
+        "relevant_sources": [
+          "reranking.md"
+        ],
+        "recall": 1.0,
+        "hit": 1.0,
+        "rr": 1.0,
+        "ndcg": 1.0,
+        "latency_ms": 20.94
+      },
+      {
+        "id": "q22",
+        "kind": "semantic",
+        "question": "Why is reranking only applied to a short list of candidates?",
+        "retrieved_sources": [
+          "reranking.md",
+          "hybrid-search-rrf.md",
+          "bm25-keyword-search.md",
           "scrag-architecture.md"
         ],
         "relevant_sources": [
@@ -1598,25 +1621,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 7.65
-      },
-      {
-        "id": "q22",
-        "kind": "semantic",
-        "question": "Why is reranking only applied to a short list of candidates?",
-        "retrieved_sources": [
-          "reranking.md",
-          "hybrid-search-rrf.md",
-          "bm25-keyword-search.md"
-        ],
-        "relevant_sources": [
-          "reranking.md"
-        ],
-        "recall": 1.0,
-        "hit": 1.0,
-        "rr": 1.0,
-        "ndcg": 1.0,
-        "latency_ms": 8.15
+        "latency_ms": 14.16
       },
       {
         "id": "q23",
@@ -1635,7 +1640,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 9.87
+        "latency_ms": 4.79
       },
       {
         "id": "q24",
@@ -1655,7 +1660,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 8.79
+        "latency_ms": 5.17
       },
       {
         "id": "q25",
@@ -1664,8 +1669,8 @@
         "retrieved_sources": [
           "hallucination.md",
           "doc3.txt",
-          "llm-as-judge.md",
-          "scrag-architecture.md"
+          "scrag-architecture.md",
+          "llm-as-judge.md"
         ],
         "relevant_sources": [
           "hallucination.md",
@@ -1674,16 +1679,16 @@
         "recall": 1.0,
         "hit": 1.0,
         "rr": 1.0,
-        "ndcg": 0.9197207891481876,
-        "latency_ms": 8.92
+        "ndcg": 0.8772153153380493,
+        "latency_ms": 21.48
       },
       {
         "id": "q26",
         "kind": "lexical",
         "question": "What is self-preference bias?",
         "retrieved_sources": [
-          "llm-as-judge.md",
           "doc3.txt",
+          "llm-as-judge.md",
           "scrag-architecture.md"
         ],
         "relevant_sources": [
@@ -1691,9 +1696,9 @@
         ],
         "recall": 1.0,
         "hit": 1.0,
-        "rr": 1.0,
-        "ndcg": 1.0,
-        "latency_ms": 8.64
+        "rr": 0.5,
+        "ndcg": 0.6309297535714575,
+        "latency_ms": 12.05
       },
       {
         "id": "q27",
@@ -1702,8 +1707,8 @@
         "retrieved_sources": [
           "llm-as-judge.md",
           "doc3.txt",
-          "reranking.md",
-          "free-tier-deployment.md"
+          "free-tier-deployment.md",
+          "evaluation-metrics.md"
         ],
         "relevant_sources": [
           "llm-as-judge.md"
@@ -1712,7 +1717,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 8.34
+        "latency_ms": 28.84
       },
       {
         "id": "q28",
@@ -1722,17 +1727,17 @@
           "llm-as-judge.md",
           "hallucination.md",
           "free-tier-deployment.md",
-          "evaluation-metrics.md"
+          "scrag-architecture.md"
         ],
         "relevant_sources": [
           "llm-as-judge.md",
           "scrag-architecture.md"
         ],
-        "recall": 0.5,
+        "recall": 1.0,
         "hit": 1.0,
         "rr": 1.0,
-        "ndcg": 0.6131471927654584,
-        "latency_ms": 7.11
+        "ndcg": 0.8772153153380493,
+        "latency_ms": 8.52
       },
       {
         "id": "q29",
@@ -1741,8 +1746,8 @@
         "retrieved_sources": [
           "llm-as-judge.md",
           "doc3.txt",
-          "hallucination.md",
-          "bm25-keyword-search.md"
+          "evaluation-metrics.md",
+          "hallucination.md"
         ],
         "relevant_sources": [
           "llm-as-judge.md"
@@ -1751,7 +1756,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 8.56
+        "latency_ms": 29.34
       },
       {
         "id": "q30",
@@ -1759,8 +1764,9 @@
         "question": "How can a malicious instruction reach the model without the user typing it?",
         "retrieved_sources": [
           "prompt-injection.md",
-          "scrag-api.md",
           "embeddings.md",
+          "scrag-api.md",
+          "free-tier-deployment.md",
           "hallucination.md"
         ],
         "relevant_sources": [
@@ -1770,7 +1776,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 9.54
+        "latency_ms": 17.63
       },
       {
         "id": "q31",
@@ -1789,7 +1795,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 11.31
+        "latency_ms": 36.79
       },
       {
         "id": "q32",
@@ -1798,7 +1804,8 @@
         "retrieved_sources": [
           "evaluation-metrics.md",
           "hybrid-search-rrf.md",
-          "reranking.md"
+          "reranking.md",
+          "bm25-keyword-search.md"
         ],
         "relevant_sources": [
           "evaluation-metrics.md"
@@ -1807,7 +1814,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 9.39
+        "latency_ms": 8.11
       },
       {
         "id": "q33",
@@ -1815,8 +1822,8 @@
         "question": "How does nDCG reward relevant results?",
         "retrieved_sources": [
           "evaluation-metrics.md",
-          "hybrid-search-rrf.md",
           "reranking.md",
+          "hybrid-search-rrf.md",
           "doc1.txt"
         ],
         "relevant_sources": [
@@ -1826,7 +1833,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 8.23
+        "latency_ms": 29.87
       },
       {
         "id": "q34",
@@ -1836,7 +1843,7 @@
           "evaluation-metrics.md",
           "hybrid-search-rrf.md",
           "reranking.md",
-          "scrag-api.md"
+          "vector-search.md"
         ],
         "relevant_sources": [
           "evaluation-metrics.md"
@@ -1845,7 +1852,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 8.74
+        "latency_ms": 8.92
       },
       {
         "id": "q35",
@@ -1854,8 +1861,8 @@
         "retrieved_sources": [
           "reranking.md",
           "doc2.txt",
-          "hybrid-search-rrf.md",
           "scrag-architecture.md",
+          "hybrid-search-rrf.md",
           "hallucination.md"
         ],
         "relevant_sources": [
@@ -1863,29 +1870,29 @@
         ],
         "recall": 1.0,
         "hit": 1.0,
-        "rr": 0.25,
-        "ndcg": 0.43067655807339306,
-        "latency_ms": 9.65
+        "rr": 0.3333333333333333,
+        "ndcg": 0.5,
+        "latency_ms": 55.21
       },
       {
         "id": "q36",
         "kind": "lexical",
         "question": "Which language model does SCRAG use by default?",
         "retrieved_sources": [
-          "embeddings.md",
-          "chunking.md",
           "scrag-api.md",
-          "hybrid-search-rrf.md",
-          "scrag-architecture.md"
+          "embeddings.md",
+          "scrag-architecture.md",
+          "chunking.md",
+          "hallucination.md"
         ],
         "relevant_sources": [
           "scrag-architecture.md"
         ],
         "recall": 1.0,
         "hit": 1.0,
-        "rr": 0.2,
-        "ndcg": 0.38685280723454163,
-        "latency_ms": 9.46
+        "rr": 0.3333333333333333,
+        "ndcg": 0.5,
+        "latency_ms": 10.68
       },
       {
         "id": "q37",
@@ -1903,7 +1910,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 8.67
+        "latency_ms": 7.38
       },
       {
         "id": "q38",
@@ -1912,8 +1919,8 @@
         "retrieved_sources": [
           "scrag-api.md",
           "scrag-architecture.md",
-          "doc1.txt",
-          "hallucination.md"
+          "hallucination.md",
+          "doc1.txt"
         ],
         "relevant_sources": [
           "scrag-api.md"
@@ -1922,7 +1929,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 9.19
+        "latency_ms": 48.67
       },
       {
         "id": "q39",
@@ -1940,7 +1947,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 9.86
+        "latency_ms": 12.19
       },
       {
         "id": "q40",
@@ -1949,8 +1956,8 @@
         "retrieved_sources": [
           "free-tier-deployment.md",
           "doc1.txt",
-          "hallucination.md",
-          "hybrid-search-rrf.md"
+          "prompt-injection.md",
+          "hallucination.md"
         ],
         "relevant_sources": [
           "free-tier-deployment.md"
@@ -1959,7 +1966,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 9.84
+        "latency_ms": 52.89
       },
       {
         "id": "q41",
@@ -1969,7 +1976,7 @@
           "chunking.md",
           "scrag-architecture.md",
           "vector-search.md",
-          "reranking.md"
+          "scrag-api.md"
         ],
         "relevant_sources": [
           "chunking.md"
@@ -1978,7 +1985,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 10.98
+        "latency_ms": 7.04
       },
       {
         "id": "q42",
@@ -1986,8 +1993,8 @@
         "question": "When does the chunker fall back to hard character cuts?",
         "retrieved_sources": [
           "chunking.md",
-          "scrag-architecture.md",
           "reranking.md",
+          "scrag-architecture.md",
           "doc3.txt",
           "llm-as-judge.md"
         ],
@@ -1998,7 +2005,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 8.99
+        "latency_ms": 8.06
       },
       {
         "id": "q43",
@@ -2007,6 +2014,7 @@
         "retrieved_sources": [
           "chunking.md",
           "vector-search.md",
+          "scrag-architecture.md",
           "reranking.md"
         ],
         "relevant_sources": [
@@ -2016,7 +2024,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 8.98
+        "latency_ms": 29.8
       },
       {
         "id": "q44",
@@ -2025,8 +2033,8 @@
         "retrieved_sources": [
           "chunking.md",
           "embeddings.md",
-          "bm25-keyword-search.md",
-          "vector-search.md"
+          "vector-search.md",
+          "bm25-keyword-search.md"
         ],
         "relevant_sources": [
           "chunking.md"
@@ -2035,7 +2043,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 9.98
+        "latency_ms": 18.12
       },
       {
         "id": "q45",
@@ -2045,7 +2053,7 @@
           "free-tier-deployment.md",
           "embeddings.md",
           "scrag-api.md",
-          "reranking.md"
+          "scrag-architecture.md"
         ],
         "relevant_sources": [
           "free-tier-deployment.md"
@@ -2054,7 +2062,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 9.51
+        "latency_ms": 13.06
       },
       {
         "id": "q46",
@@ -2073,7 +2081,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 9.87
+        "latency_ms": 25.96
       },
       {
         "id": "q47",
@@ -2091,7 +2099,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 8.63
+        "latency_ms": 11.15
       },
       {
         "id": "q48",
@@ -2110,7 +2118,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 9.1
+        "latency_ms": 53.19
       },
       {
         "id": "q49",
@@ -2119,8 +2127,8 @@
         "retrieved_sources": [
           "hallucination.md",
           "doc1.txt",
-          "scrag-architecture.md",
-          "evaluation-metrics.md"
+          "evaluation-metrics.md",
+          "scrag-architecture.md"
         ],
         "relevant_sources": [
           "hallucination.md"
@@ -2129,7 +2137,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 8.87
+        "latency_ms": 50.61
       },
       {
         "id": "q50",
@@ -2138,8 +2146,8 @@
         "retrieved_sources": [
           "hallucination.md",
           "llm-as-judge.md",
-          "scrag-architecture.md",
-          "doc3.txt"
+          "doc3.txt",
+          "scrag-architecture.md"
         ],
         "relevant_sources": [
           "hallucination.md"
@@ -2148,7 +2156,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 12.34
+        "latency_ms": 8.92
       },
       {
         "id": "q51",
@@ -2156,8 +2164,8 @@
         "question": "How should retrieved passages and tool outputs be treated to resist prompt injection?",
         "retrieved_sources": [
           "prompt-injection.md",
-          "hallucination.md",
-          "doc2.txt"
+          "doc2.txt",
+          "hallucination.md"
         ],
         "relevant_sources": [
           "prompt-injection.md"
@@ -2166,7 +2174,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 10.33
+        "latency_ms": 53.94
       },
       {
         "id": "q52",
@@ -2184,7 +2192,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 11.23
+        "latency_ms": 8.38
       },
       {
         "id": "q53",
@@ -2203,26 +2211,26 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 10.55
+        "latency_ms": 31.78
       },
       {
         "id": "q54",
         "kind": "semantic",
         "question": "What does answer relevance ask?",
         "retrieved_sources": [
-          "hallucination.md",
           "evaluation-metrics.md",
+          "hallucination.md",
           "scrag-architecture.md",
-          "doc3.txt"
+          "reranking.md"
         ],
         "relevant_sources": [
           "evaluation-metrics.md"
         ],
         "recall": 1.0,
         "hit": 1.0,
-        "rr": 0.5,
-        "ndcg": 0.6309297535714575,
-        "latency_ms": 11.76
+        "rr": 1.0,
+        "ndcg": 1.0,
+        "latency_ms": 5.46
       },
       {
         "id": "q55",
@@ -2241,7 +2249,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 9.93
+        "latency_ms": 12.91
       },
       {
         "id": "q56",
@@ -2259,7 +2267,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 13.18
+        "latency_ms": 18.01
       },
       {
         "id": "q57",
@@ -2269,7 +2277,7 @@
           "scrag-api.md",
           "doc3.txt",
           "doc1.txt",
-          "chunking.md"
+          "scrag-architecture.md"
         ],
         "relevant_sources": [
           "scrag-api.md"
@@ -2278,7 +2286,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 9.18
+        "latency_ms": 9.1
       },
       {
         "id": "q58",
@@ -2297,7 +2305,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 9.98
+        "latency_ms": 31.68
       },
       {
         "id": "q59",
@@ -2315,7 +2323,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 9.86
+        "latency_ms": 10.82
       },
       {
         "id": "q60",
@@ -2323,9 +2331,9 @@
         "question": "What does the evaluator agent return?",
         "retrieved_sources": [
           "doc3.txt",
-          "hallucination.md",
           "scrag-architecture.md",
-          "doc2.txt"
+          "doc2.txt",
+          "hallucination.md"
         ],
         "relevant_sources": [
           "doc3.txt"
@@ -2334,7 +2342,7 @@
         "hit": 1.0,
         "rr": 1.0,
         "ndcg": 1.0,
-        "latency_ms": 8.04
+        "latency_ms": 34.53
       }
     ]
   }

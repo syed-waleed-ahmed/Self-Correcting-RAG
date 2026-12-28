@@ -9,6 +9,7 @@ from typing import Any
 
 import pytest
 
+from scrag.agents._parsing import parse_json_object
 from scrag.errors import (
     LLMEmptyReplyError,
     LLMError,
@@ -149,6 +150,14 @@ def test_an_empty_reply_goes_to_the_next_model(text):
 def test_a_reply_that_was_cut_off_says_so():
     assert Provider(reply("The fee is", "length")).ask().truncated
     assert not Provider(reply("The fee is 5.")).ask().truncated
+
+
+def test_half_a_character_from_a_model_does_not_break_the_response():
+    answer = Provider(reply("Good \ud83d news\x00.")).ask()
+    assert answer == "Good ? news." and answer.encode("utf-8")
+    # In JSON it can hide behind an escape.
+    parsed = parse_json_object(r'{"claims": [{"claim": "Good \ud83d news"}], "ok \udc00": 1}')
+    assert parsed == {"claims": [{"claim": "Good ? news"}], "ok ?": 1}
 
 
 # --- JSON schemas --------------------------------------------------------------------------

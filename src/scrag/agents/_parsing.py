@@ -11,6 +11,8 @@ import math
 import re
 from typing import Any
 
+from ..loaders import storable_json
+
 _NUMBER = r"[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?"
 # A number, optionally followed by a percent sign or a "/ N" / "out of N" scale.
 _SCORE_RE = re.compile(
@@ -62,7 +64,8 @@ def parse_json_object(text: str | None) -> dict[str, Any] | None:
         if candidate is None:
             continue
         try:
-            obj = json.loads(candidate)
+            # Escapes such as "\\ud83d" can hide what no response can be encoded with.
+            obj = storable_json(json.loads(candidate))
         except (ValueError, RecursionError):  # ValueError: also a number with too many digits
             continue
         if isinstance(obj, dict):

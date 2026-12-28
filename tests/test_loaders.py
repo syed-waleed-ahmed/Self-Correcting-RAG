@@ -111,6 +111,40 @@ def test_html_terms_and_definitions_get_a_line_each():
     assert _html(terms) == ["Refund window", "30 days", "Fee", "5 euros"]
 
 
+@pytest.mark.parametrize(
+    ("markup", "lines"),
+    [
+        ("<p>Contact</p>Head of R&D", ["Contact", "Head of R&D"]),
+        ("Research & R&D", ["Research & R&D"]),
+        ("<p>Contact</p>5 <", ["Contact", "5 <"]),
+        ("<p>Contact</p>R&D<!-- never closed", ["Contact", "R&D"]),
+        ("<p>Contact</p>R&D<script>never('closed')", ["Contact", "R&D"]),
+    ],
+)
+def test_the_text_after_the_last_html_tag_is_kept(markup, lines):
+    assert _html(markup) == lines
+
+
+@pytest.mark.parametrize(
+    "tag",
+    ["article", "header", "footer", "main", "nav", "aside", "blockquote", "figcaption", "address"]
+    + ["details", "summary", "form", "fieldset", "legend", "pre", "ul", "ol", "option", "title"],
+)
+def test_words_of_neighbouring_html_blocks_do_not_run_together(tag):
+    assert _html(f"before<{tag}>one</{tag}><{tag}>two</{tag}>after") == [
+        "before",
+        "one",
+        "two",
+        "after",
+    ]
+
+
+def test_inline_html_tags_do_not_split_a_word():
+    assert _html("<p><b>R</b>etrieval<sup>2</sup> <a href='/x'>guard</a>rail</p>") == [
+        "Retrieval2 guardrail"
+    ]
+
+
 def test_csv_rows_become_labelled_lines(tmp_path):
     path = tmp_path / "models.csv"
     path.write_text("model,dim\nall-MiniLM-L6-v2,384\n", encoding="utf-8")

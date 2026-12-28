@@ -10,7 +10,7 @@ import uuid
 from typing import Any
 
 from ..errors import NotFoundError
-from ..loaders import storable_text
+from ..loaders import storable_json, storable_text
 from .database import Database
 from .records import ConversationDetail, ConversationRecord, MessageRecord
 
@@ -120,6 +120,7 @@ class ConversationStore:
         from psycopg.types.json import Jsonb
 
         question, answer = storable_text(question), storable_text(answer)
+        metadata = storable_json(metadata)
         with self.db.connection() as conn:
             # Serialize turns per session so the quota check can't be raced.
             session = conn.execute(
