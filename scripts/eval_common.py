@@ -13,6 +13,7 @@ import json
 import logging
 import sys
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -82,6 +83,13 @@ def open_client(
         shares[model] = int(count)
     if not settings.llm_api_key:
         sys.exit("No LLM key configured (GROQ_API_KEY).")
+    limits = Limits(
+        requests_per_minute=args.requests_per_minute or None,
+        tokens_per_minute=args.tokens_per_minute or None,
+        daily_requests=shares,
+    )
+    if limits.tokens_per_minute is None:
+        limits = replace(limits, output_tokens_per_minute={})
     client = PacedClient(
         OpenAICompatibleClient(
             api_key=settings.llm_api_key,
@@ -90,11 +98,7 @@ def open_client(
             max_retries=0,
             reasoning_effort=settings.llm_reasoning_effort,
         ),
-        Limits(
-            requests_per_minute=args.requests_per_minute or None,
-            tokens_per_minute=args.tokens_per_minute or None,
-            daily_requests=shares,
-        ),
+        limits,
         usage=UsageLog(args.state),
         replies=ReplyStore(args.state / f"replies-{replies}.jsonl"),
     )

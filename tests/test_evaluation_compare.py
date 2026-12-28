@@ -108,26 +108,21 @@ def test_cli_compare_runs_end_to_end(settings, sample_chunks, monkeypatch, tmp_p
         encoding="utf-8",
     )
     out = tmp_path / "report.json"
-    result = CliRunner().invoke(
-        cli.app,
-        [
-            "eval",
-            "--golden",
-            str(golden),
-            "--mode",
-            "dense",
-            "--compare",
-            "1",
-            "--configs",
-            "baseline,hybrid",
-            "--output",
-            str(out),
-        ],
-    )
+    command = ["eval", "--golden", str(golden), "--mode", "dense", "--compare", "1"]
+    command += ["--configs", "baseline,hybrid", "--output", str(out)]
+    command += ["--checkpoint", str(tmp_path / "finished.jsonl")]
+    result = CliRunner().invoke(cli.app, command)
     assert result.exit_code == 0, result.output
     assert "baseline" in result.output and "hybrid" in result.output
     report = json.loads(out.read_text(encoding="utf-8"))
     assert set(report["comparison"]["summary"]) == {"baseline", "hybrid"}
+
+    asked = len(chat.calls)
+    again = CliRunner().invoke(cli.app, command)
+    assert again.exit_code == 0 and len(chat.calls) == asked  # all of it was finished
+    settings.generator_model = "another/model"
+    changed = CliRunner().invoke(cli.app, command)
+    assert changed.exit_code == 1 and "another setup (generator)" in changed.output
 
 
 def test_abstention_is_detected_and_scored_separately_from_keywords(settings, sample_chunks):
