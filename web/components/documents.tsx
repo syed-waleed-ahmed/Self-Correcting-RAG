@@ -32,7 +32,7 @@ export function Documents({ onPick }: { onPick: () => void }) {
   return (
     <section
       aria-labelledby="documents-heading"
-      className="flex max-h-[50%] min-h-0 shrink-0 flex-col border-t border-rule"
+      className="flex min-h-36 flex-col border-t border-rule"
     >
       <div className="flex items-center justify-between gap-2 px-4 pb-1 pt-2.5">
         <h2 id="documents-heading" className="font-semibold">
@@ -269,7 +269,7 @@ function SessionNote() {
 
   return (
     <div className="mt-2 px-4 text-note leading-relaxed text-muted">
-      <p>Everything here is deleted {left ?? "now"}.</p>
+      <p>Documents and saved conversations are deleted {left ?? "now"}.</p>
       <button type="button" onClick={() => setAsking(true)} className={`${buttonClass.link} max-md:min-h-11`}>
         Delete all my data
       </button>

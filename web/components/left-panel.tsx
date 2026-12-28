@@ -39,8 +39,11 @@ export function LeftPanel({ drawer, onClose }: { drawer: boolean; onClose: () =>
           New question
         </button>
       </div>
-      <Conversations onPick={onPick} />
-      <Documents onPick={onPick} />
+      {/* The documents give way first, down to a few rows; in a very low window all of it scrolls. */}
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+        <Conversations onPick={onPick} />
+        <Documents onPick={onPick} />
+      </div>
       <Footer />
     </div>
   );

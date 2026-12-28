@@ -376,6 +376,57 @@ test("a conversation whose documents are gone goes on with the samples, and says
   await expect(note).toHaveCount(0);
 });
 
+test("the list says which conversations are not saved", async ({ page }) => {
+  const ui = new Workspace(page);
+  const row = (question: string) => ui.left.getByTitle(question, { exact: true });
+  await ui.open();
+  await ui.ask(HYBRID);
+  await page.getByRole("button", { name: "New question" }).click();
+  await ui.ask(JUDGES);
+  await expect(ui.left.getByText("Kept until you close this page.")).toBeInViewport();
+  await ui.addFiles(LEASE);
+  await expect(page.getByLabel("Documents to search")).toHaveValue("session");
+  await expect(ui.left.getByText("Kept until you close this page.")).toHaveCount(0);
+  await expect(ui.left).toContainText("Documents and saved conversations are deleted in 24 h.");
+  await expect(row(HYBRID)).toContainText("only in this page");
+  // It goes on in the open conversation, which began before the session. On the server the
+  // conversation starts here, and so does its title.
+  await ui.ask(WORLD_CUP);
+  await expect(row(WORLD_CUP)).toContainText("partly saved");
+  await page.getByRole("button", { name: "New question" }).click();
+  await ui.ask(NOTICE);
+  await expect(row(NOTICE)).toHaveText(/just now$/);
+  await page.reload();
+  await expect(row(NOTICE)).toBeVisible();
+  await expect(row(HYBRID)).toHaveCount(0);
+});
+
+for (const [width, height] of [
+  [1366, 650],
+  [1528, 651],
+  [1440, 900],
+] as const) {
+  test(`the list of conversations keeps three rows at ${width}x${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    const ui = new Workspace(page);
+    await ui.open();
+    await ui.addFiles(LEASE, { name: "notes.txt", text: "Notes" }, { name: "damaged.txt", text: "%broken%" });
+    await expect(ui.left.getByRole("alert")).toBeVisible();
+    await expect(ui.left.getByTitle("Read notes.txt")).toBeVisible();
+    for (const question of [HYBRID, JUDGES, PRICE, WORLD_CUP]) {
+      await page.getByRole("button", { name: "New question" }).click();
+      await ui.ask(question);
+    }
+    for (const question of [WORLD_CUP, PRICE, JUDGES]) {
+      await expect(ui.left.getByTitle(question, { exact: true })).toBeInViewport({ ratio: 1 });
+    }
+    // The documents keep their place, and the footer never moves.
+    await expect(ui.left.getByRole("heading", { name: /My documents/ })).toBeInViewport({ ratio: 1 });
+    await expect(ui.left.getByTitle(`Read ${LEASE.name}`)).toBeInViewport({ ratio: 1 });
+    await expect(ui.left.getByRole("link", { name: "About" })).toBeInViewport({ ratio: 1 });
+  });
+}
+
 test("deleting everything asks first, and leaves the focus in the page", async ({ page, api }) => {
   const ui = new Workspace(page);
   await ui.open();

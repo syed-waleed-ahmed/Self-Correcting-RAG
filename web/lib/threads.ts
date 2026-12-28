@@ -140,6 +140,26 @@ export function searchable(wanted: Scope, hasDocuments: boolean | null): Scope {
   return hasDocuments === false ? "samples" : wanted;
 }
 
+/**
+ * Where a conversation is kept: on the server, in this page only, or some of its questions
+ * here and some there, because it began before there was a session or contains a search.
+ */
+export function keptWhere(thread: Pick<Thread, "serverId" | "turns">): "server" | "page" | "both" {
+  if (!thread.serverId) return "page";
+  const lost = thread.turns.some((turn) => turn.state === "done" && !(turn.query ?? turn.agent)?.history_saved);
+  return lost ? "both" : "server";
+}
+
+/** Its copy on the server is gone, and the answers in it are not saved any more. */
+function cutOff(thread: Thread): Thread {
+  const turns = thread.turns.map((turn) => ({
+    ...turn,
+    query: turn.query && { ...turn.query, history_saved: false },
+    agent: turn.agent && { ...turn.agent, history_saved: false },
+  }));
+  return { ...thread, serverId: null, turns };
+}
+
 function changeThread(state: ThreadsState, id: string, change: (thread: Thread) => Thread): ThreadsState {
   return { ...state, threads: state.threads.map((thread) => (thread.id === id ? change(thread) : thread)) };
 }
@@ -221,12 +241,12 @@ export function threadsReducer(state: ThreadsState, action: ThreadsAction): Thre
         activeId: state.activeId === action.threadId ? null : state.activeId,
       };
     case "detached": // it is gone from the server (deleted in another tab), but still open here
-      return changeThread(state, action.threadId, (thread) => ({ ...thread, serverId: null }));
+      return changeThread(state, action.threadId, cutOff);
     case "sessionEnded": {
       // What was read or asked here can still be read; it is just not saved any more.
       const threads = state.threads
         .filter((thread) => thread.loaded)
-        .map((thread) => (thread.serverId ? { ...thread, serverId: null } : thread));
+        .map((thread) => (thread.serverId ? cutOff(thread) : thread));
       return { threads, activeId: threads.some((thread) => thread.id === state.activeId) ? state.activeId : null };
     }
     case "cleared":

@@ -4,6 +4,7 @@ import { completeAgent, completeQuery, turnsFromMessages } from "./responses.ts"
 import {
   NO_THREADS,
   historyFor,
+  keptWhere,
   listed,
   newTurn,
   scopeOf,
@@ -129,6 +130,31 @@ test("without documents of one's own only the samples can be searched", () => {
   assert.deepEqual([searchable("session", false), searchable("all", false)], ["samples", "samples"]);
   // Not known yet: the choice stands until the list of documents says otherwise.
   assert.equal(searchable("session", null), "session");
+});
+
+test("a conversation says how much of it is saved", () => {
+  const kept = (...turns: Partial<ReturnType<typeof turn>>[]) =>
+    keptWhere({ serverId: "s1", turns: turns.map((t) => ({ ...turn("1", "q"), state: "done" as const, ...t })) });
+  const saved = { query: completeQuery({ history_saved: true }) };
+  const unsaved = { query: completeQuery({ history_saved: null }) };
+  assert.equal(kept(saved, { agent: completeAgent({ history_saved: true }) }), "server");
+  assert.equal(kept(unsaved, saved), "both"); // it began before the session did
+  assert.equal(kept(saved, { search: { query: "q", retrieval_mode: "hybrid", chunks: [] } }), "both");
+  assert.equal(kept(saved, { state: "stopped" }), "server"); // nothing of it could be lost
+  assert.equal(kept(), "server"); // known from the server's list, but not opened yet
+  assert.equal(keptWhere({ serverId: null, turns: [turn("1", "q")] }), "page");
+});
+
+test("what was saved in a session that has ended is not saved any more", () => {
+  const saved = (id: string, serverId: string): ThreadsAction[] => [
+    { type: "ask", threadId: "a", turn: turn(id, "q") },
+    { type: "finished", threadId: "a", turnId: id, result: { query: completeQuery({ history_saved: true }) }, serverId, at },
+  ];
+  for (const end of [{ type: "sessionEnded" }, { type: "detached", threadId: "a" }] satisfies ThreadsAction[]) {
+    assert.equal(keptWhere(run(...saved("1", "s1")).threads[0]!), "server");
+    assert.equal(keptWhere(run(...saved("1", "s1"), end).threads[0]!), "page");
+    assert.equal(keptWhere(run(...saved("1", "s1"), end, ...saved("2", "s2")).threads[0]!), "both");
+  }
 });
 
 test("a title is the question in one line, cut when it is long", () => {

@@ -4,12 +4,14 @@ import { useRef, useState } from "react";
 import { useApp } from "@/app/providers";
 import { describeError } from "@/lib/errors";
 import { timeSince } from "@/lib/format";
-import { isRunning, listed, type Thread } from "@/lib/threads";
+import { isRunning, keptWhere, listed, type Thread } from "@/lib/threads";
 import { PencilIcon, SearchIcon, TrashIcon } from "./icons";
 import { ErrorText, IconButton, Spinner, buttonClass, useNow } from "./ui";
 import { useWorkspace } from "./workspace-state";
 
 const TITLE_CHARS = 120; // the server's limit
+// The list never gets lower than its first three rows.
+const ROOM = ["min-h-13", "min-h-26", "min-h-40"];
 
 export function Conversations({ onPick }: { onPick: () => void }) {
   const { threads } = useWorkspace();
@@ -21,10 +23,11 @@ export function Conversations({ onPick }: { onPick: () => void }) {
   const unsaved = !session && all.length > 0;
 
   return (
-    <section aria-labelledby="conversations-heading" className="flex min-h-0 flex-1 flex-col">
+    <section aria-labelledby="conversations-heading" className="flex flex-[1_0_auto] flex-col">
       <h2 id="conversations-heading" className="px-4 pb-1 pt-3 font-semibold">
         Conversations
       </h2>
+      {unsaved && <KeepOffer available={demo?.features?.sessions === true} />}
       {(all.length > 1 || search) && (
         <div className="relative mx-4 mb-1 mt-1">
           <SearchIcon className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted" />
@@ -41,30 +44,34 @@ export function Conversations({ onPick }: { onPick: () => void }) {
           />
         </div>
       )}
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-3">
-        {all.length === 0 ? (
-          <p className="px-4 py-1 leading-relaxed text-muted">Your questions are listed here.</p>
-        ) : found.length === 0 ? (
-          <p className="px-4 py-1 text-muted">No title contains “{search.trim()}”.</p>
-        ) : (
-          <ul className="px-2">
-            {found.map((thread) => (
-              <ConversationItem key={thread.id} thread={thread} now={now} onPick={onPick} />
-            ))}
-          </ul>
-        )}
-        {unsaved && <KeepOffer available={demo?.features?.sessions === true} />}
-      </div>
+      {all.length === 0 ? (
+        <p className="px-4 pb-3 pt-1 leading-relaxed text-muted">Your questions are listed here.</p>
+      ) : (
+        // No height of its own: it asks for no more than its rows need, and grows into what is left.
+        <div className={`h-0 flex-auto overflow-y-auto overscroll-contain ${ROOM[Math.min(all.length, ROOM.length) - 1]}`}>
+          {found.length === 0 ? (
+            <p className="px-4 py-1 text-muted">No title contains “{search.trim()}”.</p>
+          ) : (
+            <ul className="px-2 pb-1">
+              {found.map((thread) => (
+                <ConversationItem key={thread.id} thread={thread} now={now} onPick={onPick} />
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
     </section>
   );
 }
 
 function ConversationItem({ thread, now, onPick }: { thread: Thread; now: Date; onPick: () => void }) {
+  const { session } = useApp();
   const { active, openThread, renameThread, deleteThread } = useWorkspace();
   const [editing, setEditing] = useState(false);
   const rename = useRef<HTMLButtonElement>(null);
   const current = active?.id === thread.id;
   const running = isRunning(thread.turns.at(-1));
+  const kept = session ? keptWhere(thread) : "server"; // without a session the note above says it for all
 
   const finish = (title: string | null) => {
     setEditing(false);
@@ -127,7 +134,10 @@ function ConversationItem({ thread, now, onPick }: { thread: Thread; now: Date; 
               <Spinner /> Running
             </>
           ) : (
-            timeSince(thread.updatedAt, now)
+            <span className="truncate">
+              {timeSince(thread.updatedAt, now)}
+              {kept === "page" ? ", only in this page" : kept === "both" ? ", partly saved" : ""}
+            </span>
           )}
         </span>
       </button>
@@ -166,8 +176,8 @@ function KeepOffer({ available }: { available: boolean }) {
     }
   };
   return (
-    <div className="mt-2 px-4 text-note leading-relaxed text-muted">
-      <p>These are kept in this page only and go when you close it.</p>
+    <div className="px-4 pb-1 text-note text-muted">
+      <p>Kept until you close this page.</p>
       {available && (
         <button
           type="button"
