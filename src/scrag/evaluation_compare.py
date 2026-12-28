@@ -25,7 +25,6 @@ This spends real LLM quota, paced to stay under a tokens-per-minute budget.
 
 from __future__ import annotations
 
-import re
 import time
 from collections import deque
 from collections.abc import Callable
@@ -35,6 +34,8 @@ from statistics import mean
 from typing import Any
 
 from .agents import EvaluatorAgent
+from .agents.citations import check_citations
+from .agents.evaluator import declines
 from .container import Container, build_retriever
 from .errors import LLMError, LLMRateLimitError, ScragError
 from .evaluation import GoldenItem, keyword_coverage
@@ -46,22 +47,6 @@ from .usage import UsageLedger, track_usage
 logger = get_logger(__name__)
 
 CONFIGS = ("baseline", "hybrid", "self_correcting", "agent")
-
-# How the generator is told to decline ("say you are not sure"), plus common
-# paraphrases of "the context doesn't say".
-_ABSTAIN = re.compile(
-    r"not sure|i don['\u2019]t know|i do not know|cannot (?:answer|determine|find)|"
-    r"can['\u2019]t (?:answer|determine|find)|could not find|couldn['\u2019]t find|"
-    r"(?:does not|doesn['\u2019]t|do not|don['\u2019]t) "
-    r"(?:contain|mention|specify|say|state|provide|include)|"
-    r"no (?:relevant )?information|not (?:mentioned|provided|specified|stated|included|covered)",
-    re.IGNORECASE,
-)
-
-
-def abstained(answer: str) -> bool:
-    """Whether an answer declines (says the context doesn't contain the answer)."""
-    return bool(_ABSTAIN.search(answer))
 
 
 class TokenPacer:
@@ -126,7 +111,8 @@ def _answer(
             mode="dense" if config == "baseline" else "hybrid",
         )
         chunks = retriever.retrieve(question, top_k)
-        return pipeline.generator.generate(question, chunks), chunks
+        reply = pipeline.generator.generate(question, chunks)
+        return check_citations(reply, len(chunks))[0], chunks
     if config == "self_correcting":
         result = pipeline.run(question, top_k=top_k)
         return result.answer, result.used_chunks
@@ -136,7 +122,7 @@ def _answer(
         if run.status != "completed" or run.answer is None:  # an outage is not a wrong answer
             raise LLMError(f"agent run {run.status}: {run.error}")
         evidence = collect_evidence(run.steps)
-        return run.answer, [RetrievedChunk(chunk=chunk, score=1.0) for _, chunk in evidence]
+        return run.answer, [RetrievedChunk(chunk=chunk, score=1.0) for chunk in evidence]
     raise ValueError(f"unknown configuration {config!r}")
 
 
@@ -222,7 +208,7 @@ def _measure(
         return {
             **row,
             "expect_abstain": item.expect_abstain,
-            "abstained": abstained(answer),
+            "abstained": declines(answer),
             "score": verdict.score,
             "judge_status": verdict.status,
             "keyword_coverage": keyword_coverage(answer, item),

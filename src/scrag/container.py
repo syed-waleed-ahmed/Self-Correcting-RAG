@@ -17,7 +17,7 @@ import time
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from .agents import EvaluatorAgent, GeneratorAgent, GuardrailAgent
+from .agents import EvaluatorAgent, GeneratorAgent, GuardrailAgent, RewriterAgent
 from .auth import JWTVerifier, build_verifier
 from .chunking import Chunker
 from .config import Settings
@@ -70,6 +70,7 @@ class Container:
     answers: AnswerCache
     pipeline: SelfCorrectingRAGPipeline | None  # None when no LLM key configured
     agent: AgentWorkflow | None = None  # None when no LLM key configured
+    rewriter: RewriterAgent | None = None  # None when no LLM key configured
     rate_limiter: RateLimiter | None = None  # demo mode only
     # Demo mode only: each client's share of the budget (in Postgres when configured).
     client_quota: ClientShare | None = None
@@ -239,6 +240,10 @@ def build_container(
                 timeout_s=settings.agent_timeout_s,
             ),
             eval_threshold=settings.eval_threshold,
+            max_tokens=settings.generator_max_tokens,
+        )
+        container.rewriter = RewriterAgent(
+            client, settings.rewriter_model or settings.guardrail_model
         )
     return container
 
@@ -253,6 +258,7 @@ def _build_chat_client(settings: Settings) -> ChatClient | None:
         timeout=settings.llm_timeout,
         max_retries=settings.llm_max_retries,
         fallback_models=settings.llm_fallback_models,
+        reasoning_effort=settings.llm_reasoning_effort,
     )
 
 
@@ -269,11 +275,17 @@ def _build_pipeline(
             max_tokens=settings.guardrail_max_tokens,
             mode=settings.guardrail_mode,
         ),
-        generator=GeneratorAgent(client, settings.generator_model),
-        evaluator=EvaluatorAgent(client, settings.evaluator_model),
+        generator=GeneratorAgent(
+            client, settings.generator_model, max_tokens=settings.generator_max_tokens
+        ),
+        evaluator=EvaluatorAgent(
+            client, settings.evaluator_model, max_tokens=settings.evaluator_max_tokens
+        ),
         top_k=settings.top_k,
         eval_threshold=settings.eval_threshold,
         max_self_correct_steps=settings.max_self_correct_steps,
+        max_corrective_searches=settings.max_corrective_searches,
+        timeout_s=settings.query_timeout_s,
     )
 
 

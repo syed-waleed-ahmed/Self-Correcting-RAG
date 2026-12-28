@@ -6,7 +6,7 @@ from scrag.api import create_app
 from scrag.container import build_container
 from scrag.vectorstore.numpy_store import NumpyVectorStore
 
-from .conftest import FAKE_DIM, FakeChatClient, FakeEmbedder, make_client, make_container
+from .conftest import FAKE_DIM, FakeChatClient, FakeEmbedder, make_client, make_container, verdict
 
 
 def _client(settings, chat_client=None, chunks=None) -> TestClient:
@@ -27,7 +27,7 @@ def test_query_returns_answer(settings, sample_chunks):
     chat = FakeChatClient(
         guardrail="0.9",
         generator="a grounded answer about guardrails",
-        evaluator='{"score": 0.9, "explanation": "ok"}',
+        evaluator=verdict(1.0),
     )
     with _client(settings, chat, sample_chunks) as client:
         resp = client.post("/query", json={"query": "what is a guardrail agent"})
@@ -85,7 +85,7 @@ def test_api_auth_enforced_when_token_configured(settings, sample_chunks):
     chat = FakeChatClient(
         guardrail="0.9",
         generator="ok",
-        evaluator='{"score": 0.9, "explanation": "x"}',
+        evaluator=verdict(1.0),
     )
     with _client(settings, chat, sample_chunks) as client:
         assert client.post("/query", json={"query": "hi"}).status_code == 401

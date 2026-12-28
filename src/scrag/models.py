@@ -14,14 +14,19 @@ from uuid import UUID
 from pydantic import BaseModel, Field
 
 # Outcome of a single evaluator call. "error" means the evaluator could not be
-# reached; "invalid" means it answered but no score could be parsed. Neither is
-# a judgement about answer quality.
+# reached; "invalid" means its reply could not be used. Neither is a judgement
+# about answer quality.
 EvaluationStatus = Literal["ok", "error", "invalid"]
 
-# Overall verdict for the answer a pipeline run returns. "passed" only means the
-# LLM judge's score cleared the configured threshold: a heuristic signal, not
-# verification.
-ResultStatus = Literal["passed", "below_threshold", "unavailable", "skipped"]
+# Overall verdict for the answer a pipeline run returns. "passed" only means that
+# an LLM found enough of the answer's claims in the documents: a heuristic signal,
+# not verification. "abstained" means the run declined to answer, because the
+# documents don't hold the answer. "skipped" means there was nothing to search.
+ResultStatus = Literal["passed", "below_threshold", "abstained", "unavailable", "skipped"]
+
+# Why a search was made: for the question itself, because the guardrail found the first
+# results insufficient, or because the evaluator found the answer incomplete.
+SearchReason = Literal["question", "insufficient", "incomplete"]
 
 
 class Chunk(BaseModel):
@@ -61,16 +66,45 @@ class RetrievedChunk(BaseModel):
         return self.fusion_score if self.fusion_score is not None else self.score
 
 
+class Claim(BaseModel):
+    """One factual claim of an answer, as the evaluator sees it."""
+
+    text: str
+    supported: bool = Field(description="Whether the documents state it.")
+    documents: list[int] = Field(
+        default_factory=list, description="Those documents, numbered as in the answer's citations."
+    )
+
+
+class Search(BaseModel):
+    """One retrieval of a run: the first one, or a corrective one."""
+
+    query: str
+    reason: SearchReason
+    found: int = Field(description="Chunks that no earlier search of the run had found.")
+    kept: int = Field(description="How many of them the guardrail let through.")
+
+
 class Attempt(BaseModel):
     """A single generate→evaluate attempt within the self-correction loop."""
 
     number: int
     answer: str
     score: float | None = Field(
-        description="Evaluator score in [0, 1], or null when the evaluation failed."
+        description="Share of the answer's claims that the documents support, or null when "
+        "the evaluation failed or the answer declines."
     )
     explanation: str
     evaluation_status: EvaluationStatus = "ok"
+    abstained: bool = Field(default=False, description="The answer declines to answer.")
+    claims: list[Claim] = Field(default_factory=list)
+    missing: str = Field(default="", description="What the question asks and the answer lacks.")
+    citations: list[int] = Field(
+        default_factory=list,
+        description="Documents the answer cites as [n]: used_chunks[n - 1].",
+    )
+    judge_model: str | None = Field(default=None, description="The model that evaluated it.")
+    truncated: bool = Field(default=False, description="Cut off at the length limit.")
 
 
 class PipelineResult(BaseModel):
@@ -88,7 +122,14 @@ class PipelineResult(BaseModel):
         default=0, description="Number of the attempt whose answer was returned (0 if none)."
     )
     attempt_history: list[Attempt] = Field(default_factory=list)
-    used_chunks: list[RetrievedChunk]
+    used_chunks: list[RetrievedChunk] = Field(description="What the answer's [1], [2]... are.")
+    rejected_chunks: list[RetrievedChunk] = Field(
+        default_factory=list, description="Retrieved, but judged irrelevant by the guardrail."
+    )
+    searches: list[Search] = Field(default_factory=list)
+    guardrail_failed: bool = Field(
+        default=False, description="The guardrail was unavailable, so the chunks are unchecked."
+    )
     usage: dict[str, Any] | None = Field(
         default=None, description="Provider-reported LLM usage of this run (calls, tokens)."
     )
@@ -105,6 +146,13 @@ class PipelineResult(BaseModel):
 Scope = Literal["samples", "session", "all"]
 
 
+class Turn(BaseModel):
+    """An earlier question of a conversation, with its answer."""
+
+    question: str = Field(min_length=1, max_length=4000)
+    answer: str = Field(max_length=16_000)
+
+
 class QueryRequest(BaseModel):
     query: str = Field(min_length=1, max_length=4000, description="The user's question.")
     top_k: int | None = Field(default=None, ge=1, le=100)
@@ -115,7 +163,14 @@ class QueryRequest(BaseModel):
     scope: Scope = Field(default="samples", description="Which documents to search.")
     conversation_id: UUID | None = Field(
         default=None,
-        description="Append to this conversation (session only). Omit to start a new one.",
+        description="Continue this conversation (session only): a follow-up is understood from "
+        "its last turns, and the new turn is added to it. Omit to start a new one.",
+    )
+    history: list[Turn] = Field(
+        default_factory=list,
+        max_length=3,
+        description="The last turns, for clients that keep the conversation themselves. "
+        "Ignored with a conversation_id.",
     )
 
 
@@ -160,7 +215,17 @@ class QueryResponse(BaseModel):
     attempts: int = Field(description="Number of generate/evaluate attempts executed.")
     best_attempt: int = Field(description="Number of the attempt whose answer was returned.")
     attempt_history: list[Attempt]
-    used_chunks: list[ChunkView]
+    used_chunks: list[ChunkView] = Field(description="What the answer's [1], [2]... refer to.")
+    rejected_chunks: list[ChunkView] = Field(
+        default_factory=list, description="Retrieved, but judged irrelevant by the guardrail."
+    )
+    searches: list[Search] = Field(
+        default_factory=list, description="The searches of the run; more than one if corrected."
+    )
+    guardrail_failed: bool = False
+    standalone_question: str | None = Field(
+        default=None, description="What was searched instead, for a follow-up question."
+    )
     cached: bool = Field(
         default=False, description="True if this is a stored result of an earlier real run."
     )

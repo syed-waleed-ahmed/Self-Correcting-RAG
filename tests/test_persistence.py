@@ -42,12 +42,19 @@ from scrag.persistence.budget import purge_client_counters
 from scrag.persistence.sessions import hash_token
 from scrag.pipeline import NO_CONTEXT_ANSWER
 
-from .conftest import TEST_DATABASE_URL, FakeChatClient, FakeEmbedder, make_client, make_container
+from .conftest import (
+    TEST_DATABASE_URL,
+    FakeChatClient,
+    FakeEmbedder,
+    make_client,
+    make_container,
+    verdict,
+)
 
 pytestmark = pytest.mark.postgres
 
 GUARDRAIL_DOC = "A guardrail agent can filter off-topic context before generation."
-PASS_EVAL = '{"score": 0.9, "explanation": "supported"}'
+PASS_EVAL = verdict(1.0)
 EMBEDDING_DOC = "An embedding maps text to a vector; vector retrieval finds similar text."
 
 
@@ -413,6 +420,68 @@ def test_api_session_upload_query_and_history(settings, database):
         assert gone.status_code == 401 and gone.json()["error"] == "session_required"
 
 
+def test_api_a_follow_up_is_understood_from_the_saved_conversation(settings, database):
+    chat = FakeChatClient(rewriter="What does the guardrail filter?")
+    client, container = _app(settings, chat)
+    with client:
+        me = _session(client)
+        _upload_via_api(client, container, me)
+        ask = {"query": "What is a guardrail?", "scope": "session"}
+        first = client.post("/api/v1/query", headers=me, json=ask).json()
+        follow_up = {
+            "query": "What does it filter?",
+            "scope": "session",
+            "conversation_id": first["conversation_id"],
+            "history": [{"question": "ignored", "answer": "ignored"}],  # the saved one counts
+        }
+        second = client.post("/api/v1/query", headers=me, json=follow_up).json()
+        assert second["standalone_question"] == "What does the guardrail filter?"
+        prompt = chat.prompts_for("rewriter")[0]
+        assert "What is a guardrail?" in prompt and "ignored" not in prompt
+
+        # A reopened conversation has everything that was shown with the answer.
+        path = f"/api/v1/conversations/{first['conversation_id']}"
+        saved = client.get(path, headers=me).json()["messages"][3]
+        assert saved["content"] == second["answer"]
+        shown = saved["metadata"]["response"]
+        assert shown["used_chunks"] == second["used_chunks"]
+        assert shown["attempt_history"] == second["attempt_history"]
+        assert shown["standalone_question"] == second["standalone_question"]
+
+
+def test_api_an_answer_survives_the_deletion_of_its_session(settings, database):
+    client, container = _app(settings)
+    with client:
+        me = _session(client)
+        _upload_via_api(client, container, me)
+        original = container.pipeline.run
+
+        def run_while_the_session_is_deleted(*args, **kwargs):
+            assert client.delete("/api/v1/sessions/me", headers=me).status_code == 204
+            return original(*args, **kwargs)
+
+        container.pipeline.run = run_while_the_session_is_deleted
+        ask = {"query": "guardrail?", "scope": "session"}
+        response = client.post("/api/v1/query", headers=me, json=ask)
+    assert response.status_code == 200, response.text
+    assert response.json()["answer"] and response.json()["history_saved"] is False
+
+
+def test_a_long_conversation_shows_its_latest_messages(settings, database):
+    p = _persistence(settings, database)
+    session, _ = p.sessions.create()
+    conversation = None
+    for i in range(6):
+        conversation = p.conversations.append_turn(session.id, conversation, f"q{i}", f"a{i}", {})
+    detail = p.conversations.get(session.id, conversation, message_limit=4)
+    assert [m.content for m in detail.messages] == ["q4", "a4", "q5", "a5"]
+    assert detail.message_count == 12
+    assert p.conversations.recent_turns(session.id, conversation, limit=2) == [
+        ("q4", "a4"),
+        ("q5", "a5"),
+    ]
+
+
 def test_api_sessions_are_isolated_from_each_other(settings, database):
     client, container = _app(settings)
     with client:
@@ -590,7 +659,7 @@ def test_api_admin_stats_needs_the_operator(settings, database):
 
 def test_api_agent_can_search_only_the_sessions_uploads(settings, database):
     plan = json.dumps({"steps": [{"tool": "document_search", "input": {"query": "guardrail"}}]})
-    chat = FakeChatClient(generator=[plan, "It filters context [S1]."], evaluator=PASS_EVAL)
+    chat = FakeChatClient(generator=[plan, "It filters context [1]."], evaluator=PASS_EVAL)
     client, container = _app(settings, chat=chat)
     with client:
         me = _session(client)

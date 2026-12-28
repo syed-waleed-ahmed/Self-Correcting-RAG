@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 from scrag.api import create_app
 from scrag.errors import LLMError
 
-from .conftest import FakeChatClient, make_container
+from .conftest import FakeChatClient, make_container, verdict
 
 
 def _app(settings, chat_client=None, chunks=None):
@@ -92,8 +92,8 @@ def test_query_response_exposes_attempt_history(settings, sample_chunks):
         guardrail="0.9",
         generator=["draft", "final"],
         evaluator=[
-            '{"score": 0.3, "explanation": "missing details"}',
-            '{"score": 0.8, "explanation": "good"}',
+            verdict(0.3),
+            verdict(1.0),
         ],
     )
     app, _ = _app(settings, chat, sample_chunks)
@@ -102,7 +102,7 @@ def test_query_response_exposes_attempt_history(settings, sample_chunks):
     assert body["answer"] == "final"
     assert (body["attempts"], body["best_attempt"]) == (2, 2)
     assert body["evaluation_status"] == "passed"
-    assert [a["score"] for a in body["attempt_history"]] == [0.3, 0.8]
+    assert [a["score"] for a in body["attempt_history"]] == [0.3, 1.0]
 
 
 def test_evaluator_outage_is_reported_as_unavailable(settings, sample_chunks):

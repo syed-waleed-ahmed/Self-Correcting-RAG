@@ -12,7 +12,7 @@ from scrag.usage import UsageLedger, current_ledger, estimate_cost, track_usage
 
 from .conftest import FakeChatClient, make_client, make_container
 
-MODEL = "qwen/qwen3.8-27b"  # the configured default for every agent
+MODEL = "qwen/qwen3.8-27b"  # the configured default for every agent but the evaluator
 
 
 class MeteredChat(FakeChatClient):
@@ -72,6 +72,7 @@ def test_metrics_need_the_operator_on_the_demo(settings, sample_chunks):
 
 # --- usage, cost and timings ---------------------------------------------------------------
 def test_answers_report_real_usage_timings_and_an_optional_cost(settings, sample_chunks):
+    settings.evaluator_model = MODEL  # one model, one price
     chat = MeteredChat()
     with _app(settings, sample_chunks, chat=chat) as client:
         plain = client.post("/api/v1/query", json={"query": "what is rag", "use_cache": False})
@@ -215,7 +216,9 @@ def test_llm_falls_back_when_a_model_is_rate_limited_or_retired(monkeypatch):
             raise Broken("server error")
         return ok
 
-    client = OpenAICompatibleClient(api_key="k", fallback_models=["retired", "spare"])
+    client = OpenAICompatibleClient(
+        api_key="k", fallback_models=["retired", "spare"], max_retries=0
+    )
     monkeypatch.setattr(client._client.chat.completions, "create", create)
     assert client.complete(model="primary", system="s", user="u") == "from fallback"
     assert tried == ["primary", "retired", "spare"]

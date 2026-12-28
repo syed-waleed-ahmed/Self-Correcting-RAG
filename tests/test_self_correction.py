@@ -6,7 +6,7 @@ import pytest
 
 from scrag.errors import LLMError
 
-from .conftest import FakeChatClient
+from .conftest import FakeChatClient, verdict
 from .test_pipeline import _pipeline
 
 QUERY = "what is a guardrail agent"
@@ -17,8 +17,8 @@ def test_retry_receives_evaluator_feedback(settings, sample_chunks):
         guardrail="0.9",
         generator=["vague answer", "precise answer"],
         evaluator=[
-            '{"score": 0.4, "explanation": "does not mention the guardrail threshold"}',
-            '{"score": 0.9, "explanation": "good"}',
+            verdict(0.4, missing="does not mention the guardrail threshold"),
+            verdict(1.0),
         ],
     )
     result = _pipeline(settings, client, sample_chunks).run(QUERY)
@@ -51,7 +51,7 @@ def test_scored_attempt_preferred_over_unevaluated_retry(settings, sample_chunks
     client = FakeChatClient(
         guardrail="0.9",
         generator=["first", "second"],
-        evaluator=['{"score": 0.5, "explanation": "partial"}', LLMError("down")],
+        evaluator=[verdict(0.5), LLMError("down")],
     )
     result = _pipeline(settings, client, sample_chunks).run(QUERY)
 
@@ -65,7 +65,7 @@ def test_generator_failure_on_retry_returns_earlier_attempt(settings, sample_chu
     client = FakeChatClient(
         guardrail="0.9",
         generator=["first answer", LLMError("provider hiccup")],
-        evaluator='{"score": 0.5, "explanation": "partial"}',
+        evaluator=verdict(0.5),
     )
     result = _pipeline(settings, client, sample_chunks).run(QUERY)
 
@@ -84,7 +84,7 @@ def test_never_exceeds_max_self_correct_steps(settings, sample_chunks):
     client = FakeChatClient(
         guardrail="0.9",
         generator="always mediocre",
-        evaluator='{"score": 0.2, "explanation": "weak"}',
+        evaluator=verdict(0.2),
     )
     result = _pipeline(settings, client, sample_chunks).run(QUERY)
 

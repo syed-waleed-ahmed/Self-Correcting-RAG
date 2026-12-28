@@ -249,12 +249,18 @@ class AnswerCache:
         }
         return len(self._samples)
 
-    def get(self, query: str, top_k: int, fingerprint: str) -> CachedAnswer | None:
+    def get(
+        self, query: str, top_k: int, fingerprint: str, *, samples_only: bool = False
+    ) -> CachedAnswer | None:
+        """``samples_only`` is for a follow-up as it was typed: the same words ("and the
+        second one?") may have meant something else in another conversation."""
         key = normalize_query(query)
         # Recorded samples are only valid for the corpus they were recorded on.
         sample = self._samples.get(key)
         if sample is not None and fingerprint == self._samples_fingerprint:
             return sample
+        if samples_only:
+            return None
         with self._lock:
             entry = self._recent.get((key, top_k, fingerprint))
             if entry is None:

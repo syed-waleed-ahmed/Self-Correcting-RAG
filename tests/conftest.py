@@ -9,6 +9,7 @@ so cosine similarity is meaningful; ``FakeChatClient`` is a scriptable
 
 from __future__ import annotations
 
+import json
 import os
 import re
 from typing import TYPE_CHECKING, Any
@@ -65,11 +66,30 @@ class FakeEmbedder:
 Script = str | Exception | list[str | Exception]
 
 
+def verdict(score: float, missing: str = "", *, answered: bool = True) -> str:
+    """An evaluator's reply: 20 claims, of which ``score`` are supported by document 1."""
+    supported = round(score * 20)
+    claims = [
+        {"claim": f"fact {i + 1}", "documents": [1] if i < supported else [], "supported": True}
+        for i in range(20)
+    ]
+    return json.dumps({"claims": claims, "missing": missing, "question_answered": answered})
+
+
+# The answer declines, and the evaluator agrees that there is nothing to check.
+ABSTAINS = json.dumps({"claims": [], "missing": "", "question_answered": False})
+
+
+def ratings(*scores: float, search: str = "", sufficient: bool = True) -> str:
+    """A batched guardrail's reply."""
+    return json.dumps({"scores": list(scores), "search_query": search, "sufficient": sufficient})
+
+
 class FakeChatClient:
     """Scriptable ChatClient. Routes each call by role via the system prompt.
 
-    Each of ``guardrail``/``generator``/``evaluator`` may be a fixed value or a
-    list consumed one item per call (useful for multi-attempt scenarios). A
+    Each of ``guardrail``/``generator``/``evaluator``/``rewriter`` may be a fixed value or
+    a list consumed one item per call (useful for multi-attempt scenarios). A
     value that is an ``Exception`` instance is raised instead of returned, to
     simulate provider failures. ``calls`` records the role of every call and
     ``prompts`` the ``(role, user_prompt)`` pairs.
@@ -79,8 +99,10 @@ class FakeChatClient:
         self,
         guardrail: Script = "0.9",
         generator: Script = "A grounded answer.",
-        evaluator: Script = '{"score": 0.9, "explanation": "well grounded"}',
+        evaluator: Script = verdict(1.0),
+        rewriter: Script = "",
     ) -> None:
+        self.rewriter = rewriter
         self.guardrail = guardrail
         self.generator = generator
         self.evaluator = evaluator
@@ -94,19 +116,23 @@ class FakeChatClient:
             raise item
         return item
 
-    def complete(self, *, model, system, user, temperature=0.2, max_tokens=None, json_mode=False):  # noqa: ANN001,E501
+    def complete(self, *, model, system, user, **_options):  # noqa: ANN001
         role = "generator"
         low = system.lower()
         if "guardrail" in low:
             role = "guardrail"
         elif "evaluator" in low:
             role = "evaluator"
+        elif "rewrite the last question" in low:
+            role = "rewriter"
         self.calls.append(role)
         self.prompts.append((role, user))
         if role == "guardrail":
             return self._next(self.guardrail, "0.0")
         if role == "evaluator":
-            return self._next(self.evaluator, '{"score": 0.0, "explanation": ""}')
+            return self._next(self.evaluator, verdict(0.0))
+        if role == "rewriter":
+            return self._next(self.rewriter, "")
         return self._next(self.generator, "")
 
     def prompts_for(self, role: str) -> list[str]:

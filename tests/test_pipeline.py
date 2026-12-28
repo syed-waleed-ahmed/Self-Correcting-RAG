@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from .conftest import FakeChatClient, make_container
+from .conftest import FakeChatClient, make_container, verdict
 
 
 def _pipeline(settings, chat_client, chunks):
@@ -16,7 +16,7 @@ def test_stops_early_when_evaluation_passes(settings, sample_chunks):
     client = FakeChatClient(
         guardrail="0.9",
         generator=["first answer", "second answer"],
-        evaluator='{"score": 0.95, "explanation": "great"}',
+        evaluator=verdict(1.0),
     )
     pipeline = _pipeline(settings, client, sample_chunks)
 
@@ -24,7 +24,7 @@ def test_stops_early_when_evaluation_passes(settings, sample_chunks):
 
     assert result.answer == "first answer"
     assert result.attempts == 1
-    assert result.evaluation_score == 0.95
+    assert result.evaluation_score == 1.0
     assert client.calls.count("generator") == 1  # no needless second generation
 
 
@@ -35,8 +35,8 @@ def test_keeps_best_attempt_not_last(settings, sample_chunks):
         guardrail="0.9",
         generator=["good first answer", "worse second answer"],
         evaluator=[
-            '{"score": 0.5, "explanation": "partial"}',
-            '{"score": 0.3, "explanation": "worse"}',
+            verdict(0.5),
+            verdict(0.3),
         ],
     )
     pipeline = _pipeline(settings, client, sample_chunks)
@@ -50,20 +50,6 @@ def test_keeps_best_attempt_not_last(settings, sample_chunks):
     assert [a.score for a in result.attempt_history] == [0.5, 0.3]
     assert result.evaluation_status == "below_threshold"
     assert client.calls.count("generator") == 2  # it did try to self-correct
-
-
-def test_guardrail_dropping_all_falls_back_to_raw_retrieval(settings, sample_chunks):
-    client = FakeChatClient(
-        guardrail="0.0",  # drop everything
-        generator="answer from fallback context",
-        evaluator='{"score": 0.9, "explanation": "ok"}',
-    )
-    pipeline = _pipeline(settings, client, sample_chunks)
-
-    result = pipeline.run("what is a guardrail agent")
-
-    assert result.used_chunks  # fallback kept the retrieved chunks
-    assert result.answer == "answer from fallback context"
 
 
 def test_empty_index_returns_graceful_answer(settings):

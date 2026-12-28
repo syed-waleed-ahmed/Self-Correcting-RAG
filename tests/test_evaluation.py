@@ -19,7 +19,7 @@ from scrag.evaluation import (
 from scrag.loaders import SUPPORTED_SUFFIXES
 from scrag.models import Chunk, RetrievedChunk
 
-from .conftest import FakeChatClient
+from .conftest import FakeChatClient, verdict
 from .test_pipeline import _pipeline
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -91,7 +91,7 @@ def test_evaluate_answers_counts_corrections_and_coverage(settings, sample_chunk
     client = FakeChatClient(
         guardrail="0.9",
         generator=["draft", "a guardrail agent can filter context"],
-        evaluator=['{"score": 0.4, "explanation": "vague"}', '{"score": 0.9, "explanation": "ok"}'],
+        evaluator=[verdict(0.4), verdict(1.0)],
     )
     report = evaluate_answers(_pipeline(settings, client, sample_chunks), load_golden(golden))
     assert report.corrected == 1
@@ -114,7 +114,7 @@ def test_questions_without_an_answer_do_not_change_the_means(settings, sample_ch
     client = FakeChatClient(
         guardrail="0.9",
         generator=["nothing useful", "The context does not say."],
-        evaluator='{"score": 0.9, "explanation": "ok"}',
+        evaluator=verdict(1.0),
     )
     answers = evaluate_answers(_pipeline(settings, client, sample_chunks), items)
     assert answers.keyword_coverage == 0.0  # question 2 has no keywords to cover

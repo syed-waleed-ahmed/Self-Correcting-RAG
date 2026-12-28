@@ -6,9 +6,9 @@ import json
 
 from scrag.errors import LLMError
 
-from .conftest import FakeChatClient, make_client, make_container
+from .conftest import FakeChatClient, make_client, make_container, verdict
 
-PASS = '{"score": 0.9, "explanation": "supported"}'
+PASS = verdict(1.0)
 
 
 def parse_sse(text: str) -> list[tuple[str, dict]]:
@@ -35,7 +35,7 @@ def _app(settings, sample_chunks, chat, **overrides):
 
 # --- pipeline events ----------------------------------------------------------------
 def test_pipeline_reports_each_stage(settings, sample_chunks):
-    chat = FakeChatClient(generator=["first try", "better"], evaluator=['{"score": 0.2}', PASS])
+    chat = FakeChatClient(generator=["first try", "better"], evaluator=[verdict(0.2), PASS])
     _, container = _app(settings, sample_chunks, chat)
     events: list[dict] = []
     result = container.pipeline.run("what does a guardrail filter", on_event=events.append)
@@ -125,7 +125,7 @@ def test_query_stream_checks_fail_as_plain_http_errors(settings, sample_chunks):
 # --- /agent/run/stream ----------------------------------------------------------------
 def test_agent_stream_relays_the_trace_live(settings, sample_chunks):
     plan = json.dumps({"steps": [{"tool": "document_search", "input": {"query": "guardrail"}}]})
-    chat = FakeChatClient(generator=[plan, "A guardrail filters context [S1]."], evaluator=PASS)
+    chat = FakeChatClient(generator=[plan, "A guardrail filters context [1]."], evaluator=PASS)
     client, _ = _app(settings, sample_chunks, chat)
     with client:
         response = client.post("/api/v1/agent/run/stream", json={"task": "What is a guardrail?"})
