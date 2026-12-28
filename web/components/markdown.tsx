@@ -1,72 +1,122 @@
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
+import { richBlocks, type Token } from "@/lib/markdown";
 
-import { markdownBlocks } from "@/lib/markdown";
+/** How "[2]" is shown. Without it, or for a number it returns null for, the text stays as it is. */
+export type CitationRenderer = (number: number) => ReactNode;
 
-// Minimal Markdown for model answers: paragraphs, bullet/numbered lists,
-// headings, **bold**, `code` and [S1]-style citations. Builds React elements
-// (never raw HTML), so model output cannot inject markup. Set in the serif,
-// which on this site always means text a model wrote or a document it read.
-function inline(text: string): ReactNode[] {
-  return text.split(/(\*\*[^*\n]+\*\*|`[^`\n]+`|\[S\d+\])/g).map((part, i) => {
-    if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
-      return <strong key={i}>{part.slice(2, -2)}</strong>;
-    }
-    if (part.startsWith("`") && part.endsWith("`") && part.length > 2) {
-      return (
-        <code key={i} className="rounded-[3px] bg-desk px-1 py-0.5 font-mono text-[0.875em]">
-          {part.slice(1, -1)}
-        </code>
-      );
-    }
-    if (/^\[S\d+\]$/.test(part)) {
-      return (
-        <span
-          key={i}
-          className="ml-0.5 rounded-[3px] border border-rule px-1 font-sans text-[0.875em] font-semibold text-muted"
-          title={`Evidence ${part.slice(1, -1)}`}
-        >
-          {part.slice(1, -1)}
-        </span>
-      );
-    }
-    return part;
+function inline(tokens: Token[], cite?: CitationRenderer): ReactNode[] {
+  return tokens.map((token, i) => {
+    const node = render(token, cite);
+    // The sentence keeps its own words and gets the evaluator's underline.
+    return token.flagged && token.kind !== "cite" ? (
+      <span key={i} data-flagged="" className="underline decoration-mark decoration-2 underline-offset-4">
+        {node}
+      </span>
+    ) : (
+      <Fragment key={i}>{node}</Fragment>
+    );
   });
 }
 
-export function Markdown({ text, size = "base" }: { text: string; size?: "base" | "small" }) {
+function render(token: Token, cite?: CitationRenderer): ReactNode {
+  switch (token.kind) {
+    case "strong":
+      return <strong className="font-semibold">{token.text}</strong>;
+    case "em":
+      return <em>{token.text}</em>;
+    case "code":
+      return <code className="rounded-[3px] bg-desk px-1 py-0.5 font-mono text-[0.85em] wrap-anywhere">{token.text}</code>;
+    case "cite":
+      return cite?.(token.number!) ?? token.text;
+    default:
+      return token.text;
+  }
+}
+
+/**
+ * A model's answer: paragraphs, lists, headings, tables, code, **bold**, *italics* and [1]
+ * citations. It builds React elements and never raw HTML, so model output can't inject markup.
+ * Set in the serif, which on this site always means text that a model wrote or a document it read.
+ */
+export function Markdown({
+  text,
+  unsupported,
+  cite,
+  size = "base",
+}: {
+  text: string;
+  /** Claims whose sentences are underlined. */
+  unsupported?: string[];
+  cite?: CitationRenderer;
+  size?: "base" | "small";
+}) {
   return (
     <div
-      className={`max-w-2xl space-y-3 font-serif text-ink ${
-        size === "base" ? "text-[1.125rem] leading-[1.6]" : "text-base leading-relaxed"
-      }`}
+      className={`space-y-3 font-serif text-ink wrap-anywhere ${size === "base" ? "text-answer" : "text-base leading-relaxed"}`}
     >
-      {markdownBlocks(text).map((block, i) => {
-        if (block.kind === "bullets" || block.kind === "numbers") {
-          const List = block.kind === "bullets" ? "ul" : "ol";
-          return (
-            <List
-              key={i}
-              start={block.kind === "numbers" ? block.start : undefined}
-              className={`${block.kind === "bullets" ? "list-disc" : "list-decimal"} space-y-1 pl-5`}
-            >
-              {block.items.map((item, j) => (
-                <li key={j}>{inline(item)}</li>
-              ))}
-            </List>
-          );
+      {richBlocks(text, unsupported).map((block, i) => {
+        switch (block.kind) {
+          case "bullets":
+          case "numbers": {
+            const List = block.kind === "bullets" ? "ul" : "ol";
+            return (
+              <List
+                key={i}
+                start={block.kind === "numbers" ? block.start : undefined}
+                className={`${block.kind === "bullets" ? "list-disc" : "list-decimal"} space-y-1.5 pl-6 marker:text-muted`}
+              >
+                {block.items.map((item, j) => (
+                  <li key={j}>{inline(item, cite)}</li>
+                ))}
+              </List>
+            );
+          }
+          case "heading":
+            return (
+              <p key={i} className="pt-1 font-semibold">
+                {inline(block.text, cite)}
+              </p>
+            );
+          case "code":
+            return (
+              <pre key={i} tabIndex={0} className="overflow-x-auto rounded-[5px] bg-desk px-3 py-2.5 font-mono text-note">
+                {block.text}
+              </pre>
+            );
+          case "table":
+            return (
+              <div key={i} tabIndex={0} role="region" aria-label="Table in the answer" className="overflow-x-auto">
+                <table className="border-b border-rule text-left text-base">
+                  <thead>
+                    <tr className="border-b border-ink">
+                      {block.header.map((cell, j) => (
+                        <th key={j} scope="col" className="py-1.5 pr-5 font-semibold">
+                          {inline(cell, cite)}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {block.rows.map((row, j) => (
+                      <tr key={j} className="border-t border-rule">
+                        {row.map((cell, k) => (
+                          <td key={k} className="py-1.5 pr-5 align-top">
+                            {inline(cell, cite)}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            );
+          default:
+            return (
+              <p key={i} className="whitespace-pre-line">
+                {inline(block.text, cite)}
+              </p>
+            );
         }
-        if (block.kind === "heading") {
-          return (
-            <p key={i} className="font-semibold">
-              {inline(block.text)}
-            </p>
-          );
-        }
-        return (
-          <p key={i} className="whitespace-pre-line">
-            {inline(block.text)}
-          </p>
-        );
       })}
     </div>
   );

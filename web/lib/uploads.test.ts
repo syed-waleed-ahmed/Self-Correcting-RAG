@@ -1,0 +1,91 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { ApiError, describeError, hasCode } from "./errors.ts";
+import type { DocumentUpload } from "./types.ts";
+import { UploadQueue, fileProblem } from "./uploads.ts";
+
+const file = (name: string) => new File(["text"], name);
+const stored = (name: string, duplicate = false) =>
+  ({ document: { id: name, filename: duplicate ? "first.txt" : name }, job_id: null, duplicate }) as DocumentUpload;
+
+function queue(send: (file: File) => Promise<DocumentUpload>) {
+  const log: string[] = [];
+  const uploads = new UploadQueue({
+    send,
+    onStored: (upload) => log.push(upload.document.id),
+    describe: describeError,
+    waitFor: (err) => (hasCode(err, "rate_limited") ? ((err as ApiError).retryAfter ?? 10) : null),
+    isFinal: (err) => hasCode(err, "session_quota_exceeded"),
+    sleep: async (seconds) => void log.push(`wait ${seconds}`),
+  });
+  const idle = async () => {
+    for (let i = 0; i < 200; i++) await Promise.resolve();
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  };
+  return { uploads, log, idle };
+}
+
+test("five files go up one after another, and a rate limit only makes them wait", async () => {
+  let active = 0;
+  let most = 0;
+  let calls = 0;
+  const { uploads, log, idle } = queue(async (f) => {
+    active += 1;
+    most = Math.max(most, active);
+    await Promise.resolve();
+    active -= 1;
+    calls += 1;
+    if (calls === 4) throw new ApiError(429, "rate_limited", "", null, 10);
+    return stored(f.name);
+  });
+  uploads.add(["1.txt", "2.txt", "3.txt", "4.txt", "5.txt"].map(file), { maxBytes: 100 });
+  await idle();
+  assert.deepEqual(log, ["1.txt", "2.txt", "3.txt", "wait 10", "4.txt", "5.txt"]);
+  assert.equal(most, 1);
+  assert.deepEqual(uploads.get(), []);
+});
+
+test("every file keeps its own error, and the good ones still go up", async () => {
+  const { uploads, log, idle } = queue(async (f) => {
+    if (f.name === "broken.pdf") throw new ApiError(422, "unreadable_document", "It could not be read.");
+    return stored(f.name, f.name === "copy.txt");
+  });
+  uploads.add(["photo.png", "broken.pdf", "copy.txt", "good.txt"].map(file), { maxBytes: 100 });
+  await idle();
+  assert.deepEqual(
+    uploads.get().map((item) => [item.name, item.state, item.message]),
+    [
+      ["photo.png", "failed", "This type of file is not supported."],
+      ["broken.pdf", "failed", "It could not be read."],
+      ["copy.txt", "duplicate", "Same text as first.txt, which is kept."],
+    ],
+  );
+  assert.deepEqual(log, ["copy.txt", "good.txt"]);
+});
+
+test("a full session fails the rest at once, and a retry starts again", async () => {
+  let full = true;
+  let calls = 0;
+  const { uploads, log, idle } = queue(async (f) => {
+    calls += 1;
+    if (full) throw new ApiError(409, "session_quota_exceeded", "Full.");
+    return stored(f.name);
+  });
+  uploads.add([file("a.txt"), file("b.txt")], { maxBytes: 100 });
+  await idle();
+  assert.equal(calls, 1);
+  assert.deepEqual(uploads.get().map((item) => item.message), ["Full.", "Full."]);
+  full = false;
+  uploads.retry(uploads.get()[1]!.id);
+  await idle();
+  assert.deepEqual(log, ["b.txt"]);
+  uploads.dismiss(uploads.get()[0]!.id);
+  assert.deepEqual(uploads.get(), []);
+});
+
+test("problems that need no request", () => {
+  assert.equal(fileProblem({ name: "a.TXT", size: 10 }, { maxBytes: 100 }), null);
+  assert.equal(fileProblem({ name: "a.txt", size: 0 }, { maxBytes: 100 }), "The file is empty.");
+  assert.equal(fileProblem({ name: "a.txt", size: 2_000_000 }, { maxBytes: 1_000_000 }), "It is 2 MB; the limit is 1 MB.");
+  assert.equal(fileProblem({ name: "README", size: 1 }, { maxBytes: 100 }), "This type of file is not supported.");
+});

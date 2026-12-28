@@ -10,7 +10,7 @@ export interface StoredSession {
   expiresAt: string;
 }
 
-const KEY = "scrag.session.v1";
+export const SESSION_KEY = "scrag.session.v1";
 
 type StorageLike = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
@@ -27,12 +27,12 @@ export function loadSession(
   now: Date = new Date(),
 ): StoredSession | null {
   try {
-    const raw = storage?.getItem(KEY);
+    const raw = storage?.getItem(SESSION_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<StoredSession>;
     const expires = new Date(parsed.expiresAt ?? "");
     if (!parsed.token || !parsed.sessionId || Number.isNaN(expires.getTime()) || expires <= now) {
-      storage?.removeItem(KEY);
+      storage?.removeItem(SESSION_KEY);
       return null;
     }
     return { token: parsed.token, sessionId: parsed.sessionId, expiresAt: parsed.expiresAt! };
@@ -43,16 +43,23 @@ export function loadSession(
 
 export function saveSession(session: StoredSession, storage: StorageLike | null = defaultStorage()): void {
   try {
-    storage?.setItem(KEY, JSON.stringify(session));
+    storage?.setItem(SESSION_KEY, JSON.stringify(session));
   } catch {
     /* storage unavailable: the session lasts until the page is closed */
   }
 }
 
-export function clearSession(storage: StorageLike | null = defaultStorage()): void {
+/**
+ * Forgets the session with this token, and only that one: another tab may have started a
+ * newer session since. Returns the session that is stored now, if there is one.
+ */
+export function clearSession(token: string, storage: StorageLike | null = defaultStorage()): StoredSession | null {
+  const stored = loadSession(storage);
+  if (stored && stored.token !== token) return stored;
   try {
-    storage?.removeItem(KEY);
+    storage?.removeItem(SESSION_KEY);
   } catch {
     /* nothing to clear */
   }
+  return null;
 }

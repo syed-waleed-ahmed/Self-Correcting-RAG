@@ -18,7 +18,7 @@ test("round-trips a live session", () => {
   const storage = memoryStorage();
   saveSession(session, storage);
   assert.deepEqual(loadSession(storage, new Date("2026-11-10T08:00:00Z")), session);
-  clearSession(storage);
+  assert.equal(clearSession(session.token, storage), null);
   assert.equal(loadSession(storage), null);
 });
 
@@ -46,6 +46,14 @@ test("survives corrupt data and unavailable storage", () => {
   };
   assert.equal(loadSession(throwing), null);
   assert.doesNotThrow(() => saveSession(session, throwing));
-  assert.doesNotThrow(() => clearSession(throwing));
+  assert.doesNotThrow(() => clearSession("scs_abc", throwing));
   assert.equal(loadSession(null), null);
+});
+
+test("forgetting an old session leaves the newer one of another tab", () => {
+  const storage = memoryStorage();
+  const newer = { ...session, token: "scs_new", expiresAt: "2999-01-01T00:00:00Z" };
+  saveSession(newer, storage);
+  assert.deepEqual(clearSession(session.token, storage), newer);
+  assert.deepEqual(loadSession(storage), newer);
 });
