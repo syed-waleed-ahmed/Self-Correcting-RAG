@@ -34,7 +34,7 @@ export function Documents({ onPick }: { onPick: () => void }) {
       aria-labelledby="documents-heading"
       className="flex max-h-[50%] min-h-0 shrink-0 flex-col border-t border-rule"
     >
-      <div className="flex items-center justify-between gap-2 pb-1 pl-4 pr-3 pt-2.5">
+      <div className="flex items-center justify-between gap-2 px-4 pb-1 pt-2.5">
         <h2 id="documents-heading" className="font-semibold">
           My documents{" "}
           {count > 0 && (
@@ -98,8 +98,8 @@ export function Documents({ onPick }: { onPick: () => void }) {
             )}
             {count === 0 && queue.length === 0 && !(session && !documents) && (
               <p className="px-4 leading-relaxed text-muted">
-                Add or drop files to ask about them: text, Markdown, HTML, CSV, JSON, PDF or Word, up to{" "}
-                {formatBytes(maxBytes)} each. They are private to this browser and deleted after 24 hours.
+                Text, Markdown, HTML, CSV, JSON, PDF or Word, up to {formatBytes(maxBytes)} each. Private to this
+                browser, deleted after 24 hours.
               </p>
             )}
           </>

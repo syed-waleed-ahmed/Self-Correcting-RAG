@@ -81,6 +81,8 @@ export function useInspector(): Inspector {
         setView((now) => ({ ...now, open: visible }));
       },
       close: () => {
+        // On a smaller screen it is only open while someone looks something up.
+        if (window.matchMedia("(min-width: 1280px)").matches) writePreference(PANEL_KEY, "closed");
         setView((now) => ({ ...now, open: false, document: null }));
         const back = opener.current;
         opener.current = null;

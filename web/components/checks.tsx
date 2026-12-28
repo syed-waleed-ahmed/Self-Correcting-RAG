@@ -253,7 +253,7 @@ function Drafts({ run }: { run: QueryResponse }) {
 }
 
 function draftOutcome(attempt: Attempt, run: QueryResponse): string {
-  if (attempt.number === run.best_attempt) return "returned";
+  if (attempt.number === run.best_attempt) return "used";
   if (attempt.number < run.best_attempt || attempt.number < run.attempt_history.length) return "sent back";
   return "no better, not used";
 }
@@ -308,7 +308,7 @@ function AgentChecks({ turn, run }: { turn: Turn; run: AgentRunResult }) {
       <Part title="Run">
         <Facts
           rows={[
-            ["Drafts", run.attempts > 1 ? `${run.attempts}, draft ${run.best_attempt || run.attempts} returned` : null],
+            ["Drafts", run.attempts > 1 ? `${run.attempts}, draft ${run.best_attempt || run.attempts} used` : null],
             ["Time", run.trace.length ? formatMs(run.trace.reduce((sum, event) => sum + event.latency_ms, 0)) : null],
             [
               "Model calls",

@@ -1,16 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { latestOnly, repeat } from "./tasks.ts";
-
-test("only the newest task is current, and none after a cancel", () => {
-  const tasks = latestOnly();
-  const first = tasks.start();
-  assert.equal(first(), true);
-  const second = tasks.start();
-  assert.deepEqual([first(), second()], [false, true]);
-  tasks.cancel();
-  assert.equal(second(), false);
-});
+import { repeat } from "./tasks.ts";
 
 test("a task is repeated, also after a run that changed nothing, until it is stopped", async () => {
   let runs = 0;

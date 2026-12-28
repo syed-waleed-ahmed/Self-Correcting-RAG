@@ -57,7 +57,7 @@ export function Citation({ passage, onOpen }: { passage: Passage; onOpen: () => 
         onPointerLeave={plan(false)}
         onFocus={(event) => event.target.matches(":focus-visible") && set(true)}
         onBlur={() => set(false)}
-        className="relative mx-px px-0.5 font-sans text-[0.75em] font-semibold tabular-nums text-muted underline decoration-line decoration-1 underline-offset-[3px] before:absolute before:-inset-x-1 before:-inset-y-1.5 before:content-[''] hover:text-ink hover:decoration-ink"
+        className="relative ml-px font-sans text-[0.75em] font-semibold tabular-nums text-muted underline decoration-line decoration-1 underline-offset-[3px] before:absolute before:-inset-x-1 before:-inset-y-1.5 before:content-[''] hover:text-ink hover:decoration-ink"
       >
         [{passage.number}]
       </button>

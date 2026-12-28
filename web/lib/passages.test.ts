@@ -29,6 +29,8 @@ test("joins wrapped lines and keeps headings, items and paragraphs apart", () =>
     ],
   );
   assert.equal(layoutText(`${long}\n${long}`, null, false).length, 2);
+  // A passage that begins with the last words of a line.
+  assert.equal(layoutText("Instructions tell the model\nto answer only from the context.").length, 1);
 });
 
 test("marks exactly the passage, over line breaks", () => {

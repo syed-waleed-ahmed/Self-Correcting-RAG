@@ -401,7 +401,7 @@ function Failed({ turn }: { turn: Turn }) {
   const spent = error.code === "demo_budget_exhausted" || error.code === "client_quota_exceeded";
   const samples = demo?.sample_questions.slice(0, 3) ?? [];
   return (
-    <div className="space-y-3" role="alert">
+    <div className="space-y-3">
       <ErrorNote
         action={
           !spent && (

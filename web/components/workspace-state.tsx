@@ -378,8 +378,6 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         hasCode(err, "rate_limited")
           ? ((err as ApiError).retryAfter ?? Math.ceil(60 / services.current.perMinute) + 1)
           : null,
-      isFinal: (err) =>
-        hasCode(err, "session_quota_exceeded", "storage_full", "session_capacity", "persistence_disabled", "network_error"),
     });
   });
 
@@ -471,7 +469,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       .catch(() => undefined); // an older server: the page does without the list
   }, [connection, samples]);
 
-  // Links from the pages that this workspace replaced: /?mode=agent and /?scope=session.
+  // /?mode=agent is where the former /agent page leads.
   useEffect(() => {
     const query = new URLSearchParams(window.location.search);
     if (query.get("mode") === "agent") setMode("agent");

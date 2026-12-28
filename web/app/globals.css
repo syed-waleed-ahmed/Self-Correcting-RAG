@@ -73,14 +73,17 @@ body {
   color: var(--ink);
 }
 
-:focus-visible {
-  outline: 2px solid var(--ink);
-  outline-offset: 2px;
-}
+/* In a layer, so that the composer can draw the ring around its whole frame instead. */
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
+  }
 
-/* A heading or passage that focus is moved to, for people who can't see it scroll into view. */
-[tabindex="-1"]:focus-visible {
-  outline: none;
+  /* A heading or passage that focus is moved to, for people who can't see it scroll into view. */
+  [tabindex="-1"]:focus-visible {
+    outline: none;
+  }
 }
 
 /* Disclosure triangles are replaced by the summary's own wording. */

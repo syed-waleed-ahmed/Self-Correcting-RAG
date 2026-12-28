@@ -15,7 +15,6 @@ function queue(send: (file: File) => Promise<DocumentUpload>) {
     onStored: (upload) => log.push(upload.document.id),
     describe: describeError,
     waitFor: (err) => (hasCode(err, "rate_limited") ? ((err as ApiError).retryAfter ?? 10) : null),
-    isFinal: (err) => hasCode(err, "session_quota_exceeded"),
     sleep: async (seconds) => void log.push(`wait ${seconds}`),
   });
   const idle = async () => {
@@ -82,6 +81,24 @@ test("a full session fails the rest at once, and a retry starts again", async ()
   uploads.dismiss(uploads.get()[0]!.id);
   assert.deepEqual(uploads.get(), []);
 });
+
+for (const code of ["client_session_quota_exceeded", "client_upload_quota_exceeded"]) {
+  test(`${code} ends the batch: one request, no waiting, no offer to retry`, async () => {
+    let calls = 0;
+    const { uploads, log, idle } = queue(async () => {
+      calls += 1;
+      throw new ApiError(429, code, "From the server.", null, 40_000);
+    });
+    uploads.add(["1.txt", "2.txt", "3.txt"].map(file), { maxBytes: 100 });
+    await idle();
+    assert.equal(calls, 1);
+    assert.deepEqual(log, []);
+    for (const item of uploads.get()) {
+      assert.deepEqual([item.state, item.retryable], ["failed", false]);
+      assert.match(item.message!, /midnight UTC/);
+    }
+  });
+}
 
 test("problems that need no request", () => {
   assert.equal(fileProblem({ name: "a.TXT", size: 10 }, { maxBytes: 100 }), null);

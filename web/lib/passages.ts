@@ -36,7 +36,8 @@ const WRAPPED_AT = 45; // a line this long may continue on the next one
 
 /**
  * The lines of a text file or passage, with the range [start, end) marked. Files that wrap
- * their lines at some width would be ragged in a narrow panel, so such lines are joined.
+ * their lines at some width would be ragged in a narrow panel, so such lines are joined. A
+ * passage can begin at the end of a line: the next one, in lower case, then continues it.
  * In CSV and JSON (`wrapped` false) each line is a row and stays one.
  */
 export function layoutText(text: string, range: [number, number] | null = null, wrapped = true): TextLine[] {
@@ -58,7 +59,8 @@ export function layoutText(text: string, range: [number, number] | null = null, 
       wrapped &&
       last &&
       (last.kind === "text" || last.kind === "item") &&
-      previous.trimEnd().length >= WRAPPED_AT &&
+      (previous.trimEnd().length >= WRAPPED_AT ||
+        (lines.length === 1 && last.kind === "text" && /^\p{Ll}/u.test(raw))) &&
       !MARKER.test(raw)
     ) {
       // The space in place of the line break belongs to the mark if both sides do.

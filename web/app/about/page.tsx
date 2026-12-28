@@ -14,7 +14,7 @@ const REPO = "https://github.com/syed-waleed-ahmed/Self-Correcting-RAG";
 const STEPS = [
   {
     name: "Search",
-    text: "Keyword search (BM25) and embeddings (all-MiniLM-L6-v2) are combined with reciprocal rank fusion, so exact names and paraphrases are both found.",
+    text: "Documents are split into passages of at most 256 tokens, which is all that the embedding model (all-MiniLM-L6-v2) reads. Keyword search (BM25) and embeddings each rank them, and reciprocal rank fusion combines the two lists.",
   },
   {
     name: "Relevance check",
@@ -30,10 +30,10 @@ const STEPS = [
   },
 ];
 
-// scrag eval --k 5 on the 60 questions of data/eval/golden.jsonl, 2026-12-28 (30 chunks).
+// docs/evaluation.md: 60 questions of data/eval/golden.jsonl, k = 5, 2026-12-28.
 const RESULTS = [
-  { mode: "Embeddings only", values: ["0.992", "1.000", "0.953", "0.956"] },
-  { mode: "Combined (used here)", values: ["1.000", "1.000", "0.968", "0.970"] },
+  { mode: "Embeddings only", values: ["0.992", "1.000", "0.950", "0.954"] },
+  { mode: "Combined (used here)", values: ["0.992", "1.000", "0.969", "0.967"] },
 ];
 
 export default function AboutPage() {
@@ -108,7 +108,8 @@ export default function AboutPage() {
             </table>
           </div>
           <p className="mt-3">
-            The set is small, so the difference between the two rows is not certain. The{" "}
+            Both find a relevant document for every question. The combined search ranks it higher on two of them, which is
+            too few to prove an advantage. The{" "}
             <a href={`${REPO}/blob/main/docs/evaluation.md`} className={buttonClass.link}>
               evaluation page
             </a>{" "}

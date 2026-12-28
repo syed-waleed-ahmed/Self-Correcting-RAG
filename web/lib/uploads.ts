@@ -1,6 +1,7 @@
 // Uploads one file after another. The demo server accepts a few requests per minute, so a
 // batch of files would run into its limit: the queue then waits as long as it says, instead of
 // losing the rest. Every file keeps its own result.
+import { hasCode } from "./errors.ts";
 import { formatBytes } from "./format.ts";
 import type { DocumentUpload } from "./types.ts";
 
@@ -24,10 +25,21 @@ export interface UploadDependencies {
   describe: (err: unknown) => string;
   /** Seconds to wait if the server is refusing requests for now, else null. */
   waitFor: (err: unknown) => number | null;
-  /** The rest of the queue would fail in the same way (session full or ended). */
-  isFinal: (err: unknown) => boolean;
   sleep?: (seconds: number) => Promise<void>;
 }
+
+/** Limits that last until midnight UTC: neither waiting nor another try helps today. */
+const DAILY_LIMITS = ["client_session_quota_exceeded", "client_upload_quota_exceeded"];
+
+/** Errors that the rest of the queue would run into as well. */
+const FINAL = [
+  ...DAILY_LIMITS,
+  "session_quota_exceeded",
+  "storage_full",
+  "session_capacity",
+  "persistence_disabled",
+  "network_error",
+];
 
 export interface FileLimits {
   maxBytes: number;
@@ -132,10 +144,11 @@ export class UploadQueue {
           continue;
         }
         const message = this.deps.describe(err);
-        this.change(id, { state: "failed", message, retryable: true });
-        if (this.deps.isFinal(err)) {
+        const failed = { state: "failed", message, retryable: !hasCode(err, ...DAILY_LIMITS) } as const;
+        this.change(id, failed);
+        if (hasCode(err, ...FINAL)) {
           for (const { item } of this.items) {
-            if (item.state === "queued") this.change(item.id, { state: "failed", message, retryable: true });
+            if (item.state === "queued") this.change(item.id, failed);
           }
         }
         return;

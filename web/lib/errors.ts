@@ -53,6 +53,10 @@ const TEXT: Record<string, string> = {
     "The demo's live runs for today are used up. Sample questions and Search only still work.",
   client_quota_exceeded:
     "Your live runs for today are used up. Sample questions and Search only still work.",
+  client_session_quota_exceeded:
+    "You started as many sessions as the demo allows in a day. Questions about the sample documents work without one; uploads work again after midnight UTC.",
+  client_upload_quota_exceeded:
+    "You uploaded as many documents as the demo allows in a day. The ones you have stay until your session ends; more can be added after midnight UTC.",
   not_found: "It is no longer on the server. It may have been deleted in another tab.",
 };
 
