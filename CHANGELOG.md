@@ -19,6 +19,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
     `X-Session-Token`. Nothing changes on the demo or on a server without operator auth.
   - The web UI can't send the credential. Its uploads worked on such a server, and its questions
     failed; now both are refused, and the page says that the server is private.
+- `docker-compose.yml` passes `SCRAG_API_AUTH_TOKEN` to the server. Before, a token in `.env` was
+  ignored there without a word, and the server stayed open.
+- A server with only half of the JWT settings (keys without `SCRAG_ADMIN_SUBJECTS`, or the other way
+  round) and no other protection doesn't start any more, and says what is missing. Before, it
+  started and was open.
 
 ### Fixed
 

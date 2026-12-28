@@ -101,7 +101,6 @@ def test_jwks_verification_rejects_algorithm_confusion():
 def test_verifier_is_only_built_when_admins_and_keys_are_configured(settings):
     assert build_verifier(settings) is None
     settings.auth_jwt_secret = SECRET
-    assert build_verifier(settings) is None  # no admin subjects: nobody could use it
     settings.admin_subjects = [ADMIN]
     assert isinstance(build_verifier(settings), JWTVerifier)
 
@@ -131,6 +130,25 @@ OPERATOR_ONLY = {
 }
 TOKEN_AUTH = {"api_auth_token": "op-token"}
 JWT_AUTH = {"auth_jwt_secret": SECRET, "admin_subjects": [ADMIN]}
+
+
+@pytest.mark.parametrize(
+    ("half", "missing"),
+    [
+        ({"auth_jwt_secret": SECRET}, "SCRAG_ADMIN_SUBJECTS"),
+        ({"auth_jwks_url": "https://auth.example/jwks.json"}, "SCRAG_ADMIN_SUBJECTS"),
+        ({"admin_subjects": [ADMIN]}, "SCRAG_AUTH_JWKS_URL or SCRAG_AUTH_JWT_SECRET"),
+    ],
+)
+def test_half_of_the_jwt_settings_do_not_leave_a_server_open(settings, half, missing):
+    def verifier(**more):
+        return build_verifier(settings.model_copy(update=half | more))
+
+    with pytest.raises(ValueError, match=f"would be open: set {missing}"):
+        verifier()
+    # Something else protects these.
+    assert verifier(api_auth_token="secret") is None
+    assert verifier(demo_mode=True) is None
 
 
 def _routes(app):

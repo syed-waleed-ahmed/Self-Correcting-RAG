@@ -218,8 +218,8 @@ Commit the updated file and push; Render redeploys automatically.
 
 ## A private server
 
-With `SCRAG_API_AUTH_TOKEN` (or JWT admins) set and `SCRAG_DEMO_MODE` off, only
-the operator can use the API. Every route except `/health`, `/demo` and the API
+With `SCRAG_API_AUTH_TOKEN` (or JWT admins: `SCRAG_ADMIN_SUBJECTS` and a key) set and
+`SCRAG_DEMO_MODE` off, only the operator can use the API. Every route except `/health`, `/demo` and the API
 docs needs the credential. For sessions and uploads, send it next to the session's token:
 
 ```bash

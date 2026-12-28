@@ -20,6 +20,9 @@ services:
       # Provide your key via a local .env file (see .env.example).
       GROQ_API_KEY: ${GROQ_API_KEY:?set GROQ_API_KEY in your environment or .env}
       SCRAG_LOG_JSON: "true"
+      # Set it to make the server private (docs/deployment.md). Empty: open to everyone
+      # who can reach the port.
+      SCRAG_API_AUTH_TOKEN: ${SCRAG_API_AUTH_TOKEN:-}
       # Empty (the default) runs without a database.
       SCRAG_DATABASE_URL: ${SCRAG_DATABASE_URL:-}
     volumes:

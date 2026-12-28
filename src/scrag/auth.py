@@ -76,8 +76,22 @@ class JWTVerifier:
 
 
 def build_verifier(settings: Settings) -> JWTVerifier | None:
-    """A verifier when JWT admin auth is configured (keys and at least one admin), else None."""
-    if not settings.admin_subjects or not (settings.auth_jwks_url or settings.auth_jwt_secret):
+    """A verifier when JWT admin auth is configured (keys and at least one admin), else None.
+
+    Half of it protects nothing. If nothing else does either, that is an error: the operator
+    would believe in a private server that answers everyone.
+    """
+    keys = settings.auth_jwks_url or settings.auth_jwt_secret
+    if not settings.admin_subjects or not keys:
+        if (settings.admin_subjects or keys) and not (
+            settings.api_auth_token or settings.demo_mode
+        ):
+            missing = (
+                "SCRAG_ADMIN_SUBJECTS" if keys else "SCRAG_AUTH_JWKS_URL or SCRAG_AUTH_JWT_SECRET"
+            )
+            raise ValueError(
+                f"JWT admin auth is incomplete, so the API would be open: set {missing}"
+            )
         return None
     return JWTVerifier(
         jwks_url=settings.auth_jwks_url,
