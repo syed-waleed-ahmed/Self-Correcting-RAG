@@ -98,6 +98,9 @@ const STATES: Record<string, State> = {
     if (small) await page.getByRole("button", { name: "Open menu" }).click();
     await page.getByTitle(NOTICE, { exact: true }).click();
     await expect(page.getByText("Your documents are gone")).toBeVisible();
+  },
+  failed: async (ui, _page, api) => {
+    await ui.open();
     api.refuse("/query/stream", 500, "internal_error", "Something went wrong on the server.");
     await ui.ask(JUDGES);
     await expect(ui.turn(JUDGES)).toContainText("Request 01234567");
