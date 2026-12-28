@@ -16,6 +16,8 @@ from __future__ import annotations
 import importlib.util
 import threading
 from abc import ABC, abstractmethod
+from array import array
+from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
 
 import numpy as np
@@ -71,6 +73,11 @@ def embed_in_batches(
     return np.vstack(batches) if batches else np.zeros((0, expected_dim), dtype="float32")
 
 
+# Characters that are tokenized at once: a whole document would need about 100 times its
+# size in memory for a moment.
+_TOKENIZER_SLICE = 10_000
+
+
 class _LocalEmbedder(ABC):
     """An embedder that runs a model in this process, loaded on first use."""
 
@@ -80,6 +87,8 @@ class _LocalEmbedder(ABC):
         self.batch_size = batch_size
         self._model: Any = None
         self._load_lock = threading.Lock()
+        self._tokenizer: Any = None
+        self._token_limit: int | None = None
 
     @property
     def dim(self) -> int:
@@ -88,15 +97,58 @@ class _LocalEmbedder(ABC):
     def embed(self, texts: list[str]) -> np.ndarray:
         if not texts:
             return np.zeros((0, self._dim), dtype="float32")
+        return np.asarray(self._encode(self._loaded(), texts), dtype="float32")
+
+    def token_limit(self) -> int | None:
+        """How many tokens of a text the model reads: it ignores the rest without a warning."""
+        self._loaded()
+        return self._token_limit
+
+    def token_starts(self, text: str) -> Sequence[int]:
+        """The position in ``text`` where each of its tokens starts, in order."""
+        self._loaded()
+        starts, at = array("l"), 0
+        while self._tokenizer is not None and at < len(text):
+            end = at + _TOKENIZER_SLICE
+            if end < len(text):  # between words, where it changes nothing
+                end = max(text.rfind(" ", at, end), text.rfind("\n", at, end)) + 1 or end
+            encoding = self._tokenizer.encode(text[at:end], add_special_tokens=False)
+            starts.extend(at + start for start, _ in encoding.offsets)
+            at = end
+        return starts
+
+    def _loaded(self) -> Any:
         if self._model is None:
             with self._load_lock:  # one load, even when warm-up and a request race
                 if self._model is None:
-                    self._model = self._load()
-        return np.asarray(self._encode(self._model, texts), dtype="float32")
+                    model = self._load()
+                    self._load_tokenizer(model)
+                    self._model = model
+        return self._model
+
+    def _load_tokenizer(self, model: Any) -> None:
+        try:
+            tokenizer, limit = self._tokenizer_of(model)
+            tokenizer = type(tokenizer).from_str(tokenizer.to_str())  # the model needs its own
+            tokenizer.no_truncation()
+            tokenizer.no_padding()
+        except (AttributeError, TypeError, KeyError) as exc:  # another version, another model
+            logger.warning(
+                "The token limit of %s is unknown (%r): chunks are limited by characters only",
+                self.model_name,
+                exc,
+            )
+            return
+        self._tokenizer = tokenizer
+        self._token_limit = limit - tokenizer.num_special_tokens_to_add(False)
 
     @abstractmethod
     def _load(self) -> Any:
         """Load the model and check its dimension with :meth:`_check_dim`."""
+
+    @abstractmethod
+    def _tokenizer_of(self, model: Any) -> tuple[Any, int]:
+        """The model's ``tokenizers.Tokenizer`` and its limit, special tokens included."""
 
     @abstractmethod
     def _encode(self, model: Any, texts: list[str]) -> Any:
@@ -143,6 +195,9 @@ class SentenceTransformerEmbedder(_LocalEmbedder):
         if callable(dim_getter) and (produced := dim_getter()):
             self._check_dim(produced)
         return model
+
+    def _tokenizer_of(self, model: Any) -> tuple[Any, int]:
+        return model.tokenizer.backend_tokenizer, int(model.max_seq_length)
 
     def _encode(self, model: Any, texts: list[str]) -> Any:
         return model.encode(
@@ -192,6 +247,10 @@ class FastEmbedEmbedder(_LocalEmbedder):
         probe = np.asarray(next(iter(model.embed(["dimension probe"]))))
         self._check_dim(probe.shape[-1])
         return model
+
+    def _tokenizer_of(self, model: Any) -> tuple[Any, int]:
+        tokenizer = model.model.tokenizer
+        return tokenizer, int(tokenizer.truncation["max_length"])
 
     def _encode(self, model: Any, texts: list[str]) -> Any:
         return list(model.embed(texts, batch_size=self.batch_size))
