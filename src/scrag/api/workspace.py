@@ -20,7 +20,13 @@ from ..errors import (
     UploadTooLargeError,
 )
 from ..ingest import content_hash
-from ..loaders import SUPPORTED_SUFFIXES, LoaderError, extract_upload, safe_filename
+from ..loaders import (
+    SUPPORTED_SUFFIXES,
+    LoaderError,
+    TextTooLongError,
+    extract_upload,
+    safe_filename,
+)
 from ..models import ErrorResponse
 from ..persistence.records import (
     ConversationDetail,
@@ -122,7 +128,13 @@ def upload_document(
             filename,
             max_bytes=settings.upload_max_bytes,
             max_pdf_pages=min(settings.max_pdf_pages, 50),
+            # Never less than the file itself: the chunker drops blank space.
+            max_chars=max(
+                settings.upload_max_bytes, settings.document_max_chunks * settings.chunk_size
+            ),
         )
+    except TextTooLongError as exc:
+        raise DocumentTooLongError(str(exc)) from exc
     except LoaderError as exc:
         raise UnreadableDocumentError(str(exc)) from exc
     if not text:

@@ -25,7 +25,7 @@ The extras:
 | --- | --- |
 | `dev` | Test, lint and audit tooling (pytest, ruff, mypy, pre-commit, pip-audit), plus the Postgres and JWT libraries the tests use |
 | `onnx` | The lightweight fastembed embedder (what the Docker image uses) |
-| `docs` | PDF and DOCX parsing |
+| `docs` | PDF parsing |
 | `local` | The torch-based sentence-transformers embedder (same vectors, more memory) |
 
 The test suite needs no embedding model, no API key and no network: it uses

@@ -2,14 +2,14 @@
 
 Every loader turns a file into plain text, or raises :class:`LoaderError` with a
 reason that ingestion logs before skipping the file (one bad file never aborts
-an ingestion). PDF and DOCX need the optional ``docs`` extra
+an ingestion). PDF needs the optional ``docs`` extra
 (``pip install "self-correcting-rag[docs]"``); everything else is stdlib.
 
 Untrusted input (uploads) gets extra checks before any parser sees it:
 :func:`sniff_upload` verifies the bytes really are the format the extension
 claims, DOCX containers are inspected for zip bombs before anything is
-inflated, and every parser failure (including deep nesting and oversized CSV
-fields) becomes a :class:`LoaderError` instead of an unhandled exception.
+inflated, the text is measured while it is built, and every parser failure
+becomes a :class:`LoaderError` instead of an unhandled exception.
 """
 
 from __future__ import annotations
@@ -24,10 +24,17 @@ import time
 import zipfile
 from collections import Counter
 from collections.abc import Callable
+from dataclasses import dataclass, field
 from html.parser import HTMLParser
 from itertools import islice
 from pathlib import Path
-from typing import Any
+from typing import IO, Any
+from xml.parsers import expat
+
+# Labels repeat on every line, so the text may outgrow the file, but not without end.
+MAX_CHARS_PER_BYTE = 10
+# Checked between the pages of a PDF, so one pathological page can still run long.
+EXTRACTION_BUDGET_S = 30.0
 
 # A DOCX is a ZIP of XML parts. These bound what one may expand to, checked from
 # the ZIP directory before anything is inflated (zipfile never inflates an entry
@@ -35,8 +42,10 @@ from typing import Any
 DOCX_MAX_ENTRIES = 2_000
 DOCX_MAX_UNCOMPRESSED_BYTES = 30_000_000
 DOCX_MAX_RATIO = 200  # inflated/compressed size, for entries over 1 MB
-# Checked between pages, so one pathological page can still run long.
-PDF_EXTRACTION_BUDGET_S = 30.0
+# The XML parser keeps open elements and unfinished tags (with all their attributes) in memory.
+DOCX_MAX_ELEMENTS = 1_000_000
+DOCX_MAX_DEPTH = 500
+DOCX_MAX_TAG_BYTES = 2_000_000
 
 _PDF_MAGIC = b"%PDF-"
 _ZIP_MAGIC = b"PK\x03\x04"
@@ -51,6 +60,41 @@ _NUMBER_CHARS = frozenset("0123456789.,+-% ")
 
 class LoaderError(Exception):
     """A file could not be turned into text (reason is in the message)."""
+
+
+class TextTooLongError(LoaderError):
+    """The file has more text than the caller accepts."""
+
+    def __init__(self, max_chars: int) -> None:
+        super().__init__(f"more than {max_chars} characters of text (limit)")
+
+
+class _Output:
+    """The text of one file in parts, refused as soon as it is too long.
+
+    Once everything is built is too late: a long column name repeated on every row turns
+    a few kilobytes into gigabytes.
+    """
+
+    def __init__(self, max_chars: int) -> None:
+        self.parts: list[str] = []
+        self.max_chars = max_chars
+        self._room = max_chars + 1
+
+    def add(self, text: str) -> None:
+        self._room -= len(text) + 1  # a separator follows
+        if self._room < 0:
+            raise TextTooLongError(self.max_chars)
+        self.parts.append(text)
+
+
+class _Deadline:
+    def __init__(self) -> None:
+        self._end = time.monotonic() + EXTRACTION_BUDGET_S
+
+    def check(self) -> None:
+        if time.monotonic() > self._end:
+            raise LoaderError(f"text extraction took over {EXTRACTION_BUDGET_S:g}s")
 
 
 def _read_text(path: Path, *, allow_windows: bool = False) -> str:
@@ -158,7 +202,7 @@ def load_html(path: Path, **_: Any) -> str:
     return html_to_text(_read_text(path))
 
 
-def load_csv(path: Path, **_: Any) -> str:
+def load_csv(path: Path, *, max_chars: int, **_: Any) -> str:
     """One line per row, every cell under its column's name; no cell is left out."""
     text = _read_text(path, allow_windows=True)  # Excel's plain "CSV" is not UTF-8
     stated = _CSV_SEP_LINE.match(text)
@@ -174,14 +218,16 @@ def load_csv(path: Path, **_: Any) -> str:
         return ""
     start = _csv_header_index(rows)
     header, body = rows[start], rows[start + 1 :]
-    lines = [", ".join(filter(None, row)) for row in rows[:start]]
+    lines = _Output(max_chars)
+    for row in rows[:start]:
+        lines.add(", ".join(filter(None, row)))
     if not body:
-        return "\n".join([*lines, ", ".join(header)])
+        lines.add(", ".join(header))
     names = dict(enumerate(header))
     for row in body:
         named = ((names.get(i) or f"column {i + 1}", cell) for i, cell in enumerate(row))
-        lines.append("; ".join(f"{name}: {cell}" for name, cell in named if cell))
-    return "\n".join(lines)
+        lines.add("; ".join(f"{name}: {cell}" for name, cell in named if cell))
+    return "\n".join(lines.parts)
 
 
 def _csv_delimiter(text: str) -> str:
@@ -216,34 +262,35 @@ def _csv_header_index(rows: list[list[str]]) -> int:
     return 0
 
 
-def _flatten_json(value: Any, prefix: str = "", depth: int = 0) -> list[str]:
-    if depth > 20:
-        return []
+def _flatten_json(value: Any, path: list[str], lines: _Output) -> None:
+    # ``path`` is joined only for a line of text: a long key above many empty lists costs nothing.
+    if len(path) > 20:
+        return
     if isinstance(value, dict):
-        out: list[str] = []
-        for key, item in value.items():
-            out += _flatten_json(item, f"{prefix}.{key}" if prefix else str(key), depth + 1)
-        return out
-    if isinstance(value, list):
-        out = []
-        for i, item in enumerate(value):
-            out += _flatten_json(item, f"{prefix}[{i}]", depth + 1)
-        return out
-    text = value if isinstance(value, str) else json.dumps(value)  # null and true, not None
-    return [f"{prefix}: {text}" if prefix else text]
+        steps = ((f".{key}" if path else key, item) for key, item in value.items())
+    elif isinstance(value, list):
+        steps = ((f"[{i}]", item) for i, item in enumerate(value))
+    else:
+        text = value if isinstance(value, str) else json.dumps(value)  # null and true, not None
+        lines.add(f"{''.join(path)}: {text}" if path else text)
+        return
+    for step, item in steps:
+        path.append(step)
+        _flatten_json(item, path, lines)
+        path.pop()
 
 
-def load_json(path: Path, **_: Any) -> str:
+def load_json(path: Path, *, max_chars: int, **_: Any) -> str:
     try:
         data = json.loads(_read_text(path))
     except json.JSONDecodeError as exc:
         raise LoaderError(f"invalid JSON ({exc.msg})") from exc
-    except RecursionError as exc:  # e.g. [[[[...]]]] nested thousands deep
-        raise LoaderError("JSON is nested too deeply") from exc
-    return "\n".join(_flatten_json(data))
+    lines = _Output(max_chars)
+    _flatten_json(data, [], lines)
+    return "\n".join(lines.parts)
 
 
-def load_pdf(path: Path, *, max_pdf_pages: int = 300, **_: Any) -> str:
+def load_pdf(path: Path, *, max_chars: int, max_pdf_pages: int = 300, **_: Any) -> str:
     try:
         from pypdf import PdfReader
         from pypdf.errors import PdfReadError
@@ -255,17 +302,14 @@ def load_pdf(path: Path, *, max_pdf_pages: int = 300, **_: Any) -> str:
             raise LoaderError("encrypted PDF")
         if len(reader.pages) > max_pdf_pages:
             raise LoaderError(f"{len(reader.pages)} pages exceeds the {max_pdf_pages}-page limit")
-        deadline = time.monotonic() + PDF_EXTRACTION_BUDGET_S
-        pages = []
+        deadline = _Deadline()
+        pages = _Output(max_chars)
         for page in reader.pages:
-            if time.monotonic() > deadline:
-                raise LoaderError(f"text extraction took over {PDF_EXTRACTION_BUDGET_S:g}s")
-            pages.append((page.extract_text() or "").strip())
-        return "\n\n".join(pages)
+            deadline.check()
+            pages.add((page.extract_text() or "").strip())
+        return "\n\n".join(pages.parts)
     except PdfReadError as exc:
         raise LoaderError(f"unreadable PDF ({exc})") from exc
-    except RecursionError as exc:  # deeply nested PDF objects
-        raise LoaderError("PDF structure is nested too deeply") from exc
 
 
 def check_docx_container(data: bytes) -> None:
@@ -273,7 +317,7 @@ def check_docx_container(data: bytes) -> None:
     try:
         with zipfile.ZipFile(io.BytesIO(data)) as archive:
             entries = archive.infolist()
-    except (zipfile.BadZipFile, ValueError) as exc:
+    except Exception as exc:  # BadZipFile, or NotImplementedError for an odd version number
         raise LoaderError("not a DOCX (corrupt ZIP container)") from exc
     if len(entries) > DOCX_MAX_ENTRIES:
         raise LoaderError(f"DOCX has {len(entries)} parts (limit {DOCX_MAX_ENTRIES})")
@@ -290,25 +334,209 @@ def check_docx_container(data: bytes) -> None:
             raise LoaderError("DOCX part has a zip-bomb compression ratio")
 
 
-def load_docx(path: Path, **_: Any) -> str:
-    try:
-        import docx
-    except ImportError as exc:
-        raise LoaderError('DOCX support needs: pip install "self-correcting-rag[docs]"') from exc
-    data = path.read_bytes()
-    check_docx_container(data)  # before python-docx inflates any part
-    try:
-        document = docx.Document(io.BytesIO(data))
-    except Exception as exc:  # noqa: BLE001 - python-docx raises assorted errors
-        raise LoaderError(f"unreadable DOCX ({type(exc).__name__})") from exc
-    parts: list[str] = []
-    for block in document.iter_inner_content():  # in reading order
-        if isinstance(block, docx.table.Table):
-            rows = ([cell.text.strip() for cell in row.cells] for row in block.rows)
-            parts += [" | ".join(filter(None, cells)) for cells in rows if any(cells)]
-        elif block.text.strip():
-            parts.append(block.text)
-    return "\n\n".join(parts)
+_DOCX_SPACES = {"tab": "\t", "ptab": "\t", "br": "\n", "cr": "\n", "noBreakHyphen": "-"}
+# No longer in the document (deleted or moved away), a second copy of a text box for old
+# programs, or properties, where "tab" is a tab stop and a "Change" holds former values.
+_DOCX_SKIPPED = frozenset(
+    {"del", "moveFrom", "Fallback", "pPr", "rPr", "sdtPr", "tcPrChange", "trPrChange"}
+)
+_DOCX_READ = ("t", "p", "txbxContent", "tbl", "tr", "tc", "gridBefore", "gridSpan", "vMerge")
+_DOCX_NAMESPACES = (
+    "http://schemas.openxmlformats.org/wordprocessingml/2006/main",
+    "http://purl.oclc.org/ooxml/wordprocessingml/main",  # saved as "Strict Open XML"
+    "http://schemas.openxmlformats.org/markup-compatibility/2006",
+)
+# "namespace}name", as the parser reports it -> name
+_DOCX_TAGS = {
+    f"{namespace}}}{tag}": tag
+    for namespace in _DOCX_NAMESPACES
+    for tag in (*_DOCX_READ, *_DOCX_SPACES, *_DOCX_SKIPPED)
+}
+
+
+@dataclass
+class _DocxTable:
+    """The row being read, and what the rows above it have open."""
+
+    cells: list[str] = field(default_factory=list)  # finished cells of the row
+    lines: list[str] = field(default_factory=list)  # finished paragraphs of the cell
+    column: int = 0
+    span: int = 1
+    merge: str | None = None  # "restart" or "continue", in a vertically merged cell
+    merged: dict[int, str] = field(default_factory=dict)  # by column: the text of that cell
+
+    def take_lines(self) -> None:
+        text = "\n".join(self.lines).strip()
+        self.lines.clear()
+        if self.merge == "continue":  # the cell above names this row as well
+            text = text or self.merged.get(self.column, "")
+        elif self.merge == "restart" and text:
+            self.merged.setdefault(self.column, text)
+        if text:
+            self.cells.append(text)
+
+    def end_cell(self) -> None:
+        self.take_lines()
+        if self.merge is None:
+            self.merged.pop(self.column, None)
+        self.column += self.span
+        self.span, self.merge = 1, None
+
+    def take_row(self) -> str:
+        row = " | ".join(self.cells)
+        self.cells.clear()
+        return row
+
+
+class _DocxReader:
+    """Collects the visible text of ``word/document.xml`` while it is parsed.
+
+    Nothing is kept but the text. A tree of the XML takes many times its size, and a tool
+    that lays the table out trusts how many columns a cell claims to cover.
+    """
+
+    def __init__(self, output: _Output) -> None:
+        self._output = output
+        self._deadline = _Deadline()
+        self._elements = 0
+        self._chars = 0
+        self._depth = 0
+        self._skipped_at = 0  # depth of the skipped element that is open
+        self._in_text = False
+        self._paragraphs: list[list[str]] = []  # a text box has some inside another one
+        self._tables: list[_DocxTable] = []
+        self._boxes = 0
+        self._boxed: list[str] = []  # follows the paragraph that the text box is anchored in
+
+    def read(self, part: IO[bytes]) -> None:
+        parser = expat.ParserCreate(namespace_separator="}")
+        parser.buffer_text = True
+        parser.StartDoctypeDeclHandler = self._doctype
+        parser.StartNamespaceDeclHandler = self._namespace
+        parser.StartElementHandler = self._start
+        parser.EndElementHandler = self._end
+        parser.CharacterDataHandler = self._data
+        size = 0
+        while data := part.read(65_536):
+            parser.Parse(data)
+            size += len(data)
+            if size - parser.CurrentByteIndex > DOCX_MAX_TAG_BYTES:
+                raise LoaderError(f"DOCX has a tag of over {DOCX_MAX_TAG_BYTES} bytes")
+        parser.Parse(b"", True)
+
+    def _doctype(self, *_: Any) -> None:
+        raise LoaderError("DOCX declares a document type")  # only an entity bomb needs one
+
+    def _namespace(self, _prefix: str | None, uri: str | None) -> None:
+        if uri and len(uri) > 1_000:  # the parser copies it into the name of every element
+            raise LoaderError("DOCX has an overlong namespace")
+
+    def _start(self, name: str, attributes: dict[str, str]) -> None:
+        self._elements += 1
+        self._depth += 1
+        if self._elements > DOCX_MAX_ELEMENTS:
+            raise LoaderError(f"DOCX has over {DOCX_MAX_ELEMENTS} XML elements")
+        if self._depth > DOCX_MAX_DEPTH:
+            raise LoaderError("DOCX is nested too deeply")
+        if self._elements % 256 == 1:
+            self._deadline.check()
+        tag = _DOCX_TAGS.get(name)
+        if tag is None or self._skipped_at:
+            return
+        if tag in _DOCX_SKIPPED:
+            self._skipped_at = self._depth
+        elif tag == "t":
+            self._in_text = True
+        elif tag == "p":
+            self._paragraphs.append([])
+        elif tag == "txbxContent":
+            self._boxes += 1
+        elif tag in _DOCX_SPACES:
+            if self._paragraphs and _attribute(attributes, "type") not in ("page", "column"):
+                self._paragraphs[-1].append(_DOCX_SPACES[tag])
+        elif self._boxes:
+            pass  # a table in a text box is read as the paragraphs of its cells
+        elif tag == "tbl":
+            if self._tables:  # what the cell says above the inner table comes first
+                self._tables[-1].take_lines()
+                self._end_row()
+            self._tables.append(_DocxTable())
+        elif self._tables:
+            table = self._tables[-1]
+            if tag == "gridBefore":
+                table.column += _columns(attributes)
+            elif tag == "gridSpan":
+                table.span = max(1, _columns(attributes))
+            elif tag == "vMerge":
+                table.merge = _attribute(attributes, "val") or "continue"
+                if table.merge == "restart":
+                    table.merged.pop(table.column, None)
+
+    def _end(self, name: str) -> None:
+        self._depth -= 1
+        if self._skipped_at:
+            if self._depth < self._skipped_at:
+                self._skipped_at = 0
+            return
+        tag = _DOCX_TAGS.get(name)
+        if tag == "t":
+            self._in_text = False
+        elif tag == "p":
+            self._end_paragraph()
+        elif tag == "txbxContent":
+            self._boxes -= 1
+        elif self._boxes or not self._tables:
+            pass
+        elif tag == "tc":
+            self._tables[-1].end_cell()
+        elif tag == "tr":
+            self._end_row()
+            self._tables[-1].column = 0
+        elif tag == "tbl":
+            self._tables.pop()
+
+    def _data(self, text: str) -> None:
+        if self._in_text and self._paragraphs:
+            self._chars += len(text)
+            if self._chars > self._output.max_chars:
+                raise TextTooLongError(self._output.max_chars)
+            self._paragraphs[-1].append(text)
+
+    def _end_paragraph(self) -> None:
+        text = "".join(self._paragraphs.pop())
+        if self._boxes:
+            self._boxed.append(text)
+            return
+        for block in (text, *self._boxed):
+            if not block.strip():
+                continue
+            if self._tables:
+                self._tables[-1].lines.append(block)
+            else:
+                self._output.add(block)
+        self._boxed.clear()
+
+    def _end_row(self) -> None:
+        if row := self._tables[-1].take_row():
+            self._output.add(row)
+
+
+def _attribute(attributes: dict[str, str], name: str) -> str | None:
+    return next((value for key, value in attributes.items() if key.endswith("}" + name)), None)
+
+
+def _columns(attributes: dict[str, str]) -> int:
+    value = _attribute(attributes, "val") or ""
+    return int(value) if value.isdecimal() and len(value) < 5 else 1
+
+
+def load_docx(path: Path, *, max_chars: int, **_: Any) -> str:
+    """Paragraphs and table rows in reading order, with tracked changes accepted."""
+    check_docx_container(path.read_bytes())
+    blocks = _Output(max_chars)
+    with zipfile.ZipFile(path) as archive, archive.open("word/document.xml") as part:
+        _DocxReader(blocks).read(part)
+    return "\n\n".join(blocks.parts)
 
 
 def _load_plain(path: Path, **_: Any) -> str:
@@ -364,7 +592,14 @@ def sniff_upload(data: bytes, suffix: str) -> None:
         raise LoaderError(f"a PDF or ZIP file named {suffix}")
 
 
-def extract_upload(data: bytes, filename: str, *, max_bytes: int, max_pdf_pages: int = 300) -> str:
+def extract_upload(
+    data: bytes,
+    filename: str,
+    *,
+    max_bytes: int,
+    max_pdf_pages: int = 300,
+    max_chars: int | None = None,
+) -> str:
     """Extract text from uploaded bytes with the same loaders as files on disk.
 
     The bytes are sniffed first (:func:`sniff_upload`), then written to a private
@@ -380,18 +615,39 @@ def extract_upload(data: bytes, filename: str, *, max_bytes: int, max_pdf_pages:
     with tempfile.TemporaryDirectory(prefix="scrag-upload-") as tmp:
         path = Path(tmp) / f"upload{suffix}"
         path.write_bytes(data)
-        return extract_text(path, max_bytes=max_bytes, max_pdf_pages=max_pdf_pages)
+        return extract_text(
+            path, max_bytes=max_bytes, max_pdf_pages=max_pdf_pages, max_chars=max_chars
+        )
 
 
-def extract_text(path: Path, *, max_bytes: int, max_pdf_pages: int = 300) -> str:
-    """Extract text from ``path`` or raise :class:`LoaderError`."""
-    loader = LOADERS.get(path.suffix.lower())
+def extract_text(
+    path: Path, *, max_bytes: int, max_pdf_pages: int = 300, max_chars: int | None = None
+) -> str:
+    """Extract text from ``path`` or raise :class:`LoaderError`.
+
+    Text over ``max_chars`` (by default ``MAX_CHARS_PER_BYTE`` times ``max_bytes``) is
+    refused with :class:`TextTooLongError`.
+    """
+    suffix = path.suffix.lower()
+    loader = LOADERS.get(suffix)
     if loader is None:
         raise LoaderError(f"unsupported file type {path.suffix!r}")
     size = path.stat().st_size
     if size > max_bytes:
         raise LoaderError(f"{size} bytes exceeds the {max_bytes}-byte limit")
-    text = storable_text(loader(path, max_pdf_pages=max_pdf_pages))
+    if max_chars is None:
+        max_chars = max_bytes * MAX_CHARS_PER_BYTE
+    try:
+        text = storable_text(loader(path, max_pdf_pages=max_pdf_pages, max_chars=max_chars))
+    except LoaderError:
+        raise
+    except RecursionError as exc:  # e.g. [[[[...]]]] nested thousands deep
+        raise LoaderError(f"{suffix} file is nested too deeply") from exc
+    except Exception as exc:  # a malformed file can raise anything
+        raise LoaderError(f"unreadable {suffix} file ({type(exc).__name__})") from exc
     # Normalize line endings so a document hashes (and chunks) identically on
     # Windows checkouts (CRLF) and Linux builds (LF).
-    return text.replace("\r\n", "\n").replace("\r", "\n").strip()
+    text = text.replace("\r\n", "\n").replace("\r", "\n").strip()
+    if len(text) > max_chars:
+        raise TextTooLongError(max_chars)
+    return text

@@ -235,6 +235,13 @@ def test_pdf_page_limit(tmp_path):
         extract_text(path, max_bytes=LIMIT, max_pdf_pages=0)
 
 
+def test_a_pdf_that_crashes_its_parser_is_unreadable():
+    pytest.importorskip("pypdf")
+    data = _minimal_pdf("Hello").replace(b"BT", b"[]")  # a TypeError inside pypdf
+    with pytest.raises(LoaderError, match="unreadable"):
+        extract_upload(data, "doc.pdf", max_bytes=LIMIT)
+
+
 def test_docx_paragraphs_and_tables(tmp_path):
     docx = pytest.importorskip("docx")
     document = docx.Document()

@@ -6,9 +6,26 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.7.7] - 2026-12-28
+
 ### Changed
 
+- Reading DOCX files no longer needs `python-docx`, so they work without the `docs` extra,
+  which now adds PDF support only.
 - The README's picture of the demo video comes from the new video.
+
+### Fixed
+
+- Uploads are held to a length, memory and time limit while their text is extracted, not only
+  afterwards. A file with more text than an upload may contain is refused with
+  `document_too_long`.
+- DOCX files keep text that was inserted with tracked changes, and text in content controls,
+  text boxes and tables inside tables. All of it was left out without a warning, so "The fee is
+  500 EUR" could be indexed as "The fee is". Deleted text stays out, and a merged cell counts
+  once in its row. DOCX files that are already indexed need a new `scrag ingest`; delete
+  uploaded ones and upload them again.
+- A malformed PDF, JSON or DOCX file is reported as unreadable. Some of them ended an upload
+  with an internal error, and one such file stopped a whole `scrag ingest`.
 
 ## [0.7.6] - 2026-12-25
 
