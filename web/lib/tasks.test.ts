@@ -26,6 +26,7 @@ test("the next run waits for a slow one, and stopping during a run ends it", asy
     runs += 1;
     if (runs === 2) stop();
   }, 1);
-  await new Promise((resolve) => setTimeout(resolve, 150));
+  while (runs < 2) await new Promise((resolve) => setTimeout(resolve, 5));
+  await new Promise((resolve) => setTimeout(resolve, 60)); // long enough for a third one
   assert.deepEqual([most, runs], [1, 2]);
 });
