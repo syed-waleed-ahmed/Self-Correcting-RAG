@@ -142,3 +142,56 @@ test("two tabs that start a session at once share one", async ({ page, api }) =>
   await expect.poll(() => [...api.sessions.keys()]).toEqual(["token-other"]); // nobody could delete a second one
   expect(api.sessions.get("token-other")!.documents).toHaveLength(1);
 });
+
+test("a document that is deleted and added again stays", async ({ page, api }) => {
+  const ui = new Workspace(page);
+  await ui.open();
+  await ui.addFiles(LEASE);
+  const row = ui.left.getByTitle(`Read ${LEASE.name}`);
+  await expect(row).toBeVisible();
+  await ui.left.getByRole("button", { name: `Delete ${LEASE.name}` }).click();
+  await expect(row).toHaveCount(0);
+  api.sameTextIsKept = true;
+  await ui.addFiles(LEASE);
+  await expect(row).toBeVisible();
+  await expect(page.getByRole("button", { name: "Undo" })).toHaveCount(0);
+  await page.waitForTimeout(8_500); // the time to undo it would be over
+  await expect(row).toBeVisible();
+  expect(api.count("DELETE", `/documents/${[...api.sessions.values()][0]!.documents[0]!.id}`)).toBe(0);
+});
+
+test("a document that is added again waits for its deletion", async ({ page, api }) => {
+  const ui = new Workspace(page);
+  await ui.open();
+  await ui.addFiles(LEASE, SALARY, DIARY);
+  for (const { name } of [LEASE, SALARY, DIARY]) await expect(ui.left.getByTitle(`Read ${name}`)).toBeVisible();
+  api.sameTextIsKept = true;
+  const first = [...api.sessions.values()][0]!.documents.find((doc) => doc.filename === LEASE.name)!.id;
+  const release = api.hold("DELETE", `/documents/${first}`);
+  // Each deletion carries out the one before it. The second is done before the first.
+  for (const { name } of [LEASE, SALARY, DIARY]) await ui.left.getByRole("button", { name: `Delete ${name}` }).click();
+  await expect.poll(() => [...api.sessions.values()][0]!.documents.map((doc) => doc.filename)).toEqual([LEASE.name, DIARY.name]);
+  await ui.addFiles(LEASE);
+  await page.waitForTimeout(500);
+  release();
+  await expect(ui.left.getByTitle(`Read ${LEASE.name}`)).toBeVisible();
+  const kept = [...api.sessions.values()][0]!.documents.find((doc) => doc.filename === LEASE.name);
+  expect(kept && kept.id !== first).toBe(true);
+});
+
+test("a document whose deletion overtakes its upload is sent again", async ({ page, api }) => {
+  const ui = new Workspace(page);
+  await ui.open();
+  await ui.addFiles(LEASE, SALARY);
+  for (const { name } of [LEASE, SALARY]) await expect(ui.left.getByTitle(`Read ${name}`)).toBeVisible();
+  api.sameTextIsKept = true;
+  await ui.left.getByRole("button", { name: `Delete ${LEASE.name}` }).click();
+  const arrive = api.delay("POST", "/documents");
+  const before = api.count("POST", "/documents");
+  await ui.addFiles(LEASE);
+  await expect.poll(() => api.count("POST", "/documents")).toBe(before + 1);
+  await ui.left.getByRole("button", { name: `Delete ${SALARY.name}` }).click(); // carries out the first deletion
+  await expect.poll(() => [...api.sessions.values()][0]!.documents.map((doc) => doc.filename)).toEqual([SALARY.name]);
+  arrive();
+  await expect(ui.left.getByTitle(`Read ${LEASE.name}`)).toBeVisible();
+});

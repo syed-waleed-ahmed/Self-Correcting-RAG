@@ -82,7 +82,7 @@ def ingest_document_handler(
         document_id = uuid.UUID(str(job.payload["document_id"]))
         started = documents.start_processing(document_id)
         if started is None:
-            return {"skipped": "document deleted"}
+            return {"skipped": "nothing left to do"}
         _, text = started
         pieces = chunker.split(text)
         if not pieces:

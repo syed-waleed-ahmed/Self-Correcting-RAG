@@ -7,7 +7,8 @@ Stages (each recorded in the run's ``trace``):
    plans fall back to a single ``document_search`` on the task.
 2. **Approve** - if any planned tool is ``sensitive`` and not approved for this
    run, nothing executes: the run returns ``awaiting_approval`` with the plan,
-   so a human can re-submit with ``approved_tools``.
+   so a human can re-submit with ``approved_tools``, and with ``approved_steps`` to
+   approve nothing but the steps that were shown.
 3. **Execute** - steps are independent, so they run concurrently through the
    tool registry (schema validation, permissions, timeouts, audit records).
 4. **Synthesize** - a writer LLM answers from the tool results only, citing
@@ -33,7 +34,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 
 from ..agents._parsing import parse_json_object
 from ..agents._prompting import UNTRUSTED_NOTICE, documents_block, tagged
@@ -42,11 +43,11 @@ from ..agents.evaluator import Evaluation, EvaluatorAgent, rank
 from ..errors import LLMError, RunTimeoutError
 from ..llm.client import ChatClient
 from ..logging_config import get_logger
-from ..models import Chunk, Claim, RetrievedChunk
+from ..models import ApprovedStep, Chunk, Claim, RetrievedChunk
 from ..observability import metrics, set_attributes, span
 from ..run_control import RunControl, control_run
 from ..usage import UsageLedger, track_usage
-from .tools import ToolCall, ToolRegistry
+from .tools import Tool, ToolCall, ToolRegistry
 
 logger = get_logger(__name__)
 
@@ -181,11 +182,14 @@ class AgentWorkflow:
         task: str,
         *,
         approved: frozenset[str] = frozenset(),
+        approved_steps: list[ApprovedStep] | None = None,
         registry: ToolRegistry | None = None,
         on_event: Callable[[dict[str, Any]], None] | None = None,
     ) -> AgentRunResult:
         """Run the bounded workflow for ``task``.
 
+        ``approved`` names the sensitive tools that may run. ``approved_steps`` limits
+        that to these steps: the plan is made again, and can differ from the one shown.
         ``registry`` replaces the default tools for this run only (e.g. a
         document search over a visitor's own uploads). ``on_event`` receives
         each trace event as it is recorded (used for streaming responses).
@@ -197,7 +201,9 @@ class AgentWorkflow:
             control_run(self.limits.timeout_s) as control,
         ):
             run = _Run(self.limits, control, on_event)
-            result = self._run(task.strip(), approved, run, registry or self.registry)
+            result = self._run(
+                task.strip(), approved, approved_steps, run, registry or self.registry
+            )
             set_attributes(
                 current,
                 scrag__status=result.status,
@@ -216,7 +222,12 @@ class AgentWorkflow:
 
     # --- stages ------------------------------------------------------------------
     def _run(
-        self, task: str, approved: frozenset[str], run: _Run, registry: ToolRegistry
+        self,
+        task: str,
+        approved: frozenset[str],
+        approved_steps: list[ApprovedStep] | None,
+        run: _Run,
+        registry: ToolRegistry,
     ) -> AgentRunResult:
         plan, source = self._plan(task, run, registry)
         pending = [
@@ -224,7 +235,7 @@ class AgentWorkflow:
             for step in plan
             if (tool := registry.tools.get(step.tool)) is not None
             and tool.permission == "sensitive"
-            and step.tool not in approved
+            and not (step.tool in approved and _was_shown(step, approved_steps, tool))
         ]
         if pending:
             run.event("approval", ",".join(s.tool for s in pending), "awaiting_approval")
@@ -479,6 +490,22 @@ class _Run:
             raise BudgetExceeded("llm call budget")
         self.llm_calls += 1
         return fn()
+
+
+def _was_shown(step: PlanStep, approved_steps: list[ApprovedStep] | None, tool: Tool) -> bool:
+    if approved_steps is None:
+        return True
+
+    def filled(raw: dict[str, Any]) -> dict[str, Any]:  # so that {} equals its defaults
+        try:
+            return tool.input_model.model_validate(raw).model_dump()
+        except ValidationError:
+            return raw
+
+    return any(
+        shown.tool == step.tool and filled(shown.input) == filled(step.input)
+        for shown in approved_steps
+    )
 
 
 def collect_evidence(steps: list[StepResult]) -> list[Chunk]:

@@ -11,13 +11,15 @@ from fastapi.testclient import TestClient
 from pydantic import BaseModel
 
 from scrag.agents.evaluator import EvaluatorAgent
-from scrag.errors import LLMError
+from scrag.errors import DatabaseUnavailableError, LLMError
+from scrag.models import ApprovedStep
 from scrag.orchestration import (
     AgentWorkflow,
     Tool,
     ToolRegistry,
     WorkflowLimits,
     calculator_tool,
+    document_search_tool,
     reindex_tool,
 )
 from scrag.orchestration.tools import safe_eval
@@ -214,6 +216,39 @@ def test_approved_sensitive_step_runs():
     result = _workflow(client).run("reindex", approved=frozenset({"reindex_documents"}))
     assert result.status == "completed"
     assert result.steps[0].call.status == "ok"
+
+
+def test_approved_steps_cover_nothing_but_what_was_shown():
+    def run(planned: dict, approved: dict):
+        client = FakeChatClient(
+            generator=[_plan({"tool": "reindex_documents", "input": planned}), "Done [1]."],
+            evaluator=PASS,
+        )
+        return _workflow(client).run(
+            "reindex",
+            approved=frozenset({"reindex_documents"}),
+            approved_steps=[ApprovedStep(tool="reindex_documents", input=approved)],
+        )
+
+    # The plan is made again, and this time it would drop documents from the index.
+    changed = run(planned={"reset": True}, approved={"reset": False})
+    assert changed.status == "awaiting_approval" and changed.steps == []
+    assert changed.pending_approval[0].input == {"reset": True}
+    assert run(planned={"reset": True}, approved={"reset": True}).status == "completed"
+    assert run(planned={}, approved={"reset": False}).status == "completed"  # the default
+
+
+def test_an_outage_of_the_database_is_not_an_answer():
+    def search(query: str, top_k: int):
+        raise DatabaseUnavailableError("gone")
+
+    registry = ToolRegistry()
+    registry.register(document_search_tool(search))
+    client = FakeChatClient(
+        generator=[_plan({"tool": "document_search", "input": {"query": "q"}})], evaluator=PASS
+    )
+    with pytest.raises(DatabaseUnavailableError):
+        _workflow(client).run("q", registry=registry)
 
 
 def test_failed_verification_gets_one_correction_with_feedback():

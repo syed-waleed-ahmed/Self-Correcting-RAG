@@ -11,6 +11,7 @@ import type {
   Health,
   HistoryTurn,
   PipelineEvent,
+  PlanStep,
   QueryResponse,
   Scope,
   SearchResponse,
@@ -49,7 +50,7 @@ export const api = {
   // A server or an answer of an older version lacks fields: see lib/responses.ts.
   query: (body: RunBody & { query: string; use_cache: boolean }, options: RunOptions<PipelineEvent>) =>
     stream<Partial<QueryResponse>, PipelineEvent>("/query/stream", body, options),
-  agent: (body: RunBody & { task: string; approved_tools: string[] }, options: RunOptions<TraceEvent | PipelineEvent>) =>
+  agent: (body: RunBody & { task: string; approved_tools: string[]; approved_steps: Pick<PlanStep, "tool" | "input">[] }, options: RunOptions<TraceEvent | PipelineEvent>) =>
     stream<Partial<AgentRunResult>, TraceEvent | PipelineEvent>("/agent/run/stream", body, options),
   search: (body: { query: string; scope: Scope }, token: string | null, signal: AbortSignal) =>
     json<SearchResponse>("/search", { body, token, signal }),

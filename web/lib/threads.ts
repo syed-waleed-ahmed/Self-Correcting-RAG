@@ -7,6 +7,7 @@ import type {
   ConversationRecord,
   HistoryTurn,
   PipelineEvent,
+  PlanStep,
   QueryResponse,
   Scope,
   SearchResponse,
@@ -26,6 +27,8 @@ export interface Turn {
   /** Sent in place of the question: what a follow-up stands for, if that is known already. */
   sentAs: string | null;
   approvedTools: string[];
+  /** What the person saw when they approved it: nothing else may change something. */
+  approvedSteps: Pick<PlanStep, "tool" | "input">[];
   state: "waiting" | "running" | "done" | "stopped" | "failed";
   askedAt: string;
   events: ProgressEvent[];
@@ -96,13 +99,14 @@ export function isRunning(turn: Turn | undefined): boolean {
 
 export function newTurn(
   id: string,
-  ask: Pick<Turn, "question" | "mode" | "scope"> & Partial<Pick<Turn, "live" | "sentAs" | "approvedTools">>,
+  ask: Pick<Turn, "question" | "mode" | "scope"> & Partial<Pick<Turn, "live" | "sentAs" | "approvedTools" | "approvedSteps">>,
   askedAt: string,
 ): Turn {
   return {
     live: false,
     sentAs: null,
     approvedTools: [],
+    approvedSteps: [],
     state: "waiting",
     events: [],
     query: null,

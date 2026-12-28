@@ -57,6 +57,8 @@ export class FakeApi {
   readonly refusals: { path: string; method: string; error: Refused }[] = [];
   private gate: { stage: string; opened: Promise<void> } | null = null;
   private sleeping: Promise<void> | null = null;
+  /** Answer an upload of the same file with the document that is there, like the server. */
+  sameTextIsKept = false;
   private server: Server | null = null;
   private lastId = 0;
   private held: { method: string; path: string; opened: Promise<void> } | null = null;
@@ -242,6 +244,8 @@ export class FakeApi {
     const form = raw.toString("utf8");
     const filename = /filename="([^"]+)"/.exec(form)?.[1] ?? "file.txt";
     const content = form.slice(form.indexOf("\r\n\r\n") + 4, form.lastIndexOf("\r\n--"));
+    const same = this.sameTextIsKept && session.documents.find((doc) => doc.content === content);
+    if (same) return { document: { ...same, content: undefined }, job_id: null, duplicate: true };
     if (session.documents.length >= 5) throw new Refused(409, "session_quota_exceeded", "A session can hold 5 documents. Delete one first.");
     if (content.includes("%broken%")) throw new Refused(422, "unreadable_document", "The file could not be read as text (empty, encrypted or malformed).");
     const document = {

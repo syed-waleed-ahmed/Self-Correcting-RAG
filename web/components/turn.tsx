@@ -380,7 +380,16 @@ function AgentWithoutAnswer({ turn }: { turn: Turn }) {
           <button
             type="button"
             disabled={busy}
-            onClick={() => ask({ question: turn.question, mode: "agent", scope: turn.scope, sentAs: turn.sentAs, approvedTools: tools })}
+            onClick={() =>
+              ask({
+                question: turn.question,
+                mode: "agent",
+                scope: turn.scope,
+                sentAs: turn.sentAs,
+                approvedTools: tools,
+                approvedSteps: run.pending_approval.map(({ tool, input }) => ({ tool, input })),
+              })
+            }
             className={buttonClass.secondary}
           >
             Approve and run

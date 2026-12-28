@@ -180,6 +180,26 @@ def test_demo_rate_limit_returns_429_with_retry_after(settings, sample_chunks):
     assert resp.headers["Retry-After"] == "60"
 
 
+def test_an_answer_is_not_cached_for_documents_that_changed_while_it_was_written(
+    settings, sample_chunks, monkeypatch
+):
+    client, container, _ = _client(settings, sample_chunks)
+    documents = ["old"]
+    monkeypatch.setattr(container, "corpus_fingerprint", lambda: documents[-1])
+    run = container.pipeline.run
+
+    def run_during_a_reindex(*args, **kwargs):
+        documents.append("new")
+        return run(*args, **kwargs)
+
+    monkeypatch.setattr(container.pipeline, "run", run_during_a_reindex)
+    with client:
+        client.post("/api/v1/query", json={"query": QUESTION})
+        documents.append("old")  # and the operator goes back to them
+        again = client.post("/api/v1/query", json={"query": QUESTION}).json()
+    assert again["cached"] is False
+
+
 def test_demo_budget_exhaustion_and_refund(settings, sample_chunks):
     chat = FakeChatClient(guardrail='{"scores": [0.9, 0.9, 0.9]}', generator=[LLMError("down")])
     client, container, _ = _client(

@@ -9,7 +9,8 @@ Every tool declares a pydantic input model, a permission level and a timeout.
    run (human-in-the-loop) and refuses tools that are disabled,
 4. enforces the timeout,
 5. returns a JSON-safe output and an audit record (:class:`ToolCall`) whether
-   the call succeeded or not. Tool exceptions never escape.
+   the call succeeded or not. No exception of a tool escapes, except that the
+   database is down: then the run ends, like a question would.
 
 There is deliberately no shell, filesystem or code-execution tool. Network and
 database access exist only as the narrow, read-only tools in
@@ -32,6 +33,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field, ValidationError
 
+from ..errors import DatabaseUnavailableError
 from ..logging_config import get_logger
 from ..observability import metrics, span
 
@@ -125,6 +127,10 @@ class ToolRegistry:
                 output = pool.submit(ctx.run, tool.run, args).result(timeout=tool.timeout_s)
         except FutureTimeout:
             return done("timeout", error=f"exceeded {tool.timeout_s:g}s")
+        except DatabaseUnavailableError as exc:
+            # Not a result of the tool: an answer without it would claim that nothing was found.
+            done("error", error=type(exc).__name__)
+            raise
         except Exception as exc:  # noqa: BLE001 - tool failures are recorded, never raised
             logger.warning("tool %s failed: %s", name, exc)
             return done("error", error=f"{type(exc).__name__}")

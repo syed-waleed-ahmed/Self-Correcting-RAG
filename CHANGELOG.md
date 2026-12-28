@@ -24,6 +24,21 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - In the web UI, an older answer of the server that arrived late could replace a newer one: a new
   document was missing from the list, a deleted conversation was back, or a question asked in a
   reopened conversation disappeared.
+- **A file that was deleted and added again within 8 seconds was lost.** The deletion waits that long
+  for an Undo and then hit the new upload. For a file that could not be processed, the web UI even
+  gives the advice to do this. Now adding it again brings it back, and an upload waits for a deletion
+  that is under way.
+- Uploading a file again at the moment in which its failed copy was deleted answered 500.
+- If a worker died after it had stored a document's passages, the document could end as failed
+  although it was complete.
+- An approval of the agent covered a tool, not the step that was shown. The plan is made again after
+  it, and could then rebuild the index from scratch although the person had approved an update. The
+  web UI now sends the steps that were shown (`approved_steps`), and a different one needs a new
+  approval. Private servers only: the tool is off on the demo. API clients that send only
+  `approved_tools` work as before.
+- When the database failed during an agent run, the run ended with "no usable evidence" and was
+  charged. It now answers 503 and is refunded, like a question.
+- An answer written while the index was rebuilt could be cached for the wrong documents.
 
 ## [0.8.2] - 2026-12-28
 

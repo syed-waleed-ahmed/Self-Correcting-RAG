@@ -125,8 +125,9 @@ class DocumentStore:
 
         Returns ``(document, job_id)``. Uploading the same content twice in a
         session returns the existing document and ``job_id=None``, unless its
-        ingestion had failed: then it is tried again. Raises :class:`NotFoundError`
-        if the session was deleted in the meantime.
+        ingestion had failed: then the upload takes its place, under a new id, so
+        that a deletion of the failed one that arrives late can't hit it. Raises
+        :class:`NotFoundError` if the session was deleted in the meantime.
         """
         with self.db.connection() as conn:
             # Serialize uploads per session so the quota check can't be raced.
@@ -135,28 +136,26 @@ class DocumentStore:
             ).fetchone()
             if session is None:  # deleted while the file was being read
                 raise NotFoundError("the session no longer exists")
+            conn.execute(
+                "DELETE FROM scrag.documents"
+                " WHERE session_id = %s AND content_hash = %s AND status = 'failed'",
+                (session_id, content_hash),
+            )
             existing = conn.execute(
                 f"SELECT {_DOC_COLUMNS} FROM scrag.documents"
                 " WHERE session_id = %s AND content_hash = %s",
                 (session_id, content_hash),
             ).fetchone()
-            if existing is not None and existing["status"] != "failed":
-                return DocumentRecord(**existing), None
             if existing is not None:
-                row = conn.execute(
-                    "UPDATE scrag.documents SET status = 'queued', error = NULL,"
-                    f" updated_at = now() WHERE id = %s RETURNING {_DOC_COLUMNS}",
-                    (existing["id"],),
-                ).fetchone()
-            else:
-                self._check_quotas(conn, session_id)
-                row = conn.execute(
-                    "INSERT INTO scrag.documents"
-                    " (id, session_id, filename, content_hash, size_bytes, content)"
-                    " VALUES (%s, %s, %s, %s, %s, %s)"
-                    f" RETURNING {_DOC_COLUMNS}",
-                    (uuid.uuid4(), session_id, filename, content_hash, size_bytes, content),
-                ).fetchone()
+                return DocumentRecord(**existing), None
+            self._check_quotas(conn, session_id)
+            row = conn.execute(
+                "INSERT INTO scrag.documents"
+                " (id, session_id, filename, content_hash, size_bytes, content)"
+                " VALUES (%s, %s, %s, %s, %s, %s)"
+                f" RETURNING {_DOC_COLUMNS}",
+                (uuid.uuid4(), session_id, filename, content_hash, size_bytes, content),
+            ).fetchone()
             document = DocumentRecord(**row)
             job_id = self.jobs.enqueue(
                 INGEST_JOB,
@@ -221,11 +220,16 @@ class DocumentStore:
 
     # --- worker-facing -----------------------------------------------------------------
     def start_processing(self, document_id: uuid.UUID) -> tuple[uuid.UUID, str] | None:
-        """Mark a document as processing; returns ``(session_id, text)`` or None if deleted."""
+        """Mark a document as processing; returns ``(session_id, text)``.
+
+        None if there is nothing left to do: the document was deleted, or an earlier run of
+        the job stored its chunks and died before it could say so.
+        """
         with self.db.connection() as conn:
             row = conn.execute(
                 "UPDATE scrag.documents SET status = 'processing', error = NULL,"
-                " updated_at = now() WHERE id = %s RETURNING session_id, content",
+                " updated_at = now() WHERE id = %s AND status <> 'ready'"
+                " RETURNING session_id, content",
                 (document_id,),
             ).fetchone()
         return (row["session_id"], row["content"]) if row else None

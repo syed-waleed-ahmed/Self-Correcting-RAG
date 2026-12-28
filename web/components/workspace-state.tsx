@@ -40,7 +40,7 @@ import { UploadQueue } from "@/lib/uploads";
 import { useInspector, type Inspector } from "./inspector-state";
 import { useUndo, type Undo } from "./undo";
 
-type Ask = Pick<Turn, "question" | "mode" | "scope"> & Partial<Pick<Turn, "live" | "sentAs" | "approvedTools">>;
+type Ask = Pick<Turn, "question" | "mode" | "scope"> & Partial<Pick<Turn, "live" | "sentAs" | "approvedTools" | "approvedSteps">>;
 
 interface WorkspaceState {
   threads: Thread[];
@@ -116,6 +116,12 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [hiddenDocuments, setHiddenDocuments] = useState<ReadonlySet<string>>(new Set());
   const [samples, setSamples] = useState<string[] | null>(null);
   const runs = useRef(new Map<string, AbortController>()).current;
+  /** The document whose deletion can still be undone, those whose deletion was sent, and its answers. */
+  const deletion = useRef({
+    pending: null as string | null,
+    sent: new Set<string>(),
+    answered: Promise.resolve() as Promise<unknown>,
+  }).current;
   const lists = useRef({ threads: inOrder(), documents: inOrder() }).current;
   const inspector = useInspector();
   const undo = useUndo();
@@ -245,7 +251,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           return { search: await api.search({ query: question, scope: turn.scope }, sessionToken, signal) };
         }
         if (turn.mode === "agent") {
-          const raw = await api.agent({ ...body, task: question, approved_tools: turn.approvedTools }, options);
+          const approvals = { approved_tools: turn.approvedTools, approved_steps: turn.approvedSteps };
+          const raw = await api.agent({ ...body, task: question, ...approvals }, options);
           return { agent: completeAgent(raw) };
         }
         const raw = await api.query({ ...body, query: question, use_cache: !turn.live }, options);
@@ -338,8 +345,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
   const retry = useCallback(
     (turn: Turn) => {
-      const { question, mode: ownMode, scope: ownScope, sentAs, approvedTools } = turn;
-      const own = { question, mode: ownMode, scope: ownScope, sentAs, approvedTools };
+      const { question, mode: ownMode, scope: ownScope, sentAs, approvedTools, approvedSteps } = turn;
+      const own = { question, mode: ownMode, scope: ownScope, sentAs, approvedTools, approvedSteps };
       const thread = latest.current.threads.find((t) => t.turns.some((x) => x.id === turn.id));
       if (!thread || isRunning(thread.turns.at(-1))) return;
       // A stopped or failed run has nothing worth keeping, and nothing was saved: it starts
@@ -373,12 +380,13 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     }
   }, [currentSession, lists, rejectSession]);
 
-  const services = useRef({ loadDocuments, rejectSession, currentSession, startSession, perMinute: 6 });
+  const services = useRef({ loadDocuments, rejectSession, currentSession, startSession, undo, perMinute: 6 });
   services.current = {
     loadDocuments,
     rejectSession,
     currentSession,
     startSession,
+    undo,
     perMinute: demo?.limits.rate_limit_per_minute ?? 6,
   };
   const awaited = useRef(new Set<string>()).current; // stored from this page, not yet known to be ready
@@ -397,10 +405,15 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     return new UploadQueue({
       send: async (file, signal) => {
         await monitor.whenOnline(signal);
+        await deletion.answered; // the same file may have been deleted just now, to add it again
+        const stored = await store(file, signal);
+        if (!stored.duplicate || !deletion.sent.has(stored.document.id)) return stored;
+        await deletion.answered; // it was found just before its deletion arrived
         return store(file, signal);
       },
       onStored: ({ document, duplicate }) => {
         if (!duplicate) awaited.add(document.id);
+        else if (deletion.pending === document.id) services.current.undo.restore(); // added again: it stays
         void services.current.loadDocuments();
       },
       describe: describeError,
@@ -442,22 +455,30 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       hide(true);
       undo.offer({
         text: `Deleted “${doc.filename}”.`,
-        restore: () => hide(false),
+        restore: () => {
+          deletion.pending = null;
+          hide(false);
+        },
         commit: (closing) => {
+          deletion.pending = null;
           const current = currentSession();
           if (!current) return;
-          api
+          deletion.sent.add(doc.id);
+          const answer = api
             .deleteDocument(current.token, doc.id, closing)
-            .then(() => loadDocuments())
+            .then(() => void loadDocuments())
             .catch((err) => {
               if (hasCode(err, "not_found")) return void loadDocuments();
+              deletion.sent.delete(doc.id);
               hide(false);
               undo.notify(`“${doc.filename}” could not be deleted. ${describeError(err)}`);
             });
+          deletion.answered = Promise.all([deletion.answered, answer]);
         },
       });
+      deletion.pending = doc.id; // after the offer, which carries out the one before
     },
-    [currentSession, loadDocuments, undo],
+    [currentSession, deletion, loadDocuments, undo],
   );
 
   const deleteEverything = useCallback(async () => {

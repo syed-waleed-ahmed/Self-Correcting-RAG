@@ -104,7 +104,7 @@ def test_a_transaction_that_loses_a_deadlock_is_repeated(settings, database, str
         rival.execute(LOCK_SESSION, (session.id,))  # the upload gives way
         rival.commit()
         again, job_id = upload.result(10)
-    assert again.id == document.id and again.status == "queued" and job_id is not None
+    assert again.id != document.id and again.status == "queued" and job_id is not None
     assert strict.status == "ok"
 
 
