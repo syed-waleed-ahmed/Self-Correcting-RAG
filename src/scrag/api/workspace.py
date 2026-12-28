@@ -31,6 +31,8 @@ from ..models import ErrorResponse
 from ..persistence.records import (
     ConversationDetail,
     ConversationRecord,
+    ConversationUpdate,
+    DocumentContent,
     DocumentRecord,
     DocumentUploadResponse,
     JobView,
@@ -174,6 +176,18 @@ def get_document(request: Request, document_id: UUID) -> DocumentRecord:
     return get_persistence(request).documents.get(session.id, document_id)
 
 
+@router.get(
+    "/documents/{document_id}/content",
+    response_model=DocumentContent,
+    tags=["documents"],
+    responses=_ERRORS,
+)
+def get_document_content(request: Request, document_id: UUID) -> DocumentContent:
+    """The text of an uploaded document, to show a cited passage in its place."""
+    session = require_session(request)
+    return get_persistence(request).documents.content(session.id, document_id)
+
+
 @router.delete("/documents/{document_id}", status_code=204, tags=["documents"], responses=_ERRORS)
 def delete_document(request: Request, document_id: UUID) -> Response:
     session = require_session(request)
@@ -211,6 +225,19 @@ def list_conversations(request: Request) -> list[ConversationRecord]:
 def get_conversation(request: Request, conversation_id: UUID) -> ConversationDetail:
     session = require_session(request)
     return get_persistence(request).conversations.get(session.id, conversation_id)
+
+
+@router.patch(
+    "/conversations/{conversation_id}",
+    response_model=ConversationRecord,
+    tags=["conversations"],
+    responses=_ERRORS,
+)
+def rename_conversation(
+    request: Request, conversation_id: UUID, body: ConversationUpdate
+) -> ConversationRecord:
+    session = require_session(request)
+    return get_persistence(request).conversations.rename(session.id, conversation_id, body.title)
 
 
 @router.delete(

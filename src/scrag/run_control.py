@@ -55,9 +55,13 @@ def current_run() -> RunControl | None:
 
 
 @contextmanager
-def control_run(timeout_s: float | None = None) -> Iterator[RunControl]:
-    """Bind a :class:`RunControl` to this context, within the limits of any outer one."""
-    control = RunControl(timeout_s, parent=_current.get())
+def control_run(
+    timeout_s: float | None = None, *, control: RunControl | None = None
+) -> Iterator[RunControl]:
+    """Bind a :class:`RunControl` to this context, within the limits of any outer one.
+
+    ``control`` binds an existing one instead, which another thread can then cancel."""
+    control = control or RunControl(timeout_s, parent=_current.get())
     token = _current.set(control)
     try:
         yield control

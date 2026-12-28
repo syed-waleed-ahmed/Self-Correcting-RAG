@@ -257,6 +257,22 @@ class AgentRunRequest(BaseModel):
         max_length=10,
         description="Sensitive tools a human approved for this run (operator only on the demo).",
     )
+    conversation_id: UUID | None = Field(
+        default=None, description="Continue this conversation, as in /query (session only)."
+    )
+    history: list[Turn] = Field(
+        default_factory=list,
+        max_length=3,
+        description="The last turns, if the conversation is not saved on the server.",
+    )
+
+
+class SampleRecord(BaseModel):
+    name: str
+
+
+class SampleContent(SampleRecord):
+    content: str
 
 
 class SearchResponse(BaseModel):

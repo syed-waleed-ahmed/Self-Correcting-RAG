@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING
 
 from .agents import EvaluatorAgent, GeneratorAgent, GuardrailAgent, RewriterAgent
 from .auth import JWTVerifier, build_verifier
-from .chunking import Chunker
+from .chunking import Chunker, TokenCounter
 from .config import Settings
 from .demo import (
     AnswerCache,
@@ -188,7 +188,11 @@ def build_container(
     """
     embedder = embedder or create_embedder(settings)
     store = store or create_vector_store(settings)
-    chunker = Chunker(chunk_size=settings.chunk_size, overlap=settings.chunk_overlap)
+    chunker = Chunker(
+        chunk_size=settings.chunk_size,
+        overlap=settings.chunk_overlap,
+        tokens=embedder if isinstance(embedder, TokenCounter) else None,
+    )
     retriever = build_retriever(settings, embedder, store)
     client = chat_client or _build_chat_client(settings)
 

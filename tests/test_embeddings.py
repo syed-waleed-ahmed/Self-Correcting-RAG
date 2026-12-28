@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import sys
 import threading
 import time
@@ -11,6 +12,7 @@ import numpy as np
 import pytest
 
 from scrag import embeddings
+from scrag.chunking import Chunker
 from scrag.config import Settings
 from scrag.embeddings import (
     FastEmbedEmbedder,
@@ -111,6 +113,58 @@ def test_fastembed_threads_reach_onnx_runtime(fake_fastembed):
     # Unless told otherwise, ONNX Runtime decides.
     create_embedder(Settings(_env_file=None, embedding_backend="fastembed")).embed(["a query"])
     assert [load["threads"] for load in fake_fastembed.loads] == [1, None]
+
+
+class FakeTokenizer:
+    """The parts of ``tokenizers.Tokenizer`` that are used; every word is a token."""
+
+    def __init__(self) -> None:
+        self.truncation: dict[str, int] | None = {"max_length": 256}
+        self.calls = 0
+
+    def to_str(self) -> str:
+        return ""
+
+    @classmethod
+    def from_str(cls, _: str) -> FakeTokenizer:
+        return cls()
+
+    def no_truncation(self) -> None:
+        self.truncation = None
+
+    def no_padding(self) -> None:
+        pass
+
+    def num_special_tokens_to_add(self, _: bool) -> int:
+        return 2
+
+    def encode(self, text: str, add_special_tokens: bool) -> types.SimpleNamespace:
+        assert not add_special_tokens
+        self.calls += 1
+        offsets = [match.span() for match in re.finditer(r"\S+", text)]
+        return types.SimpleNamespace(offsets=offsets[: (self.truncation or {}).get("max_length")])
+
+
+def test_fastembed_reports_what_its_model_reads(fake_fastembed):
+    embedder = FastEmbedEmbedder()
+    tokenizer = FakeTokenizer()
+    embedder._load = lambda: types.SimpleNamespace(  # type: ignore[method-assign]
+        model=types.SimpleNamespace(tokenizer=tokenizer)
+    )
+    text = " ".join(f"word{i}" for i in range(5_000)) + "\n" + "x" * 25_000
+    assert embedder.token_limit() == 254  # without the two special tokens
+    starts = list(embedder.token_starts(text))
+    assert starts[:5000] == [match.start() for match in re.finditer(r"word\S+", text)]
+    assert starts[5000] == text.index("x" * 100) and starts == sorted(starts)
+    # The model still cuts its own input: it can't read more.
+    assert tokenizer.truncation == {"max_length": 256} and tokenizer.calls == 0
+
+
+def test_a_model_without_a_known_limit_still_works(fake_fastembed):
+    embedder = FastEmbedEmbedder()
+    assert embedder.token_limit() is None and list(embedder.token_starts("some text")) == []
+    assert Chunker(chunk_size=20, overlap=5, tokens=embedder).split("word " * 10)
+    assert embedder.embed(["a"]).shape == (1, 384)
 
 
 def test_concurrent_first_use_loads_the_model_once(fake_fastembed):

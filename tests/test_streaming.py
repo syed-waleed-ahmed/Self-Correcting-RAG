@@ -2,9 +2,16 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
+import threading
+import time
 
+import pytest
+
+from scrag.api import streaming
 from scrag.errors import LLMError
+from scrag.run_control import current_run
 
 from .conftest import FakeChatClient, make_client, make_container, verdict
 
@@ -142,3 +149,100 @@ def test_demo_info_advertises_features(settings, sample_chunks):
     with client:
         features = client.get("/api/v1/demo").json()["features"]
     assert features == {"sessions": False, "agent": True, "streaming": True}
+
+
+# --- stop ---------------------------------------------------------------------------------
+async def _read_until_disconnect(response, after: int) -> list[str]:
+    """Serve ``response`` to a client that hangs up after ``after`` chunks."""
+    received: list[str] = []
+    gone = asyncio.Event()
+
+    async def receive():
+        await gone.wait()
+        return {"type": "http.disconnect"}
+
+    async def send(message):
+        if message["type"] == "http.response.body" and message["body"]:
+            received.append(message["body"].decode())
+            if len(received) == after:
+                gone.set()
+
+    scope = {"type": "http", "asgi": {"spec_version": "2.3"}}
+    await asyncio.wait_for(response(scope, receive, send), 10)
+    return received
+
+
+def test_closing_the_stream_stops_the_run_before_its_next_llm_call(settings, sample_chunks):
+    in_first_call, hung_up = threading.Event(), threading.Event()
+
+    class Client(FakeChatClient):
+        def complete(self, **kwargs):
+            current_run().check()  # as the real client does before every call
+            text = super().complete(**kwargs)
+            if len(self.calls) == 1:
+                in_first_call.set()
+                hung_up.wait(10)
+            return text
+
+    chat = Client()
+    _, container = _app(settings, sample_chunks, chat)
+    finished = threading.Event()
+
+    def work(emit):
+        try:
+            return container.pipeline.run("what is rag", on_event=emit).model_dump(mode="json")
+        finally:
+            finished.set()
+
+    async def visit():
+        received = await _read_until_disconnect(streaming.sse_response(work), after=1)
+        assert await asyncio.to_thread(in_first_call.wait, 10)
+        hung_up.set()
+        return received
+
+    received = asyncio.run(visit())
+    assert finished.wait(10)
+    assert len(chat.calls) == 1 and '"stage":"retrieve"' in received[0]
+
+
+def test_a_quiet_stream_is_kept_open_and_uses_no_pool_thread(monkeypatch):
+    monkeypatch.setattr(streaming, "_HEARTBEAT_S", 0.02)
+
+    async def visit():
+        def slow(emit):
+            time.sleep(0.2)
+            return {"ok": True}
+
+        streams = [streaming.sse_response(slow) for _ in range(60)]  # the pool has 40
+        start = time.perf_counter()
+        bodies = await asyncio.gather(*(_read_until_disconnect(s, after=10**6) for s in streams))
+        return bodies, time.perf_counter() - start
+
+    bodies, took = asyncio.run(visit())
+    assert {body[0] for body in bodies} == {": ping\n\n"}
+    assert {body[-1] for body in bodies} == {'event: result\ndata: {"ok":true}\n\n'}
+    assert took < 5
+
+
+# --- agent --------------------------------------------------------------------------------
+@pytest.mark.parametrize("path", ["/api/v1/agent/run", "/api/v1/agent/run/stream"])
+def test_the_agent_works_on_what_a_follow_up_stands_for(settings, sample_chunks, path):
+    plan = {"steps": [{"tool": "document_search", "input": {"query": "rag"}, "purpose": "p"}]}
+    chat = FakeChatClient(
+        rewriter="What does the guardrail filter?", generator=[json.dumps(plan), "Chunks [1]."]
+    )
+    client, _ = _app(settings, sample_chunks, chat)
+    history = [{"question": "What is a guardrail?", "answer": "A filter."}]
+    with client:
+        response = client.post(path, json={"task": "What does it filter?", "history": history})
+    assert response.status_code == 200, response.text
+    if path.endswith("stream"):
+        events = parse_sse(response.text)
+        assert events[0][1]["stage"] == "rewrite"
+        body = events[-1][1]
+    else:
+        body = response.json()
+    assert body["task"] == "What does it filter?" and body["answer"] == "Chunks [1]."
+    assert body["standalone_question"] == "What does the guardrail filter?"
+    assert body["history_saved"] is None  # there is no session
+    assert "What does the guardrail filter?" in chat.prompts_for("generator")[0]
