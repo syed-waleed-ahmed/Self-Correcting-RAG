@@ -44,7 +44,7 @@ Setup:
 - Embeddings from `all-MiniLM-L6-v2` via fastembed (ONNX).
 - Hybrid mode: BM25 (k1 = 1.5, b = 0.75) fused with dense results by Reciprocal
   Rank Fusion (k = 60, candidate pool 20).
-- No reranker (it is off by default and has not been measured yet).
+- No reranker (off by default; [measured below](#a-reranker-helps-one-kind-of-question-and-hurts-the-other-2026-12-28)).
 
 | k | Mode | Recall@k | Hit@k | MRR | nDCG@k |
 | --- | --- | --- | --- | --- | --- |
@@ -188,6 +188,30 @@ the evidence that each question needs known from the dataset:
   not been measured yet: it needs live runs over several days (`scripts/hard_questions.py`).
 
 The datasets are downloaded by `scripts/eval_data.py` and are not part of this repository.
+
+### A reranker helps one kind of question and hurts the other (2026-12-28)
+
+SCRAG can put the 20 best candidates of a search in a new order with a cross-encoder
+(`SCRAG_RERANK_MODEL`). On the same questions as above, with `ms-marco-MiniLM-L-6-v2`:
+
+| Set | Evidence found at k = 5, hybrid | reranked | Reranked minus hybrid |
+| --- | --- | --- | --- |
+| SQuAD 2.0 | 0.946 | **0.966** | +0.020 (+0.004 to +0.036) |
+| MultiHop-RAG | **0.399** | 0.348 | -0.051 (-0.071 to -0.031) |
+
+- **It stays off by default.** It finds slightly more for questions with one fact, and clearly
+  less for questions that need several passages, which are the weak spot already. All the
+  evidence is found for 7% of those instead of 14%.
+- A likely reason, not tested: a cross-encoder rates each passage against the whole question, so
+  passages that hold only one part of the answer drop out.
+- It took about a second per search on a desktop computer with other work on it (without it: 15
+  to 100 ms). The demo has a tenth of a CPU core.
+
+```bash
+SCRAG_RERANK_MODEL=Xenova/ms-marco-MiniLM-L-6-v2 \
+  python scripts/hard_questions.py multihop --questions 1000 --data DATA --state STATE \
+  --retrieval-only
+```
 
 ## Answer quality: baseline vs hybrid vs self-correcting vs agent (2026-11-10)
 

@@ -29,6 +29,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - The browser tests also run in Firefox, in WebKit (Safari's engine) and as an Android phone and an
   iPhone. New ones cover the keyboard, touch, focus, announcements and contrast themes.
+- The reranker is measured. It finds slightly more for questions with one fact and clearly less for
+  questions that need several passages, so it stays off by default (`docs/evaluation.md`).
 
 ### Fixed
 
