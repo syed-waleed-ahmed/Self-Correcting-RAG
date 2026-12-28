@@ -2,7 +2,7 @@
 // can put it into any state: asleep, out of budget, holding a run at some stage.
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
-import type { ConversationDetail, DocumentRecord, PipelineEvent, QueryResponse, TraceEvent } from "../lib/types.ts";
+import type { ConversationDetail, DocumentRecord, PipelineEvent, QueryResponse, Scope, TraceEvent } from "../lib/types.ts";
 import {
   SAMPLE_NAMES,
   SAMPLE_QUESTIONS,
@@ -269,7 +269,8 @@ export class FakeApi {
     }
     await wait(this.stepMs);
     if (response.destroyed) return;
-    const result = { ...run, standalone_question: follows ? sent : null };
+    const scope = body.scope as Scope;
+    const result = { ...run, ...("trace" in run ? {} : { scope }), standalone_question: follows ? sent : null };
     if (session) {
       const now = new Date().toISOString();
       let conversation = session.conversations.find((c) => c.id === body.conversation_id);
@@ -278,7 +279,7 @@ export class FakeApi {
         session.conversations.unshift(conversation);
       }
       const { answer, ...rest } = result;
-      const metadata = "trace" in run ? { kind: "agent" as const, agent: rest } : { kind: "query" as const, response: rest };
+      const metadata = "trace" in run ? { kind: "agent", scope, agent: rest } : { kind: "query", scope, response: rest };
       conversation.messages.push(
         { id: ++this.lastId, role: "user", content: question, metadata: {}, created_at: now },
         { id: ++this.lastId, role: "assistant", content: answer ?? "", metadata: metadata as never, created_at: now },

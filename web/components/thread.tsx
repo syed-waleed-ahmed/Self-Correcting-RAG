@@ -98,7 +98,7 @@ function Start() {
               ? "Lists the passages that match best, without a language model. It uses no live run."
               : "Answers come only from the documents, with a number at each statement that opens its passage. Every claim is then checked against those passages."}
         </p>
-        {own && (
+        {own && documents && (
           <p className="mt-4 text-[0.9375rem] leading-relaxed">
             {ready > 0
               ? `Questions search ${ready === 1 ? "your document" : `your ${ready} documents`}${scope === "all" ? " and the samples" : ""}.`

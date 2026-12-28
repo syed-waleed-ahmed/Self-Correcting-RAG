@@ -1,13 +1,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { completeQuery } from "./responses.ts";
+import { completeAgent, completeQuery, turnsFromMessages } from "./responses.ts";
 import {
   NO_THREADS,
   historyFor,
   listed,
   newTurn,
+  scopeOf,
+  searchable,
   threadsReducer,
   titleFrom,
+  turnFromSaved,
   type ThreadsAction,
   type ThreadsState,
 } from "./threads.ts";
@@ -103,6 +106,29 @@ test("a follow-up gets the last three answered questions before it", () => {
   assert.deepEqual(historyFor(thread).map((t) => t.question), ["q2", "q3", "q4"]);
   assert.deepEqual(historyFor(thread, "2"), [{ question: "q1", answer: "a1" }]);
   assert.deepEqual(historyFor(undefined), []);
+});
+
+test("a follow-up searches what the last question of its conversation searched", () => {
+  const messages = [
+    { id: 1, role: "user" as const, content: "q", metadata: {}, created_at: at },
+    { id: 2, role: "assistant" as const, content: "a", metadata: { kind: "agent" as const, scope: "session" as const, agent: {} }, created_at: at },
+  ];
+  const state = run(
+    { type: "synced", records: [record("s1", "Saved")] },
+    { type: "loaded", threadId: "s1", turns: turnsFromMessages(messages).map((saved) => turnFromSaved("t", saved)) },
+    { type: "ask", threadId: "a", turn: { ...turn("1", "q"), scope: "session" } },
+    { type: "ask", threadId: "a", turn: { ...turn("2", "q"), scope: "all" } },
+  );
+  const scopes = Object.fromEntries(state.threads.map((thread) => [thread.id, scopeOf(thread)]));
+  assert.deepEqual(scopes, { s1: "session", a: "all" });
+  assert.equal(scopeOf(undefined), null);
+});
+
+test("without documents of one's own only the samples can be searched", () => {
+  assert.deepEqual([searchable("session", true), searchable("all", true)], ["session", "all"]);
+  assert.deepEqual([searchable("session", false), searchable("all", false)], ["samples", "samples"]);
+  // Not known yet: the choice stands until the list of documents says otherwise.
+  assert.equal(searchable("session", null), "session");
 });
 
 test("a title is the question in one line, cut when it is long", () => {

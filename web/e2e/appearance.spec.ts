@@ -1,7 +1,7 @@
 import { mkdirSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
-import { CALCULATION, COMPARE, HYBRID, JUDGES, PRICE, WHICH_CONSTANT, WORLD_CUP } from "./answers.ts";
+import { CALCULATION, COMPARE, HYBRID, JUDGES, NOTICE, PRICE, WHICH_CONSTANT, WORLD_CUP } from "./answers.ts";
 import type { FakeApi } from "./fake-api.ts";
 import { LEASE, Workspace, expect, test } from "./fixtures.ts";
 
@@ -84,6 +84,20 @@ const STATES: Record<string, State> = {
     await ui.addFiles(LEASE, { name: "damaged.txt", text: "%broken%" }, { name: "holiday-photo-from-the-harbour-in-rotterdam.png", text: "x" });
     await expect(page.locator("#scope")).toHaveValue("session");
     await expect(page.getByText("The file could not be read as text")).toBeVisible();
+  },
+  "documents-gone": async (ui, page, api) => {
+    await ui.open();
+    await ui.addFiles(LEASE);
+    await expect(page.locator("#scope")).toHaveValue("session");
+    await ui.ask(NOTICE);
+    [...api.sessions.values()][0]!.documents = [];
+    await page.reload();
+    if (page.viewportSize()!.width < 1024) await page.getByRole("button", { name: "Open menu" }).click();
+    await page.getByTitle(NOTICE, { exact: true }).click();
+    await expect(page.getByText("Your documents are gone")).toBeVisible();
+    api.refuse("/query/stream", 500, "internal_error", "Something went wrong on the server.");
+    await ui.ask(JUDGES);
+    await expect(ui.turn(JUDGES)).toContainText("Request 01234567");
   },
   waking: async (ui, page, api) => {
     api.sleep();

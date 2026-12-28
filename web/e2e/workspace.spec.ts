@@ -312,6 +312,70 @@ test("saved conversations are searched, renamed, deleted and opened again", asyn
   await expect(ui.turn(HYBRID)).toContainText("4 of 4 claims supported");
 });
 
+test("a reopened conversation goes on with the documents that it was about", async ({ page, api }) => {
+  const ui = new Workspace(page);
+  const scope = page.getByLabel("Documents to search");
+  await ui.open();
+  await ui.addFiles(LEASE);
+  await expect(scope).toHaveValue("session");
+  await ui.ask(NOTICE);
+  await page.getByRole("button", { name: "New question" }).click();
+  await ui.setMode("Agent");
+  await ui.ask(CALCULATION);
+  await page.getByRole("button", { name: "New question" }).click();
+  await ui.setMode("Auto");
+  await scope.selectOption("all");
+  await ui.ask(JUDGES);
+
+  // Once with what is in the page, once with what is saved.
+  for (const reload of [false, true]) {
+    if (reload) {
+      await page.reload();
+      await expect(scope).toHaveValue("samples");
+    }
+    await ui.left.getByTitle(CALCULATION, { exact: true }).click();
+    await expect(ui.turn(CALCULATION)).toContainText("My documents");
+    await expect(scope).toHaveValue("session");
+    await ui.left.getByTitle(JUDGES, { exact: true }).click();
+    await expect(ui.turn(JUDGES)).toBeVisible();
+    await expect(scope).toHaveValue("all");
+    await ui.left.getByTitle(NOTICE, { exact: true }).click();
+    await expect(ui.turn(NOTICE)).toBeVisible();
+    await expect(scope).toHaveValue("session");
+  }
+  await ui.ask(HYBRID);
+  expect(api.last("/query/stream")!.body).toMatchObject({ query: HYBRID, scope: "session" });
+});
+
+test("a conversation whose documents are gone goes on with the samples, and says so", async ({ page, api }) => {
+  const ui = new Workspace(page);
+  const scope = page.getByLabel("Documents to search");
+  const note = page.getByText("Your documents are gone, so questions now search the sample documents.");
+  await ui.open();
+  await ui.addFiles(LEASE);
+  await expect(scope).toHaveValue("session");
+  await ui.ask(NOTICE);
+  const remove = ui.left.getByRole("button", { name: `Delete ${LEASE.name}` });
+  await remove.click();
+  await expect(note).toBeVisible();
+  await expect(scope).toHaveValue("samples");
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(note).toHaveCount(0);
+  await expect(scope).toHaveValue("session");
+
+  await remove.click();
+  await page.getByRole("button", { name: "Dismiss" }).click();
+  await expect.poll(() => [...api.sessions.values()][0]!.documents.length).toBe(0);
+  await page.reload();
+  await ui.left.getByTitle(NOTICE, { exact: true }).click();
+  await expect(ui.turn(NOTICE)).toContainText("My documents");
+  await expect(note).toBeVisible();
+  await expect(scope).toHaveValue("samples");
+  await ui.ask(HYBRID);
+  expect(api.last("/query/stream")!.body.scope).toBe("samples");
+  await expect(note).toHaveCount(0);
+});
+
 test("deleting everything asks first, and leaves the focus in the page", async ({ page, api }) => {
   const ui = new Workspace(page);
   await ui.open();

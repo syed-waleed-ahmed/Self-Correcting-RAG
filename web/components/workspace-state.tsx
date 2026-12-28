@@ -25,6 +25,8 @@ import {
   historyFor,
   isRunning,
   newTurn,
+  scopeOf,
+  searchable,
   threadsReducer,
   turnFromSaved,
   type Mode,
@@ -55,6 +57,8 @@ interface WorkspaceState {
   setMode: (mode: Mode) => void;
   scope: Scope;
   setScope: (scope: Scope) => void;
+  /** The person's documents were to be searched, but there are none any more. */
+  documentsGone: boolean;
   ask: (ask: Ask) => void;
   /** Runs the turn again with its own mode and scope: live, and as a new turn if it had a result. */
   retry: (turn: Turn) => void;
@@ -62,6 +66,8 @@ interface WorkspaceState {
 
   /** null: no session, or not loaded yet. */
   documents: DocumentRecord[] | null;
+  /** null while that is not known yet. */
+  hasDocuments: boolean | null;
   documentsError: string | null;
   uploads: UploadQueue;
   addFiles: (files: File[]) => void;
@@ -103,7 +109,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [opening, setOpening] = useState<WorkspaceState["opening"]>(null);
   const [draft, setDraft] = useState("");
   const [mode, setMode] = useState<Mode>("auto");
-  const [scope, setScope] = useState<Scope>("samples");
+  const [wantedScope, setScope] = useState<Scope>("samples");
   const [announcement, announce] = useState("");
   const [allDocuments, setAllDocuments] = useState<DocumentRecord[] | null>(null);
   const [documentsError, setDocumentsError] = useState<string | null>(null);
@@ -113,6 +119,15 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const inspector = useInspector();
   const undo = useUndo();
   const { showLatest } = inspector;
+
+  const documents = useMemo(
+    () => allDocuments?.filter((doc) => !hiddenDocuments.has(doc.id)) ?? null,
+    [allDocuments, hiddenDocuments],
+  );
+  const hasDocuments = documents ? documents.length > 0 : token ? null : false;
+  const scope = searchable(wantedScope, hasDocuments);
+  const shownScope = useRef(scope);
+  shownScope.current = scope;
 
   // --- conversations -------------------------------------------------------------------------
   const syncThreads = useCallback(async () => {
@@ -127,9 +142,18 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     }
   }, [currentSession, dispatch, rejectSession]);
 
-  const openThread = useCallback(
+  /** Follow-ups search what the conversation did; a new one searches what the composer shows. */
+  const show = useCallback(
     (id: string | null) => {
       dispatch({ type: "open", threadId: id });
+      setScope(scopeOf(latest.current.threads.find((t) => t.id === id)) ?? shownScope.current);
+    },
+    [dispatch],
+  );
+
+  const openThread = useCallback(
+    (id: string | null) => {
+      show(id);
       setOpening(null);
       showLatest();
       const thread = latest.current.threads.find((t) => t.id === id);
@@ -141,6 +165,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         .then((detail) => {
           const turns = turnsFromMessages(detail.messages).map((saved) => turnFromSaved(newId(), saved));
           dispatch({ type: "loaded", threadId: thread.id, turns });
+          if (latest.current.activeId === thread.id) show(thread.id);
           setOpening((now) => (now?.id === thread.id ? null : now));
         })
         .catch((err) => {
@@ -149,7 +174,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           setOpening((now) => (now?.id === thread.id ? { id: thread.id, error: describeError(err) } : now));
         });
     },
-    [currentSession, dispatch, rejectSession, showLatest],
+    [currentSession, dispatch, rejectSession, show, showLatest],
   );
 
   const renameThread = useCallback(
@@ -178,7 +203,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         text: `Deleted “${thread.title}”.`,
         restore: () => {
           dispatch({ type: "hidden", threadId: id, hidden: false });
-          if (wasOpen && latest.current.activeId === null) dispatch({ type: "open", threadId: id });
+          if (wasOpen && latest.current.activeId === null) show(id);
         },
         commit: (closing) => {
           const current = currentSession();
@@ -195,7 +220,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         },
       });
     },
-    [currentSession, dispatch, runs, undo],
+    [currentSession, dispatch, runs, show, undo],
   );
 
   // --- runs ---------------------------------------------------------------------------------
@@ -303,6 +328,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       const threadId = thread?.id ?? newId();
       const turn = newTurn(newId(), { ...input, question }, new Date().toISOString());
       dispatch({ type: "ask", threadId, turn });
+      setScope(shownScope.current); // asked in spite of the note that the documents are gone
       showLatest();
       announce(input.mode === "agent" ? "The agent is running." : input.mode === "search" ? "Searching." : "Answering.");
       void execute(threadId, turn);
@@ -439,6 +465,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     await deleteSession();
     uploads.clear();
     dispatch({ type: "cleared" });
+    setScope("samples");
     showLatest();
     announce("Your documents and conversations were deleted.");
   }, [deleteSession, dispatch, runs, showLatest, undo, uploads]);
@@ -452,7 +479,6 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       setAllDocuments(null);
       setDocumentsError(null);
       setHiddenDocuments(new Set());
-      if (!token) setScope("samples");
     }
     if (!token || connection !== "online") return;
     void loadDocuments();
@@ -473,10 +499,6 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     if (query.get("mode") === "agent") setMode("agent");
   }, []);
 
-  const documents = useMemo(
-    () => allDocuments?.filter((doc) => !hiddenDocuments.has(doc.id)) ?? null,
-    [allDocuments, hiddenDocuments],
-  );
   const active = state.threads.find((thread) => thread.id === state.activeId) ?? null;
 
   const value: WorkspaceState = {
@@ -492,10 +514,12 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     setMode,
     scope,
     setScope,
+    documentsGone: scope !== wantedScope,
     ask,
     retry,
     stop,
     documents,
+    hasDocuments,
     documentsError,
     uploads,
     addFiles,

@@ -20,13 +20,14 @@ const SELECT =
 
 export function Composer() {
   const { demo } = useApp();
-  const { draft, setDraft, mode, setMode, scope, setScope, ask, stop, active, documents } = useWorkspace();
+  const { draft, setDraft, mode, setMode, scope, setScope, documentsGone, hasDocuments, ask, stop, active } =
+    useWorkspace();
   const box = useRef<HTMLTextAreaElement>(null);
   const running = active?.turns.at(-1);
   const busy = isRunning(running);
   const limit = Math.min(demo?.limits.max_query_chars ?? 4000, mode === "agent" ? AGENT_MAX_CHARS : 4000);
   const length = draft.trim().length;
-  const hasDocuments = Boolean(documents?.length);
+  const none = hasDocuments === false;
   const sendable = length > 0 && length <= limit && !busy && !(active && !active.loaded);
 
   const cost = demo?.demo_mode ? `; uses ${demo.limits.agent_budget_cost ?? 2} live runs` : "";
@@ -115,15 +116,15 @@ export function Composer() {
             id="scope"
             value={scope}
             onChange={(event) => setScope(event.target.value as Scope)}
-            title={hasDocuments ? undefined : "Add your own documents to search them"}
+            title={none ? "Add your own documents to search them" : undefined}
             className={`${SELECT} min-w-0 truncate`}
           >
             <option value="samples">{SCOPE_NAME.samples}</option>
-            <option value="session" disabled={!hasDocuments}>
+            <option value="session" disabled={none}>
               {SCOPE_NAME.session}
-              {!hasDocuments && " (none added)"}
+              {none && " (none added)"}
             </option>
-            <option value="all" disabled={!hasDocuments}>
+            <option value="all" disabled={none}>
               {SCOPE_NAME.all}
             </option>
           </select>
@@ -144,6 +145,11 @@ export function Composer() {
             </button>
           )}
         </div>
+      </div>
+      <div role="status">
+        {documentsGone && (
+          <p className="mt-2 font-medium">Your documents are gone, so questions now search the sample documents.</p>
+        )}
       </div>
       <p id="composer-note" className="mt-2 text-note text-muted">
         <span className="@max-lg:hidden">Questions and passages are processed by the model provider</span>

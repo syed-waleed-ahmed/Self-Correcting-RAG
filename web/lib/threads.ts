@@ -120,7 +120,7 @@ export function turnFromSaved(id: string, saved: SavedTurn): Turn {
   return {
     ...newTurn(
       id,
-      { question: saved.question, mode: saved.agent ? "agent" : "auto", scope: saved.query?.scope ?? "samples" },
+      { question: saved.question, mode: saved.agent ? "agent" : "auto", scope: saved.scope },
       saved.askedAt,
     ),
     state: "done",
@@ -128,6 +128,16 @@ export function turnFromSaved(id: string, saved: SavedTurn): Turn {
     agent: saved.agent,
     sourceNames: saved.sourceNames,
   };
+}
+
+/** What a follow-up searches unless the person chooses otherwise: what the last question did. */
+export function scopeOf(thread: Thread | undefined): Scope | null {
+  return thread?.turns.at(-1)?.scope ?? null;
+}
+
+/** What can be searched of what is wanted. `hasDocuments` is null while that is not known yet. */
+export function searchable(wanted: Scope, hasDocuments: boolean | null): Scope {
+  return hasDocuments === false ? "samples" : wanted;
 }
 
 function changeThread(state: ThreadsState, id: string, change: (thread: Thread) => Thread): ThreadsState {

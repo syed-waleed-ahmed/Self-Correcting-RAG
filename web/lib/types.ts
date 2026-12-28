@@ -251,11 +251,11 @@ export interface MessageRecord {
   content: string;
   metadata: {
     kind?: "query" | "agent";
+    scope?: Scope;
     /** The QueryResponse or AgentRunResult without its question and answer. */
     response?: Record<string, unknown>;
     agent?: Record<string, unknown>;
-    // All that a server before 0.8.0 stored.
-    scope?: Scope;
+    // All that a server before 0.8.0 stored beside the scope.
     evaluation_status?: ResultStatus;
     evaluation_score?: number | null;
     attempts?: number;

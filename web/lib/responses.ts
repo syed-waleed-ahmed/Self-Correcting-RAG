@@ -1,6 +1,6 @@
 // Fills in what an answer lacks when an older server gave it, or recorded it (the sample
 // questions' answers, saved conversations), so that the rest of the app needs no exceptions.
-import type { AgentRunResult, Attempt, Evidence, MessageRecord, QueryResponse } from "./types.ts";
+import type { AgentRunResult, Attempt, Evidence, MessageRecord, QueryResponse, Scope } from "./types.ts";
 
 type Raw = Record<string, unknown>;
 
@@ -86,6 +86,7 @@ function evidenceFromSteps(steps: AgentRunResult["steps"]): Evidence[] {
 export interface SavedTurn {
   question: string;
   askedAt: string;
+  scope: Scope;
   query: QueryResponse | null;
   agent: AgentRunResult | null;
   /** All that a server before 0.8.0 kept of the passages: their documents' names. */
@@ -101,6 +102,7 @@ export function turnsFromMessages(messages: MessageRecord[]): SavedTurn[] {
     const turn: SavedTurn = {
       question: message.content,
       askedAt: message.created_at,
+      scope: reply?.metadata.scope ?? "samples",
       query: null,
       agent: null,
       sourceNames: [],
@@ -113,7 +115,7 @@ export function turnsFromMessages(messages: MessageRecord[]): SavedTurn[] {
       } else {
         turn.query = completeQuery({
           ...(response ?? {
-            scope: older.scope,
+            scope: turn.scope,
             evaluation_status: older.evaluation_status,
             evaluation_score: older.evaluation_score,
             attempts: older.attempts,

@@ -61,6 +61,18 @@ test("a saved conversation comes back with its evidence, agent runs included", (
   assert.equal(turns[1]?.agent?.answer, "3 [1].");
 });
 
+test("a saved question remembers which documents it searched, whoever answered it", () => {
+  const question = message(1, "user", "q");
+  const scopes = [
+    { kind: "agent", scope: "session", agent: { status: "completed" } },
+    { kind: "query", scope: "all", response: { scope: "all" } },
+    { scope: "session", evaluation_status: "passed" }, // before 0.8.0
+    {},
+  ].map((metadata) => turnsFromMessages([question, message(2, "assistant", "a", metadata)])[0]?.scope);
+  assert.deepEqual(scopes, ["session", "all", "session", "samples"]);
+  assert.equal(turnsFromMessages([question])[0]?.scope, "samples");
+});
+
 test("a conversation saved before 0.8.0 keeps its verdict and the names of its sources", () => {
   const [turn] = turnsFromMessages([
     message(1, "user", "What is RAG?"),

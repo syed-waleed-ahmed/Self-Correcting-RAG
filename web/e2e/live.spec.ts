@@ -49,10 +49,21 @@ test("a session: upload, own answers, whole document, conversations, deleting ev
   await page.keyboard.type("Notice period");
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Notice period");
+  await page.getByRole("button", { name: "New question" }).click();
+  await ui.setMode("Agent");
+  const task = "What does a room cost?";
+  await ui.ask(task);
+  await expect(ui.left.getByTitle(task, { exact: true })).toHaveText(/just now$/); // i.e. saved
   await page.waitForTimeout(500);
   await page.reload();
-  await ui.left.getByTitle("Notice period", { exact: true }).click();
-  await expect(ui.turn("How long is the notice period?")).toContainText("claims supported");
+  // Each goes on with the documents that it was about.
+  for (const [name, question] of [["Notice period", "How long is the notice period?"], [task, task]] as const) {
+    await page.locator("#scope").selectOption("samples");
+    await ui.left.getByTitle(name, { exact: true }).click();
+    await expect(ui.turn(question)).toContainText("My documents");
+    await expect(ui.turn(question)).toContainText("claims supported");
+    await expect(page.locator("#scope")).toHaveValue("session");
+  }
 
   await ui.left.getByRole("button", { name: "Delete all my data" }).click();
   await page.getByRole("button", { name: "Delete everything" }).click();
