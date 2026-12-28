@@ -9,6 +9,21 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Changed
 
 - The README describes the new demo video, recorded with 0.8.2.
+- A file that is added to a session that has ended is not sent to a new session by itself any more.
+  The web UI says that the session has ended and offers to send it again.
+
+### Fixed
+
+- **"Delete all my data" in one tab didn't stop the uploads of another.** Files that still waited
+  there went to a new session. Now they stop, and wait for the person to send them again.
+- When "Delete all my data" failed, a document or conversation deleted just before stayed on the
+  server and was missing from the list. It can be undone again, or is deleted when its time is up.
+- An error message about something else ended the time to undo a deletion at once.
+- Two tabs that started a session at the same moment got one each, and what was in the first could
+  not be seen or deleted any more. They now share one.
+- In the web UI, an older answer of the server that arrived late could replace a newer one: a new
+  document was missing from the list, a deleted conversation was back, or a question asked in a
+  reopened conversation disappeared.
 
 ## [0.8.2] - 2026-12-28
 

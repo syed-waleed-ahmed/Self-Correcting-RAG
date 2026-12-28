@@ -60,6 +60,7 @@ export class FakeApi {
   private server: Server | null = null;
   private lastId = 0;
   private held: { method: string; path: string; opened: Promise<void> } | null = null;
+  private late: { method: string; path: string; opened: Promise<void> } | null = null;
 
   async start(): Promise<string> {
     this.server = createServer((request, response) => void this.handle(request, response));
@@ -90,6 +91,13 @@ export class FakeApi {
       this.held = null;
       open();
     };
+  }
+
+  /** Answers the next request to this path at once, but the answer is under way until the function is called. */
+  delay(method: string, path: string): () => void {
+    let open = () => {};
+    this.late = { method, path, opened: new Promise((resolve) => (open = resolve)) };
+    return () => open();
   }
 
   /** Like the free host: requests get no answer until it has started. */
@@ -145,6 +153,11 @@ export class FakeApi {
       if (refusal !== -1) throw this.refusals.splice(refusal, 1)[0]!.error;
       if (call.path.endsWith("/stream")) return await this.stream(call, response);
       const result = this.answer(call, raw);
+      const late = this.late;
+      if (late?.method === call.method && late.path === call.path) {
+        this.late = null;
+        await late.opened;
+      }
       if (result === undefined) return void response.writeHead(204).end();
       response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(result));
     } catch (err) {

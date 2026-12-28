@@ -69,7 +69,7 @@ evidence first and the wording second:
 
 - A guardrail agent scores every retrieved chunk, drops off-topic ones, and says
   whether the rest is enough to answer the question. If not, the pipeline
-  searches once more, with a query of its own for each missing thing (up to three).
+  searches once more, with up to three queries for what is missing.
 - The answer cites its passages. An evaluator agent, another model than the one
   that wrote the answer, lists each claim with the passages that support it; the
   score is the share of supported claims.

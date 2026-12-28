@@ -226,8 +226,10 @@ export function threadsReducer(state: ThreadsState, action: ThreadsAction): Thre
       return { ...state, activeId: action.threadId };
     case "synced":
       return synced(state, action.records);
-    case "loaded":
-      return changeThread(state, action.threadId, (thread) => ({ ...thread, loaded: true, turns: action.turns }));
+    case "loaded": // asked for twice, it arrives twice: something may have been asked in between
+      return changeThread(state, action.threadId, (thread) =>
+        thread.loaded ? thread : { ...thread, loaded: true, turns: action.turns },
+      );
     case "renamed":
       return changeThread(state, action.threadId, (thread) => ({ ...thread, title: action.title, renamed: true }));
     case "hidden":
@@ -272,8 +274,10 @@ function synced(state: ThreadsState, records: ConversationRecord[]): ThreadsStat
     };
   });
   const here = state.threads.filter(
-    // Deleted in another tab, or older than the list goes back: keep what is open.
-    (t) => !t.serverId || (t.id === state.activeId && !records.some((record) => record.id === t.serverId)),
+    // Deleted in another tab, or older than the list goes back: keep what is open. What was deleted
+    // here stays known as well: it can still be undone, and a list from before may name it again.
+    (t) =>
+      !t.serverId || ((t.hidden || t.id === state.activeId) && !records.some((record) => record.id === t.serverId)),
   );
   const threads = [...here, ...saved].sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
   return { ...state, threads };

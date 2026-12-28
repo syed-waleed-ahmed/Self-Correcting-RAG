@@ -29,13 +29,17 @@ export interface Undo {
 export function useUndo(): Undo {
   const [notice, setNotice] = useState<Undo["notice"]>(null);
   const pending = useRef<Offer | null>(null);
+  const later = useRef<string | null>(null); // a message that came while a deletion could be undone
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   const settle = useCallback((closing = false) => {
     clearTimeout(timer.current);
     const offer = pending.current;
     pending.current = null;
-    setNotice(null);
+    const text = later.current;
+    later.current = null;
+    setNotice(text === null ? null : { text, undoable: false });
+    if (text !== null) timer.current = setTimeout(settle, UNDO_MS);
     offer?.commit(closing);
   }, []);
 
@@ -57,15 +61,17 @@ export function useUndo(): Undo {
     () => ({
       notice,
       offer: (offer) => {
+        const text = later.current;
+        later.current = null;
         settle();
+        later.current ??= text;
         pending.current = offer;
         setNotice({ text: offer.text, undoable: true });
         timer.current = setTimeout(settle, UNDO_MS);
       },
       notify: (text) => {
-        settle();
-        setNotice({ text, undoable: false });
-        timer.current = setTimeout(settle, UNDO_MS);
+        later.current = text;
+        if (!pending.current) settle(); // else it shows when that deletion is settled
       },
       restore: () => {
         const offer = pending.current;
@@ -76,6 +82,7 @@ export function useUndo(): Undo {
       dismiss: () => settle(),
       forget: () => {
         pending.current = null;
+        later.current = null;
         settle();
       },
       hold,

@@ -19,7 +19,7 @@ import { answerOf, checkText } from "@/lib/answers";
 import { api, connection as monitor } from "@/lib/api";
 import { ApiError, StoppedError, describeError, hasCode, isConnectionError } from "@/lib/errors";
 import { completeAgent, completeQuery, turnsFromMessages } from "@/lib/responses";
-import { repeat } from "@/lib/tasks";
+import { inOrder, repeat } from "@/lib/tasks";
 import {
   NO_THREADS,
   historyFor,
@@ -116,6 +116,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [hiddenDocuments, setHiddenDocuments] = useState<ReadonlySet<string>>(new Set());
   const [samples, setSamples] = useState<string[] | null>(null);
   const runs = useRef(new Map<string, AbortController>()).current;
+  const lists = useRef({ threads: inOrder(), documents: inOrder() }).current;
   const inspector = useInspector();
   const undo = useUndo();
   const { showLatest } = inspector;
@@ -133,14 +134,15 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const syncThreads = useCallback(async () => {
     const current = currentSession();
     if (!current) return;
+    const isNewest = lists.threads();
     try {
       const records = await api.conversations(current.token);
-      if (currentSession()?.token === current.token) dispatch({ type: "synced", records });
+      if (currentSession()?.token === current.token && isNewest()) dispatch({ type: "synced", records });
     } catch (err) {
       if (hasCode(err, "session_required")) rejectSession(current.token);
       /* otherwise the list stays as it is; the next answer refreshes it */
     }
-  }, [currentSession, dispatch, rejectSession]);
+  }, [currentSession, dispatch, lists, rejectSession]);
 
   /** Follow-ups search what the conversation did; a new one searches what the composer shows. */
   const show = useCallback(
@@ -209,14 +211,12 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           const current = currentSession();
           const serverId = latest.current.threads.find((t) => t.id === id)?.serverId;
           if (!serverId || !current) return dispatch({ type: "removed", threadId: id });
-          api
-            .deleteConversation(current.token, serverId, closing)
-            .then(() => dispatch({ type: "removed", threadId: id }))
-            .catch((err) => {
-              if (hasCode(err, "not_found")) return dispatch({ type: "removed", threadId: id });
-              dispatch({ type: "hidden", threadId: id, hidden: false });
-              undo.notify(`“${thread.title}” could not be deleted. ${describeError(err)}`);
-            });
+          // It stays hidden instead of removed: a list from before may still be under way.
+          api.deleteConversation(current.token, serverId, closing).catch((err) => {
+            if (hasCode(err, "not_found")) return;
+            dispatch({ type: "hidden", threadId: id, hidden: false });
+            undo.notify(`“${thread.title}” could not be deleted. ${describeError(err)}`);
+          });
         },
       });
     },
@@ -361,16 +361,17 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const loadDocuments = useCallback(async () => {
     const current = currentSession();
     if (!current) return;
+    const isNewest = lists.documents();
     try {
       const list = await api.documents(current.token);
-      if (currentSession()?.token !== current.token) return;
+      if (currentSession()?.token !== current.token || !isNewest()) return;
       setAllDocuments(list);
       setDocumentsError(null);
     } catch (err) {
       if (hasCode(err, "session_required")) rejectSession(current.token);
       else setDocumentsError(describeError(err));
     }
-  }, [currentSession, rejectSession]);
+  }, [currentSession, lists, rejectSession]);
 
   const services = useRef({ loadDocuments, rejectSession, currentSession, startSession, perMinute: 6 });
   services.current = {
@@ -387,11 +388,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       try {
         return await api.upload(current.token, file, signal);
       } catch (err) {
-        // Whoever deletes everything doesn't want this file in a new session.
-        if (signal.aborted || !hasCode(err, "session_required")) throw err;
-        services.current.rejectSession(current.token); // it had ended: this file starts a new one
-        const next = services.current.currentSession() ?? (await services.current.startSession());
-        return await api.upload(next.token, file, signal);
+        // Not on to a new session: the old one may be gone because everything was deleted in another
+        // tab. The person hears that it has ended, and can send the file again.
+        if (hasCode(err, "session_required")) services.current.rejectSession(current.token);
+        throw err;
       }
     };
     return new UploadQueue({
@@ -462,9 +462,15 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
   const deleteEverything = useCallback(async () => {
     for (const controller of runs.values()) controller.abort();
-    uploads.clear(); // before the session goes: an upload that finds none would start a new one
+    uploads.clear();
+    undo.hold(true); // if this fails, a deletion from just before can still be undone or carried out
+    try {
+      await deleteSession();
+    } catch (err) {
+      undo.hold(false);
+      throw err;
+    }
     undo.forget();
-    await deleteSession();
     dispatch({ type: "cleared" });
     setScope("samples");
     showLatest();
@@ -475,7 +481,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const previous = useRef<string | null>(null);
   useEffect(() => {
     if (previous.current !== token) {
-      if (previous.current) dispatch({ type: "sessionEnded" });
+      if (previous.current) {
+        dispatch({ type: "sessionEnded" });
+        uploads.interrupt(describeError(new ApiError(401, "session_required", "")));
+      }
       previous.current = token;
       setAllDocuments(null);
       setDocumentsError(null);
@@ -484,7 +493,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     if (!token || connection !== "online") return;
     void loadDocuments();
     void syncThreads();
-  }, [token, connection, dispatch, loadDocuments, syncThreads]);
+  }, [token, connection, dispatch, loadDocuments, syncThreads, uploads]);
 
   useEffect(() => {
     if (connection !== "online" || samples) return;

@@ -39,6 +39,7 @@ const FINAL = [
   "session_quota_exceeded",
   "storage_full",
   "session_capacity",
+  "session_required",
   "persistence_disabled",
   "network_error",
 ];
@@ -113,12 +114,29 @@ export class UploadQueue {
     this.changed();
   }
 
+  /**
+   * The session that these files were added to is gone, perhaps because everything was deleted in
+   * another tab. None of them goes to a new session unless the person asks for it.
+   */
+  interrupt(message: string): void {
+    this.halt();
+    for (const { item } of this.items) {
+      if (["queued", "uploading", "paused"].includes(item.state)) {
+        this.change(item.id, { state: "failed", message, retryable: true });
+      }
+    }
+  }
+
   /** Drops everything and stops the upload that is running, because the session is being deleted. */
   clear(): void {
-    this.stop.abort();
-    this.stop = new AbortController();
+    this.halt();
     this.items = [];
     this.changed();
+  }
+
+  private halt(): void {
+    this.stop.abort();
+    this.stop = new AbortController();
   }
 
   private async run(): Promise<void> {
@@ -153,7 +171,7 @@ export class UploadQueue {
         if (seconds !== null && waits < MAX_WAITS) {
           this.change(id, { state: "paused", message: `The server takes a few files a minute. This one follows in about ${seconds} s.` });
           await sleep(seconds);
-          if (!this.items.some(({ item }) => item.id === id)) return; // dismissed while it waited
+          if (signal.aborted || !this.items.some(({ item }) => item.id === id)) return; // or dismissed while it waited
           continue;
         }
         const message = this.deps.describe(err);

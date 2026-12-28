@@ -80,6 +80,33 @@ test("clearing stops the running upload, sends none of the rest, and leaves the 
   assert.deepEqual(log, ["later.txt"]);
 });
 
+test("files of a session that is gone wait for a retry, also the one that waits for the rate limit", async () => {
+  const sent: string[] = [];
+  let wake = () => {};
+  const uploads = new UploadQueue({
+    send: async (f) => {
+      sent.push(f.name);
+      if (sent.length === 1) throw new ApiError(429, "rate_limited", "", null, 10);
+      return stored(f.name);
+    },
+    onStored: () => {},
+    describe: describeError,
+    waitFor: (err) => (hasCode(err, "rate_limited") ? 10 : null),
+    sleep: () => new Promise((resolve) => (wake = resolve)),
+  });
+  const idle = () => new Promise((resolve) => setTimeout(resolve, 5));
+  uploads.add(["1.txt", "2.txt"].map(file), { maxBytes: 100 });
+  await idle();
+  uploads.interrupt("It is gone.");
+  wake();
+  await idle();
+  assert.deepEqual(sent, ["1.txt"]);
+  assert.deepEqual(uploads.get().map((i) => [i.state, i.message, i.retryable]), Array(2).fill(["failed", "It is gone.", true]));
+  uploads.retry(uploads.get()[1]!.id);
+  await idle();
+  assert.deepEqual(sent, ["1.txt", "2.txt"]);
+});
+
 test("a full session fails the rest at once, and a retry starts again", async () => {
   let full = true;
   let calls = 0;

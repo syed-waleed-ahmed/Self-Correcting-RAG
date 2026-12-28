@@ -157,6 +157,27 @@ test("what was saved in a session that has ended is not saved any more", () => {
   }
 });
 
+test("a conversation that arrives a second time doesn't replace what was asked since", () => {
+  const state = run(
+    { type: "synced", records: [record("s1", "Saved")] },
+    { type: "loaded", threadId: "s1", turns: [turn("1", "old")] },
+    { type: "ask", threadId: "s1", turn: turn("2", "new") },
+    { type: "loaded", threadId: "s1", turns: [turn("1", "old")] },
+  );
+  assert.deepEqual(state.threads[0]!.turns.map((t) => t.question), ["old", "new"]);
+});
+
+test("a deleted conversation stays known, so that it can be undone and an older list doesn't show it", () => {
+  const deleted: ThreadsAction[] = [
+    { type: "synced", records: [record("s1", "Saved"), record("s2", "Other")] },
+    { type: "hidden", threadId: "s1", hidden: true },
+    { type: "synced", records: [record("s2", "Other")] },
+  ];
+  assert.equal(run(...deleted).threads.find((t) => t.id === "s1")?.serverId, "s1");
+  const late = run(...deleted, { type: "synced", records: [record("s1", "Saved"), record("s2", "Other")] });
+  assert.deepEqual(listed(late.threads, "").map((t) => t.id), ["s2"]);
+});
+
 test("a title is the question in one line, cut when it is long", () => {
   assert.equal(titleFrom("  What\nis  this? "), "What is this?");
   assert.equal(titleFrom("x".repeat(200)).length, 80);
