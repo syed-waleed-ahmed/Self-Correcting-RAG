@@ -16,6 +16,7 @@ from scrag.evaluation import (
     recall_at_k,
     reciprocal_rank,
 )
+from scrag.evaluation_runs import NO_LIMITS, PacedClient
 from scrag.loaders import SUPPORTED_SUFFIXES
 from scrag.models import Chunk, RetrievedChunk
 
@@ -46,6 +47,12 @@ class _ScriptedRetriever:
             RetrievedChunk(chunk=Chunk(id=f"{s}{i}", source=s, text=s), score=1.0)
             for i, s in enumerate(self.ranking[query])
         ]
+
+
+def _answers(settings, client, chunks, items):
+    """Without the pauses that a real provider's limits need."""
+    paced = PacedClient(client, NO_LIMITS)
+    return evaluate_answers(_pipeline(settings, client, chunks), items, client=paced)
 
 
 def test_evaluate_retrieval_dedupes_sources_per_question(tmp_path):
@@ -93,7 +100,7 @@ def test_evaluate_answers_counts_corrections_and_coverage(settings, sample_chunk
         generator=["draft", "a guardrail agent can filter context"],
         evaluator=[verdict(0.4), verdict(1.0)],
     )
-    report = evaluate_answers(_pipeline(settings, client, sample_chunks), load_golden(golden))
+    report = _answers(settings, client, sample_chunks, load_golden(golden))
     assert report.corrected == 1
     assert report.keyword_coverage == 0.5
     assert report.status_counts == {"passed": 1}
@@ -116,7 +123,7 @@ def test_questions_without_an_answer_do_not_change_the_means(settings, sample_ch
         generator=["nothing useful", "The context does not say."],
         evaluator=verdict(1.0),
     )
-    answers = evaluate_answers(_pipeline(settings, client, sample_chunks), items)
+    answers = _answers(settings, client, sample_chunks, items)
     assert answers.keyword_coverage == 0.0  # question 2 has no keywords to cover
     assert [row["keyword_coverage"] for row in answers.per_question] == [0.0, None]
 
