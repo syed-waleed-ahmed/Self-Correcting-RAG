@@ -35,7 +35,6 @@ from typing import Any
 
 _DOCUMENT = re.compile(r"^<document id=", re.MULTILINE)
 _ANSWER = re.compile(r"<answer>\n?(.*?)\n?</answer>", re.DOTALL)
-_QUESTION = re.compile(r"<question>\n?(.*?)\n?</question>", re.DOTALL)
 _WRONG = "The mock provider was founded in 1850."
 
 
@@ -73,8 +72,7 @@ def reply_for(system: str, user: str) -> str:
             {"steps": [{"tool": "document_search", "input": {"query": task}, "purpose": "mock"}]}
         )
     if "you rewrite the last question" in low:
-        questions = _QUESTION.findall(user)
-        return f"{questions[-1]} (in this conversation)" if questions else "question"
+        return user.rsplit("Last question:\n", 1)[-1].strip() + " (in this conversation)"
     first_draft = "previous answer" not in user.lower()
     if "mock:unsupported" in user or ("mock:retry" in user and first_draft):
         return f"A mock answer based on the retrieved context [1]. {_WRONG}"
