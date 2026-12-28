@@ -56,14 +56,20 @@ class RetrievedChunk(BaseModel):
     keyword_score: float | None = Field(
         default=None, description="BM25 score, if the chunk matched any query keyword."
     )
+    rerank_score: float | None = Field(
+        default=None, description="Score of the reranking model, if one is configured."
+    )
     guardrail_score: float | None = Field(
         default=None, description="Relevance score from the guardrail agent, if run."
     )
 
     @property
     def rank_key(self) -> float:
-        """The value retrieval ranked by: fused score in hybrid mode, else cosine."""
-        return self.fusion_score if self.fusion_score is not None else self.score
+        """The value retrieval ranked by: the reranker's, else the fused score, else cosine."""
+        for value in (self.rerank_score, self.fusion_score):
+            if value is not None:
+                return value
+        return self.score
 
 
 class Claim(BaseModel):
@@ -188,6 +194,7 @@ class ChunkView(BaseModel):
     score: float
     fusion_score: float | None = None
     keyword_score: float | None = None
+    rerank_score: float | None = None
     guardrail_score: float | None = None
 
 

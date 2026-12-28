@@ -1,8 +1,9 @@
 # Self-Correcting RAG
 
-A multi-agent Retrieval-Augmented Generation pipeline that retrieves context,
-guardrails it for relevance, generates a grounded answer, and then evaluates and
-self-corrects its own output - exposed as a REST API, a CLI and a web UI.
+Answers questions about your documents, checks every claim of the answer against
+the passages it came from, and corrects itself: it searches again when something
+is missing, and says so when the documents don't have the answer. A REST API, a
+CLI and a web UI.
 
 [![CI](https://github.com/syed-waleed-ahmed/Self-Correcting-RAG/actions/workflows/ci.yml/badge.svg)](https://github.com/syed-waleed-ahmed/Self-Correcting-RAG/actions/workflows/ci.yml)
 [![Coverage](https://codecov.io/gh/syed-waleed-ahmed/Self-Correcting-RAG/graph/badge.svg)](https://codecov.io/gh/syed-waleed-ahmed/Self-Correcting-RAG)
@@ -61,26 +62,35 @@ a question answered live, from the passages it finds to the graded answer.*
 ## Why this exists
 
 Naive RAG retrieves some chunks, stuffs them into a prompt, and hopes the answer
-is grounded. This project adds two feedback stages so the system can catch and
-repair its own mistakes:
+is grounded. When an answer is wrong, the usual reason is a passage that was not
+found, and no amount of rewriting repairs that. So this project corrects the
+evidence first and the wording second:
 
-- A guardrail agent scores every retrieved chunk and drops off-topic context
-  before it can pollute generation.
-- An evaluator agent scores the generated answer against the context and, if it
-  is poorly grounded, triggers a bounded self-correction loop - always keeping
-  the best-scoring attempt.
+- A guardrail agent scores every retrieved chunk, drops off-topic ones, and says
+  whether the rest is enough to answer the question. If not, the pipeline
+  searches once more with other words.
+- The answer cites its passages. An evaluator agent, another model than the one
+  that wrote the answer, lists each claim with the passages that support it; the
+  score is the share of supported claims.
+- Unsupported claims go back to the generator, something missing goes back to the
+  search, and the best attempt is returned.
+- If the documents don't cover the question, the answer says exactly that.
 
 ## Architecture
 
 ```mermaid
 flowchart TB
   query([query]) --> retriever["Retriever (vector store)<br/>hybrid: BM25 keywords + local embeddings,<br/>fused with Reciprocal Rank Fusion, top-k"]
-  retriever --> guardrail["Guardrail agent<br/>LLM relevance score per chunk (one batched call),<br/>keep at or above threshold (fallback: raw retrieval)"]
-  guardrail --> loop
+  retriever --> guardrail["Guardrail agent (one call)<br/>drops off-topic chunks;<br/>is the rest enough?"]
+  guardrail -->|"no: search once more<br/>with other words"| retriever
+  guardrail -->|"nothing relevant"| abstain(["the documents don't cover this"])
+  guardrail -->|yes| generator
   subgraph loop["Self-correction loop"]
-    generator[Generator] <--> evaluator[Evaluator]
+    generator["Generator<br/>cites passages as [1]"] --> evaluator["Evaluator (another model)<br/>checks each claim"]
+    evaluator -->|"unsupported claim"| generator
   end
-  loop -->|"generate a grounded answer, score it,<br/>correct up to N times, keep the best"| answer([final answer + evaluation + citations])
+  evaluator -->|"something is missing"| retriever
+  evaluator -->|"best attempt"| answer([answer + claims + citations + score])
 ```
 
 Each stage is a small, independently testable component wired together by a
@@ -160,16 +170,25 @@ without touching orchestration logic.
   - **Agent:** the plan, tool calls, cited evidence, verification and token
     usage, streamed as the agent works;
   - **How it works:** the pipeline and the measured retrieval results.
-- Self-correction: a bounded generate/evaluate loop that feeds the
-  evaluator's critique back to the generator and never regresses to a worse
-  answer than one it already produced. Every attempt is returned for inspection.
-- Honest scoring: evaluator outages are reported as `unavailable`, never as a
-  fabricated low score.
+- Self-correction with new evidence: a second search when the passages or the
+  answer lack something, and a bounded generate/evaluate loop that feeds the
+  evaluator's critique back to the generator. It never returns a worse answer than
+  one it already produced, and every attempt and search is returned for inspection
+  ([ADR 0013](docs/decisions/0013-corrective-retrieval.md)).
+- Honest scoring: the score is counted from the claims, not given by a model. An
+  outage of the evaluator is reported as `unavailable`, never as a fabricated low
+  score, and a question that the documents don't cover as `abstained`
+  ([ADR 0014](docs/decisions/0014-claim-level-evaluation.md)).
+- Follow-up questions ("And for students?") are understood from the conversation.
 - Pluggable vector store: dependency-free NumPy backend by default (exact cosine,
   `argpartition` top-k), optional FAISS backend for large corpora.
 - Provider-agnostic LLM: any OpenAI-compatible endpoint (Groq by default, or
-  OpenAI / vLLM / Ollama) via config, with timeouts and retries.
-- Ingestion: overlapping, boundary-aware chunking; batched embedding;
+  OpenAI / vLLM / Ollama) via config, with JSON schemas where the provider can
+  enforce them, retries, fallback models, and one time limit for the whole run.
+- Ingestion: overlapping chunks that are contiguous pieces of the document, end at
+  sentences or table rows, and fit into what the embedding model reads (most
+  splitters count characters only, and the model silently ignores the rest of a
+  German, Urdu or tabular chunk); batched embedding;
   incremental upserts (`reset=false` skips unchanged documents and replaces
   changed ones); atomic index publication that concurrent queries and other
   worker processes pick up safely.
@@ -255,11 +274,14 @@ Example `/query` response:
 - `attempts` is the number of generate/evaluate attempts executed; `best_attempt`
   is the one whose answer was returned.
 - `evaluation_status` is `passed` (score cleared `SCRAG_EVAL_THRESHOLD`),
-  `below_threshold`, `unavailable` (the evaluator failed, so `evaluation_score`
-  is `null`) or `skipped` (no context was retrieved). `passed` means an LLM judge
-  scored the answer as grounded; it is a heuristic signal, not verification.
-- `guardrail_score` is `null` when a chunk could not be scored (the guardrail
-  fails open and keeps it).
+  `below_threshold`, `abstained` (the documents don't cover the question),
+  `unavailable` (the evaluator failed) or `skipped` (nothing was retrieved). The
+  last three have no `evaluation_score`. `passed` means that an LLM judge found a
+  passage for enough of the claims; it is a heuristic signal, not verification.
+- `[1]` in an answer is the first entry of `used_chunks`, in every attempt.
+- `searches` lists each search with its reason, and `rejected_chunks` what the
+  guardrail dropped. `guardrail_score` is `null` when a chunk could not be scored
+  (the guardrail fails open and keeps it; `guardrail_failed` is then `true`).
 
 ### Docker
 
@@ -282,7 +304,8 @@ unversioned paths still work for the routes that predate it.
 | POST   | `/search` | yes  | Retrieval only (no LLM): ranked chunks with scores |
 | POST   | `/query`  | yes  | Run the full self-correcting pipeline for a query |
 | POST   | `/agent/run` | yes | Bounded agent: plan, tools, write, verify       |
-| POST   | `/query/stream`, `/agent/run/stream` | yes | The same, streamed as Server-Sent Events |
+| POST   | `/query/stream`, `/agent/run/stream` | yes | The same, streamed as Server-Sent Events; closing the stream stops the run |
+| GET    | `/samples`, `/samples/{name}` | yes | The indexed documents and the text of one |
 | GET    | `/agent/tools` | no | Tool catalog with permissions and input schemas |
 | POST   | `/ingest` | yes  | (Re)build the index from the configured docs dir  |
 | GET    | `/docs`   |  no  | Interactive OpenAPI (Swagger) UI                  |
@@ -296,9 +319,10 @@ under `/api/v1` (send the token as `X-Session-Token`):
 | GET / DELETE | `/sessions/me` | Usage and limits / delete the session and all its data now |
 | POST   | `/documents` | Upload a file (multipart `file`); `202` with an ingestion job |
 | GET    | `/documents`, `/documents/{id}` | Your documents and their status |
+| GET    | `/documents/{id}/content` | The text of a document, for showing a cited passage in place |
 | DELETE | `/documents/{id}` | Delete a document and its chunks |
 | GET    | `/jobs/{id}` | Ingestion job status |
-| GET / DELETE | `/conversations`, `/conversations/{id}` | Saved history |
+| GET / PATCH / DELETE | `/conversations`, `/conversations/{id}` | Saved history; `PATCH {"title": "..."}` renames |
 | GET    | `/admin/stats` | Row counts (operator only) |
 
 The `/stream` variants send `event: progress` once per stage (pipeline) or per
@@ -308,8 +332,10 @@ plus `status`. Validation, rate-limit and session checks still fail as ordinary
 HTTP errors before the stream starts.
 
 `POST /query`, `POST /search` and `POST /agent/run` take `scope`: `samples` (default), `session`
-(your uploads) or `all` (both, fused). With a session, `/query` saves the turn
-and returns `conversation_id`; pass it back to continue the conversation.
+(your uploads) or `all` (both, fused). With a session, `/query` and `/agent/run` save the
+turn and return `conversation_id`; pass it back to continue the conversation. Without one,
+send the last turns as `history` (up to three `{"question", "answer"}`). A follow-up is
+rewritten into a question of its own, returned as `standalone_question`.
 
 `POST /ingest` takes `{"reset": true}` (default) to rebuild the index from the
 docs directory, or `{"reset": false}` to upsert: unchanged documents are skipped,
@@ -334,8 +360,9 @@ response carries an `X-Request-ID` header that matches the server logs:
 | 411 / 413 / 415 / 422 | `length_required`, `upload_too_large` / `payload_too_large` / `document_too_long`, `unsupported_file_type`, `unreadable_document` |
 | 429    | `rate_limited`, `demo_budget_exhausted`, `client_quota_exceeded` (your daily share of the demo budget) |
 | 500    | `internal_error`, `configuration_error`, `embedding_dimension_mismatch`, `embedding_error`, `index_incompatible` |
-| 502    | `llm_error`, `llm_model_unavailable` (the provider no longer serves the model)   |
+| 502    | `llm_error`, `llm_model_unavailable` (the provider no longer serves the model), `llm_empty_reply` |
 | 503    | `llm_not_configured`, `llm_rate_limited`, `persistence_disabled`, `database_unavailable`, `storage_full`, `session_capacity` (too many active sessions) |
+| 504    | `run_timeout` (the run took longer than `SCRAG_QUERY_TIMEOUT_S`)                  |
 
 ## Configuration
 
@@ -355,7 +382,10 @@ Highlights:
 | ------------------------------ | -------------------------------- | --------------------------------------- |
 | `GROQ_API_KEY`                 | (none)                           | LLM API key (required for `/query`)     |
 | `SCRAG_LLM_BASE_URL`           | `https://api.groq.com/openai/v1` | OpenAI-compatible endpoint              |
-| `SCRAG_GENERATOR_MODEL`        | `qwen/qwen3.8-27b`               | Generation model (also `SCRAG_EVALUATOR_MODEL`, `SCRAG_GUARDRAIL_MODEL`) |
+| `SCRAG_GENERATOR_MODEL`        | `qwen/qwen3.8-27b`               | Writes the answers (also `SCRAG_GUARDRAIL_MODEL`, `SCRAG_REWRITER_MODEL`) |
+| `SCRAG_EVALUATOR_MODEL`        | `openai/gpt-oss-120b`            | Checks the answers; better not the generator's model |
+| `SCRAG_GENERATOR_MAX_TOKENS`   | `800`                            | Longest answer (`SCRAG_EVALUATOR_MAX_TOKENS`: longest verdict, `2048`) |
+| `SCRAG_QUERY_TIMEOUT_S`        | `60`                             | Seconds for a whole `/query`, retries and fallbacks included |
 | `SCRAG_VECTOR_BACKEND`         | `numpy`                          | `numpy` or `faiss`                      |
 | `SCRAG_TOP_K`                  | `5`                              | Chunks retrieved per query              |
 | `SCRAG_RETRIEVAL_MODE`         | `hybrid`                         | `hybrid` (BM25 + dense, RRF) or `dense` |
@@ -364,11 +394,13 @@ Highlights:
 | `SCRAG_DEMO_MODE`              | `false`                          | Rate limits, daily budget, query caps, operator-only ingest |
 | `SCRAG_DEMO_DAILY_QUERY_BUDGET`| `30`                             | Live pipeline runs per UTC day (demo)   |
 | `SCRAG_DEMO_CLIENT_DAILY_RUNS` | `10`                             | Each client's share of that budget (demo) |
-| `SCRAG_LLM_FALLBACK_MODELS`    | `[]`                             | Models to try when the main one is rate limited or retired |
+| `SCRAG_LLM_FALLBACK_MODELS`    | `[]`                             | Models to try when the main one is rate limited, retired or silent |
 | `SCRAG_GUARDRAIL_THRESHOLD`    | `0.3`                            | Min relevance to keep a chunk           |
-| `SCRAG_GUARDRAIL_MAX_TOKENS`   | `8`                              | Guardrail reply budget (use 256 for reasoning models such as `openai/gpt-oss-20b`) |
-| `SCRAG_EVAL_THRESHOLD`         | `0.7`                            | Min grounding score to accept an answer |
+| `SCRAG_GUARDRAIL_MAX_TOKENS`   | `8`                              | Reply budget in `per_chunk` mode (use 256 for reasoning models such as `openai/gpt-oss-20b`) |
+| `SCRAG_EVAL_THRESHOLD`         | `0.7`                            | Min share of supported claims to accept an answer |
 | `SCRAG_MAX_SELF_CORRECT_STEPS` | `2`                              | Max generate/evaluate attempts (1-10)   |
+| `SCRAG_MAX_CORRECTIVE_SEARCHES`| `1`                              | Extra searches when passages or answer lack something (0 = never) |
+| `SCRAG_RERANK_MODEL`           | (unset)                          | Cross-encoder that reorders `SCRAG_RERANK_CANDIDATES` (`20`) chunks per search |
 | `SCRAG_API_AUTH_TOKEN`         | (unset)                          | If set, `/search`, `/query`, `/agent/run` (and their `/stream` variants), `/ingest`, `/metrics` and `/admin/stats` require it; demo mode opens search, query and agent runs |
 | `SCRAG_MAX_REQUEST_BYTES`      | `65536`                          | Largest request body outside uploads    |
 | `SCRAG_HTTP_TOOL_ALLOWED_HOSTS`| `[]`                             | Hosts the agent's `web_fetch` may GET over HTTPS (empty = tool off) |
@@ -385,17 +417,19 @@ Highlights:
 src/scrag/
   config.py            typed settings (pydantic-settings)
   models.py            pydantic domain + API schemas
-  chunking.py          boundary-aware overlapping chunker
+  chunking.py          overlapping chunks within character and token limits
   loaders.py           text extraction: txt/md/html/csv/json/pdf/docx
   embeddings.py        Embedder protocol + FastEmbedEmbedder (ONNX, preferred by
                        `auto`) and lazy sentence-transformers backends
   vectorstore/         VectorStore ABC, numpy (default), faiss (optional),
                        atomic generation-based persistence
   llm/                 provider-agnostic OpenAI-compatible ChatClient
-  agents/              guardrail, generator, evaluator (+ robust parsing)
+  agents/              guardrail, generator, evaluator, follow-up rewriter
+                       (+ shared prompting, parsing, citation checks)
   errors.py            domain errors -> HTTP status + client-safe message
   logging_config.py    structured logging (optional JSON) with request IDs
   retriever.py         dense and hybrid (BM25 + dense, RRF) retrievers
+  reranker.py          optional cross-encoder on top of a retriever
   sparse.py            in-process BM25 index + Reciprocal Rank Fusion
   evaluation.py        golden-set retrieval/answer metrics (`scrag eval`)
   demo.py              rate limiter, daily budget, answer cache
@@ -406,8 +440,9 @@ src/scrag/
   auth.py              bearer-JWT verification for admins
   orchestration/       tool registry + bounded agent workflow
   usage.py             per-run LLM token accounting
+  run_control.py       time limit and cancellation of a run
   ingest.py            load -> chunk -> embed -> index
-  pipeline.py          self-correcting orchestrator (keeps best attempt)
+  pipeline.py          self-correcting orchestrator (searches again, keeps best attempt)
   container.py         composition root / dependency wiring
   api/                 FastAPI app factory, middleware, error contract, routes,
                        session routes, deps

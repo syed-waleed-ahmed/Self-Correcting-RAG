@@ -42,7 +42,7 @@ from .errors import InvalidQueryError, LLMError
 from .logging_config import get_logger
 from .models import Attempt, PipelineResult, ResultStatus, RetrievedChunk, Search, SearchReason
 from .observability import metrics, set_attributes, span
-from .retriever import Retriever, SupportsRetrieve
+from .retriever import SupportsRetrieve
 from .run_control import control_run
 from .usage import UsageLedger, track_usage
 
@@ -93,7 +93,7 @@ class _Evidence:
 class SelfCorrectingRAGPipeline:
     def __init__(
         self,
-        retriever: Retriever,
+        retriever: SupportsRetrieve,
         guardrail: GuardrailAgent,
         generator: GeneratorAgent,
         evaluator: EvaluatorAgent,
