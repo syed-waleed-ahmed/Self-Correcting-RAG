@@ -17,7 +17,7 @@ from scrag.errors import (
     RunCancelledError,
     RunTimeoutError,
 )
-from scrag.llm.client import OpenAICompatibleClient
+from scrag.llm.client import OpenAICompatibleClient, strip_reasoning
 from scrag.run_control import control_run, current_run
 
 SCHEMA = {"type": "object", "properties": {"a": {"type": "number"}}}
@@ -197,3 +197,39 @@ def test_reasoning_effort_is_sent_to_the_models_it_is_set_for():
     provider.ask()
     assert "extra_body" not in provider.requests[0]
     assert provider.requests[1]["extra_body"] == {"reasoning_effort": "low"}
+
+
+def test_a_bad_request_does_not_turn_schemas_off():
+    too_long = ProviderError(400, "context_length_exceeded")
+    provider = Provider(too_long, too_long, reply("{}"))
+    with pytest.raises(LLMError):
+        provider.ask(json_schema=SCHEMA)
+    provider.ask(json_schema=SCHEMA)
+    assert _formats(provider) == ["json_schema", "json_object", "json_schema"]
+
+
+def test_a_retired_model_is_not_asked_a_second_time_without_a_schema():
+    gone = ProviderError(400, "The model has been decommissioned")
+    gone.code = "model_decommissioned"
+    provider = Provider(gone, reply("{}"), fallback_models=["spare"])
+    provider.ask(json_schema=SCHEMA)
+    assert provider.models == ["main", "spare"]
+    assert _formats(provider) == ["json_schema", "json_schema"]
+
+
+# --- unusual replies -----------------------------------------------------------------------
+
+
+def test_a_reply_without_choices_is_an_empty_one():
+    nothing = types.SimpleNamespace(choices=[], usage=None)
+    assert Provider(nothing, reply("ok"), fallback_models=["spare"]).ask() == "ok"
+    with pytest.raises(LLMEmptyReplyError):
+        Provider(nothing).ask()
+
+
+def test_a_long_run_of_white_space_takes_no_time():
+    # In JSON mode some models write spaces or line breaks up to the token limit.
+    start = time.perf_counter()
+    assert strip_reasoning(" \n" * 50_000 + "<think>hm</think> ok") == "ok"
+    assert strip_reasoning(" \n" * 50_000) == ""
+    assert time.perf_counter() - start < 1

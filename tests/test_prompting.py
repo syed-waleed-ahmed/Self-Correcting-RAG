@@ -62,6 +62,15 @@ def test_other_markup_is_left_alone():
         ("See [1](https://example.org).", "See [1](https://example.org).", []),
         ("`values[1]` and [1]", "`values[1]` and [1]", [1]),
         ("```\nx[2] = y[9]\n```\nDone [2].", "```\nx[2] = y[9]\n```\nDone [2].", [2]),
+        ("All say so [1-3].", "All say so [1][2][3].", [1, 2, 3]),
+        ("All say so [Documents 1\u20132, 3].", "All say so [1][2][3].", [1, 2, 3]),
+        ("Counted from zero [0].", "Counted from zero.", []),
+        ("Counted from zero. [0]", "Counted from zero.", []),
+        ("Counted from zero [1][0].", "Counted from zero [1].", [1]),
+        ("As gpt-oss writes\u30100\u2020source\u3011.", "As gpt-oss writes.", []),
+        ("It is values[0].", "It is values[0].", []),
+        ("It takes [10-20] minutes.", "It takes [10-20] minutes.", []),
+        ("It counts down [3-1].", "It counts down [3-1].", []),
         ("Scores lie in [0, 1].", "Scores lie in [0, 1].", []),
         ("In [2024] it rose.", "In [2024] it rose.", []),
         ("No citation.", "No citation.", []),
@@ -73,7 +82,7 @@ def test_citations_lead_to_a_document(answer, text, cited):
 
 # --- follow-ups ----------------------------------------------------------------------------
 
-TURNS = [(f"question {i}", f"answer {i} " + "x" * 5_000) for i in range(5)]
+TURNS = [(f"question {i}\n" + "y" * 5_000, f"answer {i} " + "x" * 5_000) for i in range(5)]
 
 
 def test_a_follow_up_is_rewritten_from_the_last_turns():
@@ -83,7 +92,7 @@ def test_a_follow_up_is_rewritten_from_the_last_turns():
     )
     prompt = client.prompts_for("rewriter")[0]
     assert "question 1\n" not in prompt and "question 2\n" in prompt and "question 4\n" in prompt
-    assert len(prompt) < 3_000  # long answers are cut
+    assert len(prompt) < 4_500  # long questions and answers are cut
 
 
 @pytest.mark.parametrize("reply", [LLMError("down"), "", "An essay. " * 100])

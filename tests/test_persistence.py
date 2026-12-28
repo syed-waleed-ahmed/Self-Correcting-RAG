@@ -41,6 +41,7 @@ from scrag.persistence import (
 from scrag.persistence.budget import purge_client_counters
 from scrag.persistence.sessions import hash_token
 from scrag.pipeline import NO_CONTEXT_ANSWER
+from scrag.run_control import current_run
 
 from .conftest import (
     TEST_DATABASE_URL,
@@ -438,6 +439,34 @@ def _upload_via_api(client, container, headers, text=GUARDRAIL_DOC, name="notes.
     assert response.status_code == 202, response.text
     container.persistence.worker.run_until_idle()
     return response.json()
+
+
+@pytest.mark.parametrize(
+    ("path", "body"),
+    [
+        ("/api/v1/query/stream", {"query": "What does the guardrail filter?"}),
+        ("/api/v1/agent/run/stream", {"task": "What does the guardrail filter?"}),
+    ],
+)
+def test_a_run_stopped_in_its_last_call_is_not_saved(settings, database, path, body):
+    class Stopped(FakeChatClient):
+        def complete(self, **kwargs):
+            text = super().complete(**kwargs)
+            if self.calls[-1] == "evaluator":  # the visitor hangs up while it is running
+                run = current_run()
+                while run._parent is not None:
+                    run = run._parent
+                run.cancel()
+            return text
+
+    chat = Stopped()
+    client, container = _app(settings, chat)
+    with client:
+        me = _session(client)
+        _upload_via_api(client, container, me)
+        client.post(path, headers=me, json={**body, "scope": "session"})
+        assert "evaluator" in chat.calls
+        assert client.get("/api/v1/conversations", headers=me).json() == []
 
 
 def test_api_session_upload_query_and_history(settings, database):

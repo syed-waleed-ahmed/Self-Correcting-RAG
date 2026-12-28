@@ -170,8 +170,17 @@ def test_injected_evidence_cannot_close_its_delimiter():
     assert all(s.call.tool != "reindex_documents" for s in result.steps)
 
 
-def test_unusable_plan_falls_back_to_search():
-    client = FakeChatClient(generator=["no json here", "answer [1]"], evaluator=PASS)
+@pytest.mark.parametrize(
+    "plan",
+    [
+        "no json here",
+        '{"steps": [{"tool": {"name": "document_search"}, "input": {"query": "q"}}]}',
+        '{"steps": [{"tool": ["document_search"]}, {"tool": null}, "document_search"]}',
+        '{"steps": {"tool": "document_search"}}',
+    ],
+)
+def test_unusable_plan_falls_back_to_search(plan):
+    client = FakeChatClient(generator=[plan, "answer [1]"], evaluator=PASS)
     result = _workflow(client).run("What is RRF?")
     assert result.plan_source == "fallback"
     assert result.steps[0].call.tool == "document_search"
@@ -286,6 +295,25 @@ def test_a_failed_correction_keeps_the_answer_that_was_already_checked(failure, 
     assert not result.verification.passed  # shown as below the threshold
     assert result.attempts == 1
     assert result.trace[-1].status in ("LLM unavailable", "limit reached")
+
+
+def test_an_answer_that_there_was_no_time_to_check_is_returned_unchecked(monkeypatch):
+    class SlowWriter(FakeChatClient):
+        def complete(self, **kwargs):
+            text = super().complete(**kwargs)
+            if self.calls.count("generator") == 2:
+                monkeypatch.setattr(time, "monotonic", lambda: float("inf"))
+            return text
+
+    client = SlowWriter(
+        generator=[_plan({"tool": "document_search", "input": {"query": "q"}}), "draft [1]"],
+        evaluator=PASS,
+    )
+    result = _workflow(client).run("task")
+    assert result.status == "completed" and result.answer == "draft [1]"
+    assert result.verification and result.verification.status == "error"
+    assert not result.verification.passed and result.verification.score is None
+    assert "limit reached" in [event.status for event in result.trace]
 
 
 def test_planning_past_the_time_limit_fails_cleanly():

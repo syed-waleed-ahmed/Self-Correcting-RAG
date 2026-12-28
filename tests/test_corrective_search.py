@@ -6,7 +6,7 @@ import json
 
 import pytest
 
-from scrag.errors import LLMError
+from scrag.errors import DatabaseUnavailableError, LLMError
 from scrag.models import Chunk, RetrievedChunk
 from scrag.pipeline import NOT_COVERED_ANSWER
 
@@ -120,6 +120,57 @@ def test_what_the_answer_lacks_is_searched_before_it_is_rewritten(settings):
     retry = chat.prompts_for("generator")[1]
     assert '<document id="2" source="tenant.md">' in retry and "Missing: who pays the fee" in retry
     assert [a.citations for a in result.attempt_history] == [[1], [1, 2]]
+    # Both drafts are fully supported; the second one also answers the whole question.
+    assert result.best_attempt == 2 and "tenant" in result.answer
+
+
+def test_of_equally_good_answers_the_one_with_more_evidence_is_returned(settings):
+    def best(found: list[str], *missing: str) -> int:
+        chat = FakeChatClient(
+            guardrail=ratings(0.9),
+            generator=["first", "second"],
+            evaluator=[verdict(0.5, missing=text) for text in missing],
+        )
+        return _run(settings, chat, {QUESTION: ["fee"], "who pays": found})[0].best_attempt
+
+    assert best(["tenant"], "who pays", "when it is due") == 2
+    assert best([], "who pays", "who pays") == 1
+    assert best(["tenant"], "who pays", "") == 2
+
+
+@pytest.mark.parametrize("sufficient", [True, False])
+def test_a_failed_corrective_search_does_not_lose_the_answer(settings, sufficient):
+    class Failing(ScriptedRetriever):
+        def retrieve(self, query, top_k=None):
+            if self.queries:
+                raise DatabaseUnavailableError("down")
+            return super().retrieve(query, top_k)
+
+    def chat(score: float) -> FakeChatClient:
+        return FakeChatClient(
+            guardrail=ratings(score, search="other words", sufficient=sufficient),
+            evaluator=verdict(1.0, missing="who pays"),
+        )
+
+    settings.guardrail_mode = "batch"
+    events: list[dict] = []
+    pipeline = make_container(settings, [], chat(0.9)).pipeline
+    result = pipeline.run(QUESTION, retriever=Failing({QUESTION: ["fee"]}), on_event=events.append)
+    assert result.evaluation_status == "passed" and len(result.searches) == 1
+    assert "error" in [e["status"] for e in events if e["stage"] == "retrieve"]
+
+    # Without a single relevant chunk, "not covered" would be a guess.
+    pipeline = make_container(settings, [], chat(0.1)).pipeline
+    if not sufficient:
+        with pytest.raises(DatabaseUnavailableError):
+            pipeline.run(QUESTION, retriever=Failing({QUESTION: ["garden"]}))
+
+
+def test_an_unclear_score_is_not_a_failed_guardrail(settings):
+    chat = FakeChatClient(guardrail=ratings(0.1, 0.2, 85))
+    result, _, events = _run(settings, chat, {QUESTION: ["a", "b", "c"]})
+    assert _texts(result.used_chunks) == ["c"] and not result.guardrail_failed
+    assert [e["status"] for e in events if e["stage"] == "guardrail"] == ["done"]
 
 
 def test_a_correct_answer_is_not_rewritten_when_nothing_more_is_found(settings):
@@ -163,9 +214,14 @@ def test_declining_is_better_than_an_unsupported_answer_and_worse_than_a_good_on
         )
         return _run(settings, chat, {QUESTION: ["a"]})[0].answer
 
-    assert best(verdict(0.4), ABSTAINS) == "second"
-    assert best(verdict(0.8), ABSTAINS) == "first"  # 0.8 passes
-    assert best(verdict(0.8), verdict(0.9)) == "second"
+    for settings.eval_threshold in (0.7, 1.0):  # whether 0.8 passes or not
+        assert best(verdict(0.4), ABSTAINS) == "second"
+        assert best(verdict(0.8), ABSTAINS) == "first"
+        assert best(verdict(0.8), verdict(0.9)) == "second"
+    result = _run(
+        settings, FakeChatClient(guardrail=ratings(0.9), evaluator=verdict(0.8)), {QUESTION: ["a"]}
+    )[0]
+    assert result.evaluation_status == "below_threshold"  # one claim is without support
 
 
 # --- guardrail replies ----------------------------------------------------------------------

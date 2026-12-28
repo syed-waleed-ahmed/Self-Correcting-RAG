@@ -16,7 +16,7 @@ from ._prompting import tagged
 logger = get_logger(__name__)
 
 MAX_TURNS = 3
-MAX_ANSWER_CHARS = 600
+MAX_TURN_CHARS = 600  # of each earlier question and answer
 
 _SYSTEM = """You rewrite the last question of a conversation so that it can be understood \
 without the conversation.
@@ -45,7 +45,8 @@ class RewriterAgent:
         if not turns:
             return question
         history = "\n\n".join(
-            f"{tagged('question', asked)}\n{tagged('answer', answer[:MAX_ANSWER_CHARS])}"
+            f"{tagged('question', asked[:MAX_TURN_CHARS])}\n"
+            f"{tagged('answer', answer[:MAX_TURN_CHARS])}"
             for asked, answer in turns[-MAX_TURNS:]
         )
         try:

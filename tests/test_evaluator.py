@@ -61,6 +61,44 @@ def test_an_answer_that_declines_has_no_score():
         assert not result.passes(0.0)
 
 
+@pytest.mark.parametrize(
+    "answer",
+    ["The documents do not state the fee. The rooms are heated [1].", "The rooms are heated [1]."],
+)
+def test_a_true_answer_to_something_else_is_not_a_pass(answer):
+    # The judge lists the side fact as a supported claim: the share alone would be 1.0.
+    result = _evaluate(
+        [_claim("the rooms are heated")], answer, missing="the fee", question_answered=False
+    )
+    assert result.abstained and result.score is None and not result.passes(0.0)
+    assert [claim.text for claim in result.claims] == ["the rooms are heated"]
+    assert result.explanation.endswith("Missing: the fee.")
+
+
+def test_what_a_declining_answer_invents_is_still_reported():
+    result = _evaluate(
+        [
+            _claim("the documents do not state the fee", (), False),
+            _claim("500 is usual", (), False),
+        ],
+        "The documents do not state the fee, but 500 is usual.",
+        question_answered=False,
+    )
+    assert result.abstained and [c.supported for c in result.claims] == [False]
+    assert "Not supported: 500 is usual." in result.explanation
+
+
+def test_saying_what_the_documents_leave_out_does_not_lower_the_score():
+    result = _evaluate(
+        [_claim("the fee is 500 EUR"), _claim("The context does not say who pays", (), False)],
+        "The fee is 500 EUR [1]. The context does not say who pays.",
+    )
+    assert result.score == 1.0 and len(result.claims) == 1
+    # A document's own "does not cover" is a fact like any other.
+    result = _evaluate([_claim("the insurance does not cover pets", (), False)])
+    assert result.score == 0.0
+
+
 def test_an_invented_answer_to_something_else_is_not_declining():
     result = _evaluate(
         [_claim("Paris is in France", (), False)], "Paris is in France.", question_answered=False
@@ -78,6 +116,9 @@ def test_an_invented_answer_to_something_else_is_not_declining():
         '{"claims": ["a"], "missing": "", "question_answered": true}',
         '{"claims": [], "missing": "", "question_answered": true}',  # it answers, with no claim?
         '{"claims": [], "missing": ""}',
+        # The answer says nothing about the documents, so this claim can't be its only one.
+        '{"claims": [{"claim": "the context does not say", "documents": [], "supported": false}],'
+        ' "missing": "", "question_answered": true}',
     ],
 )
 def test_an_unusable_reply_is_not_a_grade(reply):

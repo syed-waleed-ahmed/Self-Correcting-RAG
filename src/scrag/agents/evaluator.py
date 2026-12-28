@@ -86,9 +86,33 @@ _DECLINES = re.compile(
 )
 
 
+# What such a sentence is about; "the insurance does not cover pets" is a claim.
+_THE_DOCUMENTS = re.compile(
+    r"\b(?:documents?|passages?|context|sources?|excerpts?|information)\b", re.IGNORECASE
+)
+
+
 def declines(answer: str) -> bool:
     """Whether an answer says that the documents don't contain (all of) the answer."""
     return bool(_DECLINES.search(answer))
+
+
+def rank(
+    *, score: float | None, abstained: bool, missing: str, threshold: float
+) -> tuple[int, float, bool]:
+    """Orders the answers to one question, best last.
+
+    One that passes, one with most of its claims supported, one that declines, the others,
+    and one that was not checked. Of two that are equally well supported, the one that
+    leaves nothing out is better.
+    """
+    if abstained:
+        return 2, 0.0, not missing
+    if score is None:
+        return 0, 0.0, not missing
+    if score >= threshold:
+        return 4, score, not missing
+    return (3 if score > 0.5 else 1), score, not missing
 
 
 @dataclass(frozen=True)
@@ -152,7 +176,7 @@ class EvaluatorAgent:
         supported = sum(claim.supported for claim in claims)
         return Evaluation(
             score=None if abstained else supported / len(claims),
-            explanation=_explain(claims, missing, abstained)[:MAX_EXPLANATION_CHARS],
+            explanation=_explain(claims, missing, abstained, answer)[:MAX_EXPLANATION_CHARS],
             claims=claims,
             missing=missing,
             abstained=abstained,
@@ -163,7 +187,8 @@ class EvaluatorAgent:
 def _read_verdict(
     content: str, answer: str, documents: int
 ) -> tuple[list[Claim], str, bool] | None:
-    """The claims, what is missing, and whether the answer declines; None if unusable."""
+    """The claims, what is missing, and whether the answer leaves the question open; None
+    if the reply is unusable."""
     obj = parse_json_object(content)
     if obj is None:
         return None
@@ -188,20 +213,28 @@ def _read_verdict(
             supported = raw["supported"] and bool(sources)
             claims.append(Claim(text=text, supported=supported, documents=sources))
     missing = " ".join(str(obj.get("missing") or "").split())[:MAX_MISSING_CHARS]
-    if not answered and not any(claim.supported for claim in claims):
-        # "The documents do not say" is sometimes listed as a claim of its own.
-        if not claims or declines(answer):
+    # "The documents do not say" is sometimes listed as a claim of its own.
+    facts = [c for c in claims if not (_THE_DOCUMENTS.search(c.text) and declines(c.text))]
+    if not facts:
+        if not answered or (claims and declines(answer)):
             return [], missing, True
-    elif not claims:
         return None  # an answer without a single claim: the evaluator overlooked it
-    return claims, missing, False
+    # What else it says may be true, but it is not what was asked: never a pass.
+    open_question = not answered and (declines(answer) or any(c.supported for c in facts))
+    return facts, missing, open_question
 
 
-def _explain(claims: list[Claim], missing: str, abstained: bool) -> str:
+def _explain(claims: list[Claim], missing: str, abstained: bool, answer: str) -> str:
+    unsupported = [claim.text for claim in claims if not claim.supported]
     if abstained:
-        text = "The answer says that the documents do not cover the question."
+        text = (
+            "The answer says that the documents do not cover the question."
+            if declines(answer)
+            else "The answer does not give what the question asks for."
+        )
+        if unsupported:
+            text += f" Not supported: {'; '.join(unsupported)}."
     else:
-        unsupported = [claim.text for claim in claims if not claim.supported]
         if unsupported:
             text = (
                 f"{len(claims) - len(unsupported)} of {len(claims)} claims are supported by the "

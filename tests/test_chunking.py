@@ -106,6 +106,16 @@ def test_a_heading_stays_with_its_text():
         assert not chunk.split("\n")[-1].startswith("#")
 
 
+def test_an_outline_of_headings_is_not_cut_into_single_lines():
+    outline = "\n\n".join(f"# option {i}: what it does and when to use it" for i in range(299))
+    chunks = Chunker(chunk_size=1000, overlap=150).split(outline)
+    assert len(chunks) < 2 * len(outline) / 1000
+    assert all(chunk.startswith("# option") for chunk in chunks)
+    start = time.perf_counter()
+    assert len(Chunker(chunk_size=1000, overlap=150).split("# a\n\n" * 50_000)) < 600
+    assert time.perf_counter() - start < 5
+
+
 def test_the_overlap_repeats_whole_sentences_or_words():
     short = Chunker(chunk_size=100, overlap=40).split(
         " ".join(f"This is no. {i}." for i in range(30))

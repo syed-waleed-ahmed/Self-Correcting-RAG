@@ -38,7 +38,7 @@ from pydantic import BaseModel, Field
 from ..agents._parsing import parse_json_object
 from ..agents._prompting import UNTRUSTED_NOTICE, documents_block, tagged
 from ..agents.citations import check_citations
-from ..agents.evaluator import EvaluatorAgent
+from ..agents.evaluator import Evaluation, EvaluatorAgent, rank
 from ..errors import LLMError, RunTimeoutError
 from ..llm.client import ChatClient
 from ..logging_config import get_logger
@@ -164,7 +164,7 @@ class AgentWorkflow:
         evaluator: EvaluatorAgent,
         *,
         limits: WorkflowLimits | None = None,
-        eval_threshold: float = 0.7,
+        eval_threshold: float = 1.0,
         max_tokens: int | None = None,
     ) -> None:
         self.client = client
@@ -311,7 +311,7 @@ class AgentWorkflow:
             steps = [
                 PlanStep.model_validate(s)
                 for s in (raw_steps if isinstance(raw_steps, list) else [])
-                if isinstance(s, dict) and s.get("tool") in offered
+                if isinstance(s, dict) and isinstance(s.get("tool"), str) and s["tool"] in offered
             ][: self.limits.max_steps]
         except (LLMError, BudgetExceeded, ValueError) as exc:
             logger.warning("Planner failed (%s); using fallback plan", type(exc).__name__)
@@ -371,15 +371,22 @@ class AgentWorkflow:
                     )
                 )
                 run.event("synthesize", "writer", "ok", (time.perf_counter() - start) * 1000)
-                answer, citations = check_citations(reply, len(evidence))
-
-                start = time.perf_counter()
-                evaluation = run.llm(lambda a=answer: self.evaluator.evaluate(task, a, chunks))
             except (BudgetExceeded, LLMError) as exc:
                 if best is None:
                     raise
                 run.stopped(exc, "writer")  # the first answer and its verdict still stand
                 break
+            answer, citations = check_citations(reply, len(evidence))
+            start = time.perf_counter()
+            try:
+                evaluation = run.llm(lambda a=answer: self.evaluator.evaluate(task, a, chunks))
+            except (BudgetExceeded, RunTimeoutError) as exc:
+                run.stopped(exc, "evaluator")
+                evaluation = Evaluation(
+                    score=None,
+                    explanation="The run was out of time before the answer could be checked.",
+                    status="error",
+                )
             attempts = attempt
             verification = Verification(
                 score=evaluation.score,
@@ -399,7 +406,7 @@ class AgentWorkflow:
                 "" if evaluation.score is None else f"score {evaluation.score:.2f}",
             )
             written = _Written(answer, citations, verification, attempt)
-            if best is None or _rank(verification) > _rank(best.verification):
+            if best is None or self._rank(verification) > self._rank(best.verification):
                 best = written
             unsupported = any(not claim.supported for claim in evaluation.claims)
             if not evaluation.ok or not unsupported or not run.can_call(2):
@@ -414,14 +421,13 @@ class AgentWorkflow:
         assert best is not None
         return best, attempts
 
-
-def _rank(verification: Verification) -> tuple[int, float]:
-    """Orders answers as the pipeline does: passed, declined, not good enough, unchecked."""
-    if verification.abstained:
-        return 2, 0.0
-    if verification.score is None:
-        return 0, 0.0
-    return (3 if verification.passed else 1), verification.score
+    def _rank(self, verification: Verification) -> tuple[int, float, bool]:
+        return rank(
+            score=verification.score,
+            abstained=verification.abstained,
+            missing=verification.missing,
+            threshold=self.eval_threshold,
+        )
 
 
 class _Run:

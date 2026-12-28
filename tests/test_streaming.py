@@ -152,13 +152,15 @@ def test_demo_info_advertises_features(settings, sample_chunks):
 
 
 # --- stop ---------------------------------------------------------------------------------
-async def _read_until_disconnect(response, after: int) -> list[str]:
-    """Serve ``response`` to a client that hangs up after ``after`` chunks."""
+async def _read_until_disconnect(response, after: int, when=lambda: True) -> list[str]:
+    """Serve ``response`` to a client that hangs up after ``after`` chunks, once ``when``
+    returns."""
     received: list[str] = []
     gone = asyncio.Event()
 
     async def receive():
         await gone.wait()
+        assert await asyncio.to_thread(when)
         return {"type": "http.disconnect"}
 
     async def send(message):
@@ -195,8 +197,9 @@ def test_closing_the_stream_stops_the_run_before_its_next_llm_call(settings, sam
             finished.set()
 
     async def visit():
-        received = await _read_until_disconnect(streaming.sse_response(work), after=1)
-        assert await asyncio.to_thread(in_first_call.wait, 10)
+        received = await _read_until_disconnect(
+            streaming.sse_response(work), after=1, when=lambda: in_first_call.wait(10)
+        )
         hung_up.set()
         return received
 
