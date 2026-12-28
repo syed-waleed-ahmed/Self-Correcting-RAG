@@ -140,7 +140,14 @@ def storable_text(text: str) -> str:
 
 class _TextExtractor(HTMLParser):
     _SKIP = {"script", "style", "noscript", "template", "svg"}
-    _BLOCK = {"p", "div", "br", "li", "dt", "dd", "h1", "h2", "h3", "h4", "h5", "h6", "section"}
+    # What a browser puts on lines of its own, and the options of a list.
+    _BLOCK = (
+        {"address", "article", "aside", "blockquote", "body", "br", "caption", "center", "dd"}
+        | {"details", "dialog", "dir", "div", "dl", "dt", "fieldset", "figcaption", "figure"}
+        | {"footer", "form", "h1", "h2", "h3", "h4", "h5", "h6", "head", "header", "hgroup", "hr"}
+        | {"legend", "li", "main", "menu", "nav", "ol", "optgroup", "option", "p", "pre", "search"}
+        | {"section", "select", "summary", "title", "ul"}
+    )
     _ROW = {"table", "tr"}
     _CELL = {"td", "th"}
 
@@ -194,6 +201,7 @@ def html_to_text(markup: str) -> str:
     """Visible text of an HTML document (scripts, styles and markup dropped)."""
     parser = _TextExtractor()
     parser.feed(markup)
+    parser.close()  # hands over the text after the last tag, which feed() may hold back
     parser.end_row()
     return "\n".join(parser.rows)
 

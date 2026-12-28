@@ -108,6 +108,14 @@ def test_a_long_json_key_over_empty_lists_takes_no_time():
     assert time.perf_counter() - start < 3
 
 
+@pytest.mark.parametrize("unit", ["<a ", "<!", "<!--", "</", "<?", "&", "<title>", "<nav>x&"])
+def test_html_that_never_finishes_a_tag_takes_no_time(unit):
+    markup = "<p>Start</p>" + unit * (LIMIT // 2 // len(unit))
+    start = time.perf_counter()
+    assert extract_upload(markup.encode(), "open.html", max_bytes=LIMIT).startswith("Start")
+    assert time.perf_counter() - start < 3
+
+
 def test_a_docx_cell_that_claims_a_million_columns_counts_once():
     wide = tc(p("Total"), '<w:gridSpan w:val="1000000"/>')
     start = time.perf_counter()
