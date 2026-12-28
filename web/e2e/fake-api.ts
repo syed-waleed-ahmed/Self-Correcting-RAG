@@ -59,6 +59,7 @@ export class FakeApi {
   private sleeping: Promise<void> | null = null;
   private server: Server | null = null;
   private lastId = 0;
+  private held: { method: string; path: string; opened: Promise<void> } | null = null;
 
   async start(): Promise<string> {
     this.server = createServer((request, response) => void this.handle(request, response));
@@ -77,6 +78,16 @@ export class FakeApi {
     this.gate = { stage, opened: new Promise((resolve) => (open = resolve)) };
     return () => {
       this.gate = null;
+      open();
+    };
+  }
+
+  /** Holds the requests to this path until the returned function is called. */
+  hold(method: string, path: string): () => void {
+    let open = () => {};
+    this.held = { method, path, opened: new Promise((resolve) => (open = resolve)) };
+    return () => {
+      this.held = null;
       open();
     };
   }
@@ -128,6 +139,7 @@ export class FakeApi {
     this.calls.push(call);
     response.on("close", () => (call.aborted = !response.writableEnded));
     await this.sleeping;
+    if (this.held?.method === call.method && this.held.path === call.path) await this.held.opened;
     try {
       const refusal = this.refusals.findIndex((r) => r.path === call.path && r.method === call.method);
       if (refusal !== -1) throw this.refusals.splice(refusal, 1)[0]!.error;

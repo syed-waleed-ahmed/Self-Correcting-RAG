@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useApp } from "@/app/providers";
 import { formatBytes, plural, timeUntil } from "@/lib/format";
 import { describeError } from "@/lib/errors";
@@ -252,16 +252,26 @@ function SessionNote() {
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const wiped = useRef(false);
   const left = timeUntil(session!.expiresAt, now);
+
+  // Deleting everything removes this note, and with it the button that opened the dialog. The
+  // focus can go elsewhere only after that: nothing outside an open dialog accepts it.
+  useEffect(
+    () => () => {
+      if (wiped.current) (document.getElementById("new-question") ?? document.getElementById("question"))?.focus();
+    },
+    [],
+  );
 
   const wipe = async () => {
     setBusy(true);
     setError(null);
+    wiped.current = true;
     try {
       await deleteEverything();
-      // The button that opened the dialog is gone with the session.
-      requestAnimationFrame(() => (document.getElementById("new-question") ?? document.getElementById("question"))?.focus());
     } catch (err) {
+      wiped.current = false;
       setError(describeError(err));
       setBusy(false);
     }

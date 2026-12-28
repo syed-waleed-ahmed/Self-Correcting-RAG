@@ -65,10 +65,10 @@ export const api = {
   documents: (token: string) => json<DocumentRecord[]>("/documents", { token }),
   documentContent: (token: string, id: string) =>
     json<{ id: string; filename: string; content: string }>(`/documents/${segment(id)}/content`, { token }),
-  upload: (token: string, file: File) => {
+  upload: (token: string, file: File, signal: AbortSignal) => {
     const form = new FormData();
     form.append("file", file);
-    return json<DocumentUpload>("/documents", { body: form, token, timeoutMs: 90_000 });
+    return json<DocumentUpload>("/documents", { body: form, token, timeoutMs: 90_000, signal });
   },
   deleteDocument: (token: string, id: string, keepalive = false) =>
     json<void>(`/documents/${segment(id)}`, { method: "DELETE", token, keepalive }),

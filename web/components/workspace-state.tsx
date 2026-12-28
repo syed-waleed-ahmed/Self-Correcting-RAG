@@ -382,21 +382,22 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   };
   const awaited = useRef(new Set<string>()).current; // stored from this page, not yet known to be ready
   const [uploads] = useState(() => {
-    const store = async (file: File) => {
+    const store = async (file: File, signal: AbortSignal) => {
       const current = services.current.currentSession() ?? (await services.current.startSession());
       try {
-        return await api.upload(current.token, file);
+        return await api.upload(current.token, file, signal);
       } catch (err) {
-        if (!hasCode(err, "session_required")) throw err;
+        // Whoever deletes everything doesn't want this file in a new session.
+        if (signal.aborted || !hasCode(err, "session_required")) throw err;
         services.current.rejectSession(current.token); // it had ended: this file starts a new one
         const next = services.current.currentSession() ?? (await services.current.startSession());
-        return await api.upload(next.token, file);
+        return await api.upload(next.token, file, signal);
       }
     };
     return new UploadQueue({
-      send: async (file) => {
-        await monitor.whenOnline();
-        return store(file);
+      send: async (file, signal) => {
+        await monitor.whenOnline(signal);
+        return store(file, signal);
       },
       onStored: ({ document, duplicate }) => {
         if (!duplicate) awaited.add(document.id);
@@ -461,9 +462,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
   const deleteEverything = useCallback(async () => {
     for (const controller of runs.values()) controller.abort();
+    uploads.clear(); // before the session goes: an upload that finds none would start a new one
     undo.forget();
     await deleteSession();
-    uploads.clear();
     dispatch({ type: "cleared" });
     setScope("samples");
     showLatest();

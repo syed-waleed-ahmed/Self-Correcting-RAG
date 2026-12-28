@@ -8,7 +8,7 @@ const file = (name: string) => new File(["text"], name);
 const stored = (name: string, duplicate = false) =>
   ({ document: { id: name, filename: duplicate ? "first.txt" : name }, job_id: null, duplicate }) as DocumentUpload;
 
-function queue(send: (file: File) => Promise<DocumentUpload>) {
+function queue(send: (file: File, signal: AbortSignal) => Promise<DocumentUpload>) {
   const log: string[] = [];
   const uploads = new UploadQueue({
     send,
@@ -60,6 +60,24 @@ test("every file keeps its own error, and the good ones still go up", async () =
     ],
   );
   assert.deepEqual(log, ["copy.txt", "good.txt"]);
+});
+
+test("clearing stops the running upload, sends none of the rest, and leaves the queue usable", async () => {
+  const sent: string[] = [];
+  const { uploads, log, idle } = queue((f, signal) => {
+    sent.push(f.name);
+    if (f.name !== "slow.txt") return Promise.resolve(stored(f.name));
+    return new Promise((_, reject) => signal.addEventListener("abort", () => reject(new Error("stopped"))));
+  });
+  uploads.add(["slow.txt", "next.txt"].map(file), { maxBytes: 100 });
+  await idle();
+  uploads.clear();
+  await idle();
+  assert.deepEqual(sent, ["slow.txt"]);
+  assert.deepEqual(uploads.get(), []);
+  uploads.add([file("later.txt")], { maxBytes: 100 });
+  await idle();
+  assert.deepEqual(log, ["later.txt"]);
 });
 
 test("a full session fails the rest at once, and a retry starts again", async () => {
