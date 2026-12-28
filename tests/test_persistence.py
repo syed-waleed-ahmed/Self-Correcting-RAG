@@ -621,7 +621,8 @@ def test_api_an_answer_survives_the_deletion_of_its_session(settings, database):
         original = container.pipeline.run
 
         def run_while_the_session_is_deleted(*args, **kwargs):
-            assert client.delete("/api/v1/sessions/me", headers=me).status_code == 204
+            deleted = client.delete("/api/v1/sessions/me", headers=me)
+            assert deleted.status_code == 204
             return original(*args, **kwargs)
 
         container.pipeline.run = run_while_the_session_is_deleted
@@ -854,7 +855,8 @@ def test_api_demo_limits_the_uploads_of_a_client_across_its_sessions(settings, d
         document = post(second, "b.txt", b"vector embedding").json()["document"]
         # Deleting a document makes room in the session, not in the day.
         path = f"/api/v1/documents/{document['id']}"
-        assert client.delete(path, headers=second).status_code == 204
+        deleted = client.delete(path, headers=second)
+        assert deleted.status_code == 204
         refused = post(second, "c.txt", b"guardrail agent")
     assert refused.status_code == 429
     assert refused.json()["error"] == "client_upload_quota_exceeded"

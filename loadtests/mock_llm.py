@@ -34,7 +34,6 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
 _DOCUMENT = re.compile(r"^<document id=", re.MULTILINE)
-_ANSWER = re.compile(r"<answer>\n?(.*?)\n?</answer>", re.DOTALL)
 _WRONG = "The mock provider was founded in 1850."
 
 
@@ -56,8 +55,8 @@ def reply_for(system: str, user: str) -> str:
             }
         )
     if '"claims"' in system:
-        answer = _ANSWER.search(user)
-        sentences = re.split(r"(?<=[.!?])\s+", answer.group(1).strip() if answer else "")
+        answer = user.partition("<answer>")[2].partition("</answer>")[0].strip()
+        sentences = re.split(r"(?<=[.!?])\s+", answer)
         claims = [
             {"claim": s, "documents": [] if s == _WRONG else [1], "supported": s != _WRONG}
             for s in sentences

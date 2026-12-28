@@ -120,7 +120,9 @@ class PlantedDraft(GeneratorAgent):
     """Writes the given draft first; what follows is up to the real generator."""
 
     def __init__(self, generator: GeneratorAgent, draft: str) -> None:
-        self._generator = generator
+        super().__init__(
+            generator.client, generator.model, generator.temperature, generator.max_tokens
+        )
         self._draft = draft
 
     def generate(
@@ -132,7 +134,7 @@ class PlantedDraft(GeneratorAgent):
     ) -> str:
         if previous_answer is None:
             return self._draft
-        return self._generator.generate(query, chunks, previous_answer, feedback)
+        return super().generate(query, chunks, previous_answer, feedback)
 
 
 class WithoutPassages:

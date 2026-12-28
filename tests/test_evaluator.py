@@ -117,8 +117,10 @@ def test_an_invented_answer_to_something_else_is_not_declining():
         '{"claims": [], "missing": "", "question_answered": true}',  # it answers, with no claim?
         '{"claims": [], "missing": ""}',
         # The answer says nothing about the documents, so this claim can't be its only one.
-        '{"claims": [{"claim": "the context does not say", "documents": [], "supported": false}],'
-        ' "missing": "", "question_answered": true}',
+        (
+            '{"claims": [{"claim": "the context does not say", "documents": [], '
+            '"supported": false}], "missing": "", "question_answered": true}'
+        ),
     ],
 )
 def test_an_unusable_reply_is_not_a_grade(reply):

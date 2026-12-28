@@ -181,7 +181,8 @@ def test_both_names_of_an_embedding_model_mean_the_same_index(open_index):
 def test_an_index_that_does_not_name_its_embedding_model_still_loads(open_index):
     meta_path = _save_index(open_index("all-MiniLM-L6-v2"))
     meta = json.loads(meta_path.read_text())
-    assert meta.pop("embedding_model") == "all-MiniLM-L6-v2"
+    named = meta.pop("embedding_model")
+    assert named == "all-MiniLM-L6-v2"
     meta_path.write_text(json.dumps(meta))  # as written before 0.8
     store = open_index("BAAI/bge-small-en-v1.5")
     assert store.load() is True and len(store) == 2
