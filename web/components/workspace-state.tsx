@@ -354,6 +354,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     startSession,
     perMinute: demo?.limits.rate_limit_per_minute ?? 6,
   };
+  const awaited = useRef(new Set<string>()).current; // stored from this page, not yet known to be ready
   const [uploads] = useState(() => {
     const store = async (file: File) => {
       const current = services.current.currentSession() ?? (await services.current.startSession());
@@ -371,7 +372,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         await monitor.whenOnline();
         return store(file);
       },
-      onStored: () => void services.current.loadDocuments(),
+      onStored: ({ document, duplicate }) => {
+        if (!duplicate) awaited.add(document.id);
+        void services.current.loadDocuments();
+      },
       describe: describeError,
       // Browsers hide Retry-After from pages of another origin unless the server allows it.
       waitFor: (err) =>
@@ -390,19 +394,14 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   useEffect(() => (pending ? repeat(loadDocuments, 1500) : undefined), [pending, loadDocuments]);
 
   // Someone who adds a document wants to ask about it: search the documents once one is ready.
-  const readyBefore = useRef<ReadonlySet<string> | null>(null);
   useEffect(() => {
-    if (!allDocuments) {
-      readyBefore.current = null;
-      return;
-    }
-    const ready = allDocuments.filter((doc) => doc.status === "ready");
-    const added = readyBefore.current && ready.filter((doc) => !readyBefore.current?.has(doc.id));
-    readyBefore.current = new Set(ready.map((doc) => doc.id));
-    if (!added?.length) return;
+    const added = allDocuments?.filter((doc) => doc.status === "ready" && awaited.has(doc.id)) ?? [];
+    if (added.length === 0) return;
+    for (const doc of added) awaited.delete(doc.id);
     setScope((now) => (now === "samples" ? "session" : now));
-    announce(`${added.map((doc) => doc.filename).join(", ")} is ready. Questions now search your documents.`);
-  }, [allDocuments]);
+    const names = added.map((doc) => doc.filename).join(", ");
+    announce(`${names} ${added.length === 1 ? "is" : "are"} ready. Questions now search your documents.`);
+  }, [allDocuments, awaited]);
 
   const deleteDocument = useCallback(
     (doc: DocumentRecord) => {
@@ -450,7 +449,6 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     if (previous.current !== token) {
       if (previous.current) dispatch({ type: "sessionEnded" });
       previous.current = token;
-      readyBefore.current = null;
       setAllDocuments(null);
       setDocumentsError(null);
       setHiddenDocuments(new Set());

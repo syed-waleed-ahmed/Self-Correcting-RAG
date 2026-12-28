@@ -8,6 +8,7 @@
     "build": "next build",
     "lint": "tsc --noEmit",
     "start": "npx serve out",
+    "e2e": "playwright test",
     "test": "node --experimental-strip-types --test \"lib/*.test.ts\""
   },
   "dependencies": {
