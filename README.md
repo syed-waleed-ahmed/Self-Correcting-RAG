@@ -135,13 +135,14 @@ without touching orchestration logic.
   - the evaluator verifies the answer and can trigger one correction;
   - hard limits on steps, LLM calls and time, with token usage reported per run.
 
-  ![The live Agent page: the planner wrote one SQL query over the corpus
-  catalog, the sql_query tool answered in 1 ms, and the cited answer passed
-  verification with a score of 1.00](docs/images/agent-sql-live.jpg)
+  ![An agent run in the web UI: the answer cites two results, and the Checks tab
+  lists two supported claims, the two SQL queries of the plan, the steps with
+  their times, and 1,730 tokens](docs/images/agent-run.jpg)
 
-  *The live demo's agent, captured 2026-12-21. Asked which sample documents have
-  the most chunks, it planned one read-only SQL query, cited the rows it
-  returned, and passed verification: 3 LLM calls, 1,089 tokens.*
+  *A real run on 2026-12-28 with the demo's models. Asked which sample document has
+  the most passages and how many there are in total, the agent planned two
+  read-only SQL queries, ran them in parallel and cited both results: 3 LLM calls,
+  1,730 tokens.*
 - Sessions, uploads and history (optional Postgres + pgvector, ADR 0008):
   - anonymous sessions with hashed tokens and a fixed TTL; deleting a session
     (or its expiry) deletes everything in it;
