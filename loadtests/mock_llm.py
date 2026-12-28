@@ -73,7 +73,8 @@ def reply_for(system: str, user: str) -> str:
         )
     if "you rewrite the last question" in low:
         return user.rsplit("Last question:\n", 1)[-1].strip() + " (in this conversation)"
-    first_draft = "previous answer" not in user.lower()
+    # With its tag: a retrieved passage can contain the words "previous answer".
+    first_draft = "previous answer:\n<answer>" not in user
     if "mock:unsupported" in user or ("mock:retry" in user and first_draft):
         return f"A mock answer based on the retrieved context [1]. {_WRONG}"
     return "A mock answer based on the retrieved context [1]. It has a second claim [1]."
