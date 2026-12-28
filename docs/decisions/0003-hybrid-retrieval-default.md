@@ -25,3 +25,10 @@ See `docs/evaluation.md`.
   characters, which needs no dictionary. The stop words are English only.
 - With pgvector (Phase 4), the keyword side moves to Postgres full-text search.
 - Dense-only mode remains available.
+
+**Note (2026-12-28).** With the chunker that respects the embedding model's
+token limit, dense search caught up: on 60 questions at k = 5 both modes have a
+recall of 0.992, and hybrid's lead in MRR (0.969 against 0.950) is two
+questions. Hybrid stays the default because it costs nothing measurable and
+finds exact terms that the embedding model may not know. The golden set doesn't
+prove that it is better.

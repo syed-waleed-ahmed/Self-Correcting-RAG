@@ -4,7 +4,8 @@ Layout under the index directory::
 
     CURRENT              name of the live generation (replaced atomically)
     generations/<gen>/   immutable files written by a single save()
-        meta.json        {"format_version", "backend", "dim", "count", "generation"}
+        meta.json        {"format_version", "backend", "dim", "embedding_model", "count",
+                         "generation"}
         ...              backend payload (e.g. vectors.npy + chunks.jsonl)
 
 ``save()`` writes a brand-new generation directory and only then repoints
@@ -79,6 +80,11 @@ def check_count(directory: Path, meta: dict[str, Any] | None, vectors: int, chun
         )
 
 
+def _full_model_name(name: str) -> str:
+    """Both embedding backends read a bare name as one of the sentence-transformers models."""
+    return name if "/" in name else f"sentence-transformers/{name}"
+
+
 def new_generation_id() -> str:
     """Sortable, unique generation name: zero-padded nanosecond time + random suffix."""
     return f"{time.time_ns():020d}-{uuid.uuid4().hex[:8]}"
@@ -140,9 +146,10 @@ class PersistentVectorStore(VectorStore):
     backend: ClassVar[str]
     legacy_files: ClassVar[tuple[str, ...]]
 
-    def __init__(self, dim: int, path: Path | str) -> None:
+    def __init__(self, dim: int, path: Path | str, embedding_model: str | None = None) -> None:
         self.dim = dim
         self.path = Path(path)
+        self.embedding_model = embedding_model  # None: neither recorded nor checked
         # Serializes writers (add/replace/clear/load/save). Searches never take
         # it: they read one immutable state snapshot instead.
         self._lock = threading.RLock()
@@ -173,6 +180,7 @@ class PersistentVectorStore(VectorStore):
                 "format_version": FORMAT_VERSION,
                 "backend": self.backend,
                 "dim": self.dim,
+                "embedding_model": self.embedding_model,
                 "count": count,
                 "generation": generation,
             }
@@ -216,6 +224,17 @@ class PersistentVectorStore(VectorStore):
             raise IndexIncompatibleError(
                 f"Persisted index dim {meta.get('dim')} != configured dim {self.dim}. "
                 "Re-ingest after changing the embedding model."
+            )
+        made_with = meta.get("embedding_model")  # not recorded before 0.8
+        if (
+            made_with
+            and self.embedding_model
+            and _full_model_name(made_with) != _full_model_name(self.embedding_model)
+        ):
+            raise IndexIncompatibleError(
+                f"Index in {self.path} was made with the embedding model {made_with!r}, "
+                f"not {self.embedding_model!r}. Re-ingest from scratch or switch "
+                "SCRAG_EMBEDDING_MODEL."
             )
         self._read_payload(directory, meta)
         self._generation = generation

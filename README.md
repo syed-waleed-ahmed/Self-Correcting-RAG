@@ -101,14 +101,14 @@ without touching orchestration logic.
 
 - Multi-agent pipeline: retriever, guardrail, generator, evaluator.
 - Hybrid retrieval: BM25 + dense vectors fused with Reciprocal Rank Fusion.
-  Measured on a 60-question golden set at k=5, against dense only:
-  - recall 0.967 -> 0.992 and MRR 0.943 -> 0.966;
-  - lexical-question MRR 0.883 -> 0.938.
-
-  Small sample, so read these with their intervals: the recall gain is two
-  questions, and no 95% paired bootstrap interval excludes zero
-  (`scripts/paired_bootstrap.py`). The same author wrote the corpus and the
-  questions. See [docs/evaluation.md](docs/evaluation.md).
+  On a 60-question golden set at k=5 it finds as much as dense search alone
+  (recall 0.992, a relevant document for every question) and ranks it slightly
+  better (MRR 0.969 against 0.950). That difference is two questions, too few to
+  prove an advantage, and the same author wrote the corpus and the questions. See
+  [docs/evaluation.md](docs/evaluation.md).
+- Chunks that the embedding model can read completely. It ignores what goes beyond
+  256 tokens, so chunks of 1,000 characters silently lost 27% of a German test text and
+  66% of an Urdu one. Such chunks are now shorter.
 
   Keyword search works in every script. Text without spaces between words (Chinese,
   Japanese, Thai) is matched by pairs of characters; in uploaded documents, where
@@ -339,7 +339,8 @@ rewritten into a question of its own, returned as `standalone_question`.
 
 `POST /ingest` takes `{"reset": true}` (default) to rebuild the index from the
 docs directory, or `{"reset": false}` to upsert: unchanged documents are skipped,
-changed ones re-embedded, new ones added, and nothing is deleted. The response
+changed ones re-embedded, new ones added, and nothing is deleted. The index records
+its embedding model: after changing `SCRAG_EMBEDDING_MODEL`, rebuild it. The response
 reports `added_documents`, `updated_documents` and `skipped_documents`. One
 ingestion runs at a time per process; a concurrent request gets `409`.
 

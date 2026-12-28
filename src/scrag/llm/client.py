@@ -24,6 +24,7 @@ from collections.abc import Callable, Mapping, Sequence
 from typing import Any, Protocol, runtime_checkable
 
 from ..errors import LLMEmptyReplyError, LLMError, LLMModelUnavailableError, LLMRateLimitError
+from ..loaders import storable_text
 from ..logging_config import get_logger
 from ..observability import metrics, set_attributes, span
 from ..run_control import current_run
@@ -264,7 +265,7 @@ class OpenAICompatibleClient:
                 if ledger is not None:
                     ledger.record(model, prompt, completion)
         choice = response.choices[0]
-        text = strip_reasoning(choice.message.content or "")
+        text = strip_reasoning(storable_text(choice.message.content or ""))
         truncated = getattr(choice, "finish_reason", None) == "length"
         metrics.LLM_CALLS.labels(model, "ok" if text else "empty").inc()
         if not text:

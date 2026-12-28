@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import pytest
 from fastapi.testclient import TestClient
 
 from scrag.api import create_app
+from scrag.container import build_container
 from scrag.errors import LLMError
 
-from .conftest import FakeChatClient, make_container, verdict
+from .conftest import FakeChatClient, FakeEmbedder, make_container, verdict
 
 
 def _app(settings, chat_client=None, chunks=None):
@@ -52,6 +54,49 @@ def test_whitespace_query_is_a_400_not_a_500(settings, sample_chunks):
     with TestClient(app) as client:
         resp = client.post("/query", json={"query": "   "})
     _assert_error(resp, 400, "invalid_query")
+
+
+@pytest.mark.parametrize("path", ["/query", "/query/stream", "/search", "/agent/run"])
+@pytest.mark.parametrize(
+    "value",
+    [r'"\ud800"', "NaN", "-Infinity", "1e999"],
+    ids=["lone surrogate", "NaN", "Infinity", "huge number"],
+)
+def test_input_that_no_answer_can_quote_is_a_422(settings, sample_chunks, path, value):
+    app, _ = _app(settings, chunks=sample_chunks)
+    field = "task" if path.startswith("/agent") else "query"
+    bodies = [f'{{"{field}": {value}}}', f'{{"{field}": "rag", "scope": {value}}}']
+    with TestClient(app) as client:
+        for body in bodies:
+            resp = client.post(path, content=body, headers={"Content-Type": "application/json"})
+            assert resp.status_code == 422, resp.text
+            (error,) = resp.json()["detail"]
+            assert error["loc"][0] == "body" and error["type"] and error["msg"]
+
+
+@pytest.mark.parametrize("depth", [500, 900, 1_500, 5_000, 20_000])
+def test_deeply_nested_input_is_refused(settings, sample_chunks, depth):
+    app, _ = _app(settings, chunks=sample_chunks)
+    body = f'{{"query": {"[" * depth}{"]" * depth}}}'
+    with TestClient(app) as client:
+        resp = client.post("/query", content=body, headers={"Content-Type": "application/json"})
+    assert resp.status_code in {400, 422}  # how deep JSON may go depends on the Python version
+
+
+def test_validation_errors_keep_their_usual_shape(settings, sample_chunks):
+    app, _ = _app(settings, chunks=sample_chunks)
+    with TestClient(app) as client:
+        resp = client.post("/query", json={"query": "rag", "top_k": 0})
+    assert resp.status_code == 422
+    assert resp.json()["detail"] == [
+        {
+            "type": "greater_than_equal",
+            "loc": ["body", "top_k"],
+            "msg": "Input should be greater than or equal to 1",
+            "input": 0,
+            "ctx": {"ge": 1},
+        }
+    ]
 
 
 def test_missing_docs_dir_is_a_clean_409_without_paths(settings):
@@ -152,3 +197,22 @@ def test_worker_sees_index_ingested_by_another_worker(settings):
         resp = b.post("/query", json={"query": "what does a guardrail agent do"})
     assert resp.status_code == 200
     assert resp.json()["used_chunks"][0]["source"] == "a.txt"
+
+
+def test_a_server_with_another_embedding_model_needs_a_full_ingest(settings):
+    settings.docs_dir.mkdir(parents=True)
+    (settings.docs_dir / "a.txt").write_text("a guardrail agent filters context", encoding="utf-8")
+
+    def client_for(model: str) -> TestClient:
+        other = settings.model_copy(update={"embedding_model": model})
+        container = build_container(other, embedder=FakeEmbedder(), chat_client=FakeChatClient())
+        return TestClient(create_app(other, container=container))
+
+    with client_for("all-MiniLM-L6-v2") as before:
+        assert before.post("/ingest", json={"reset": True}).status_code == 200
+    with client_for("BAAI/bge-small-en-v1.5") as after:
+        assert after.get("/health").json()["index_size"] == 0  # not searched with other vectors
+        upsert = after.post("/ingest", json={"reset": False})
+        assert _assert_error(upsert, 500, "index_incompatible")
+        assert after.post("/ingest", json={"reset": True}).status_code == 200
+        assert after.get("/health").json()["index_size"] == 1

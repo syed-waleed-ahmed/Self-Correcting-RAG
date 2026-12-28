@@ -37,71 +37,88 @@ scrag eval --output report.json           # full per-question report
 - **Latency** is the mean wall time of one `retrieve()` call. It is measured
   after a warm-up call, so one-time model loading is excluded.
 
-## Results: dense vs hybrid retrieval (2026-11-10, 60 questions)
+## Results: dense vs hybrid retrieval (2026-12-28, 60 questions)
 
 Setup:
-- 16 documents and 29 chunks (1000 characters, 150 overlap).
+- 16 documents and 30 chunks (at most 1000 characters and 256 tokens, overlap 150).
 - Embeddings from `all-MiniLM-L6-v2` via fastembed (ONNX).
 - Hybrid mode: BM25 (k1 = 1.5, b = 0.75) fused with dense results by Reciprocal
   Rank Fusion (k = 60, candidate pool 20).
-- Measured on a Windows development machine.
+- No reranker (it is off by default and has not been measured yet).
 
-| k | Mode | Recall@k | Hit@k | MRR | nDCG@k | Latency |
-| --- | --- | --- | --- | --- | --- | --- |
-| 3 | dense | 0.950 | 0.967 | 0.939 | 0.932 | 3.1 ms |
-| 3 | hybrid | 0.950 | 0.967 | **0.958** | **0.946** | 2.7 ms |
-| 5 | dense | 0.967 | 0.983 | 0.943 | 0.939 | 2.5 ms |
-| 5 | hybrid | **0.992** | **1.000** | **0.966** | **0.965** | 2.7 ms |
+| k | Mode | Recall@k | Hit@k | MRR | nDCG@k |
+| --- | --- | --- | --- | --- | --- |
+| 3 | dense | **0.983** | 1.000 | 0.950 | 0.950 |
+| 3 | hybrid | 0.975 | 1.000 | **0.969** | **0.958** |
+| 5 | dense | 0.992 | 1.000 | 0.950 | 0.954 |
+| 5 | hybrid | 0.992 | 1.000 | **0.969** | **0.967** |
 
 By question type at k = 5:
 
 | Mode | Lexical recall | Lexical MRR | Semantic recall | Semantic MRR |
 | --- | --- | --- | --- | --- |
-| dense | 0.960 | 0.883 | 0.971 | 0.986 |
-| hybrid | **1.000** | **0.938** | **0.986** | 0.986 |
+| dense | 1.000 | 0.900 | 0.986 | 0.986 |
+| hybrid | 1.000 | **0.927** | 0.986 | **1.000** |
 
-Hybrid retrieval helps most on lexical questions such as "What constant is
-commonly used in RRF?" and "Which response header carries the request
-identifier?". These are the questions where dense embeddings blur exact terms.
-Its latency is the same as dense. On this evidence `hybrid` is the default
-`SCRAG_RETRIEVAL_MODE`.
+A search takes a few milliseconds in both modes: 3 ms on an idle development
+machine (2026-11-10). It was not measured again, because other work was running
+on that machine during this run.
 
-Known weak spots, kept in the set rather than tuned away:
-- q35 ("What relevance threshold does the guardrail use by default?") and q36
-  ("Which language model does SCRAG use by default?") are both missed at k = 3
-  by both modes.
-- At k = 5, hybrid finds them at ranks 4 and 5.
-- Their answers are single values inside a long architecture document.
+### How sure the difference is (paired bootstrap)
 
-The first version of this page (40 questions) measured hybrid MRR 0.961
-against dense 0.915 at k = 5. Adding the 20 questions narrowed the gap but
-kept the ranking.
-
-### How sure the difference is (paired bootstrap, 2026-11-26)
-
-The averages above say which mode scored higher, not how confident that is.
-Both modes answer the same 60 questions, so the comparison is paired:
+The averages say which mode scored higher, not how confident that is. Both
+modes answer the same 60 questions, so the comparison is paired:
 `scripts/paired_bootstrap.py` resamples the questions 10,000 times and
 reports the mean per-question difference with a 95% interval. The
 per-question reports it reads are committed in `data/eval/reports/`.
 
 | Metric | Hybrid minus dense | 95% interval | Questions |
 | --- | --- | --- | --- |
-| Recall@5 | +0.025 | 0.000 to +0.067 | 2 better, 0 worse |
-| Hit@5 | +0.017 | 0.000 to +0.050 | 1 better, 0 worse |
-| MRR@5 | +0.023 | -0.010 to +0.061 | 4 better, 2 worse |
-| nDCG@5 | +0.026 | -0.003 to +0.059 | 5 better, 2 worse |
-| MRR@3 | +0.019 | -0.014 to +0.056 | 3 better, 1 worse |
+| Recall@3 | -0.008 | -0.025 to 0.000 | 0 better, 1 worse |
+| MRR@3 | +0.019 | 0.000 to +0.050 | 2 better, 0 worse |
+| nDCG@3 | +0.008 | -0.013 to +0.033 | 2 better, 1 worse |
+| Recall@5 | 0.000 | 0.000 to 0.000 | 0 better, 0 worse |
+| MRR@5 | +0.019 | 0.000 to +0.050 | 2 better, 0 worse |
+| nDCG@5 | +0.012 | -0.004 to +0.035 | 2 better, 1 worse |
 
-Every estimate favours hybrid, but no interval excludes zero, and the
-recall gain is two questions (q10 and q35). The set is too small to
-separate the two modes with confidence; what it supports is that hybrid
-never did worse on recall and helped on lexical questions.
+**On this set the two modes can't be told apart.** Both find a relevant
+document for every question. Hybrid puts it first a little more often, on two
+questions. `hybrid` stays the default `SCRAG_RETRIEVAL_MODE` because it costs
+nothing measurable and doesn't depend on the embedding model knowing a term;
+the golden set is too small and too clean to prove that it is better.
 
-Labelling per document flatters dense retrieval on one question: at k = 5,
-dense gets credit for q36 from a chunk of the right document that does not
-contain the answer, while hybrid's fifth chunk does contain it. Chunk-level
-labels would make the comparison stricter.
+### What the new chunker changed
+
+Until 2026-12-28, chunks were cut by characters only. They could start in the
+middle of a word, join a heading to the text before it, and be longer than the
+256 tokens that the embedding model reads.
+
+| k | Mode | Recall@k before | now | MRR before | now | nDCG@k before | now |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 3 | dense | 0.950 | 0.983 | 0.939 | 0.950 | 0.932 | 0.950 |
+| 3 | hybrid | 0.950 | 0.975 | 0.958 | 0.969 | 0.946 | 0.958 |
+| 5 | dense | 0.967 | 0.992 | 0.943 | 0.950 | 0.939 | 0.954 |
+| 5 | hybrid | 0.992 | 0.992 | 0.966 | 0.969 | 0.965 | 0.967 |
+
+- The gain is mostly two questions, q35 ("What relevance threshold does the
+  guardrail use by default?") and q36 ("Which language model does SCRAG use by
+  default?"). Both modes missed them at k = 3; both now find them at rank 3.
+- Four sample documents (architecture, API, chunking, `doc3.txt`) were rewritten
+  at the same time, because they described the old behaviour. Part of the change can
+  come from that.
+- It isn't better everywhere: at k = 5, hybrid now misses one of the two
+  documents of q10, and ranks the document of q26 second instead of first.
+- The sample documents are English prose, which stayed below the token limit
+  before, so this comparison doesn't show what the limit does for other text.
+  Measured on one text each, as the share of characters in a chunk that the
+  model never read:
+
+  | Text | Old chunker | Now |
+  | --- | --- | --- |
+  | This project's README | 8% | 0% |
+  | German prose | 27% | 0% |
+  | A table with order numbers | 46% | 0% |
+  | Urdu prose | 66% | 0% |
 
 To regenerate the reports (the embedding backend changes latency but not the
 vectors, see [Embedding backends](#embedding-backends)):

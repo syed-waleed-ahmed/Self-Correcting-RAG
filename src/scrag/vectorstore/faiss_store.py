@@ -41,8 +41,8 @@ class FaissVectorStore(PersistentVectorStore):
     backend = "faiss"
     legacy_files = ("index.faiss", "chunks.jsonl")
 
-    def __init__(self, dim: int, path: Path | str) -> None:
-        super().__init__(dim, path)
+    def __init__(self, dim: int, path: Path | str, embedding_model: str | None = None) -> None:
+        super().__init__(dim, path, embedding_model)
         self._faiss = _import_faiss()
         # (index, chunks, revision): replaced as a whole, never mutated.
         self._state: tuple[Any, tuple[Chunk, ...], int] = (self._faiss.IndexFlatIP(dim), (), 0)

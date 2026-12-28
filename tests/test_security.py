@@ -204,6 +204,80 @@ def test_client_address_ignores_spoofed_forwarded_hops():
     )
 
 
+def _address(*lines: str, hops: int = 1, peer: str = "10.0.0.1") -> str:
+    headers = [(b"x-forwarded-for", line.encode("latin-1")) for line in lines]
+    return client_address({"headers": headers, "client": (peer, 1)}, "x-forwarded-for", hops)
+
+
+def test_client_address_reads_every_forwarded_header_line():
+    # The proxy put the real address on a line of its own, below what the client sent.
+    assert _address("6.6.6.6", "203.0.113.9") == "203.0.113.9"
+    assert _address("6.6.6.6, 7.7.7.7", "203.0.113.9") == "203.0.113.9"
+    assert _address("6.6.6.6", "203.0.113.9", "10.0.0.2", hops=2) == "203.0.113.9"
+    assert _address("203.0.113.9", "10.0.0.2", hops=3) == "10.0.0.1"  # a proxy was skipped
+
+
+def test_ipv6_clients_are_counted_by_network():
+    home = _address("2001:db8:1:2::1")
+    assert home == "2001:db8:1:2::/64"
+    assert _address("2001:DB8:1:2:ffff:ffff:ffff:ffff") == home
+    assert _address("[2001:db8:1:2::5]:50123") == home
+    assert _address("2001:db8:1:3::1") != home
+    assert _address(peer="2001:db8:1:2::9") == home
+    # The IPv4 internet as an IPv6 socket shows it is not one network.
+    assert _address("::ffff:203.0.113.9") == _address("203.0.113.9") == "203.0.113.9"
+    assert _address(peer="::ffff:203.0.113.9") == "203.0.113.9"
+
+
+@pytest.mark.parametrize("value", ["unknown", "a1b2", "203.0.113.999", "1.1.1.1.1", "é", ":", "[]"])
+def test_a_made_up_client_address_is_no_way_around_the_limit(value):
+    assert _address(f"6.6.6.6, {value}") == "10.0.0.1"
+    assert _address(peer=value) == "unknown"
+
+
+def test_client_address_leaves_out_the_port():
+    assert _address("203.0.113.9:50123") == _address("203.0.113.9:50124") == "203.0.113.9"
+
+
+def test_a_new_ipv6_address_or_header_line_does_not_renew_a_clients_share(settings, sample_chunks):
+    client, _ = _client(
+        settings,
+        sample_chunks,
+        demo_mode=True,
+        demo_client_daily_runs=1,
+        demo_rate_limit_burst=20,
+        forwarded_ip_header="x-forwarded-for",
+    )
+
+    def ask(question: str, *lines: str) -> int:
+        headers = [("x-forwarded-for", line) for line in lines]
+        response = client.post("/api/v1/query", json={"query": question}, headers=headers)
+        return response.status_code
+
+    with client:
+        assert ask("first question", "6.6.6.6", "2001:db8:1:2::1") == 200
+        assert ask("second question", "7.7.7.7", "2001:db8:1:2::1") == 429
+        assert ask("third question", "2001:db8:1:2::abcd") == 429
+        assert ask("fourth question", "2001:db8:9:9::1") == 200
+
+
+def test_a_web_page_on_another_origin_may_read_when_to_retry(settings, sample_chunks):
+    client, _ = _client(
+        settings,
+        sample_chunks,
+        demo_mode=True,
+        demo_flood_burst=1,
+        demo_flood_limit_per_minute=1,
+        cors_allow_origins=["https://ui.example"],
+    )
+    with client:
+        client.get("/api/v1/demo")
+        refused = client.get("/api/v1/demo", headers={"Origin": "https://ui.example"})
+    assert refused.status_code == 429 and int(refused.headers["retry-after"]) > 0
+    exposed = refused.headers["access-control-expose-headers"].lower().split(", ")
+    assert {"retry-after", "x-request-id"} <= set(exposed)
+
+
 def test_flood_guard_is_off_outside_demo_mode(settings, sample_chunks):
     client, _ = _client(settings, sample_chunks, demo_flood_burst=1, demo_flood_limit_per_minute=1)
     with client:

@@ -17,10 +17,11 @@ def create_vector_store(settings: Settings) -> VectorStore:
     larger corpora and is only imported when requested.
     """
     backend = settings.vector_backend
+    dim, path, model = settings.embedding_dim, settings.index_dir, settings.embedding_model
     if backend == "numpy":
-        return NumpyVectorStore(dim=settings.embedding_dim, path=settings.index_dir)
+        return NumpyVectorStore(dim, path, model)
     if backend == "faiss":
         from .faiss_store import FaissVectorStore
 
-        return FaissVectorStore(dim=settings.embedding_dim, path=settings.index_dir)
+        return FaissVectorStore(dim, path, model)
     raise ValueError(f"Unknown vector_backend: {backend!r}")
