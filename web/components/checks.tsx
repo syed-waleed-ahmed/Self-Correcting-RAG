@@ -1,12 +1,12 @@
 "use client";
 
 import { Fragment, type ReactNode } from "react";
-import { answerOf, passageFromChunk, verdictText, type Passage } from "@/lib/answers";
+import { answerOf, claimsText, passageFromChunk, verdictText, type Passage } from "@/lib/answers";
 import { diffWords } from "@/lib/diff";
 import { formatDateTime, formatMs, modelName, plural } from "@/lib/format";
 import { toolName } from "@/lib/progress";
 import { isRunning, type Turn } from "@/lib/threads";
-import type { AgentRunResult, Attempt, Claim, PlanStep, QueryResponse, ToolCall, UsageSummary } from "@/lib/types";
+import type { AgentRunResult, Attempt, Claim, PipelineEvent, PlanStep, QueryResponse, ToolCall, UsageSummary } from "@/lib/types";
 import { CheckIcon, CrossIcon } from "./icons";
 import { PassageText } from "./passage-text";
 import { RunLog } from "./run-log";
@@ -59,7 +59,7 @@ function QueryChecks({ turn, run }: { turn: Turn; run: QueryResponse }) {
     <>
       <ClaimsPart turn={turn} claims={answer.claims} missing={answer.missing} judge={answer.judge} fallback={answer.explanation} />
       {run.attempt_history.length > 1 && <Drafts run={run} />}
-      {run.searches.length > 0 && <Searches run={run} />}
+      {run.searches.length > 0 && <Searches run={run} failed={failedSearch(turn)} />}
       <Relevance turn={turn} run={run} />
       <Part title="Run">
         <Facts
@@ -92,7 +92,7 @@ function ClaimsPart({
 }) {
   const answer = answerOf(turn);
   return (
-    <Part title="Claims" aside={answer && verdictText(answer.verdict)}>
+    <Part title="Claims" aside={answer && (claimsText(claims) ?? verdictText(answer.verdict))}>
       {claims.length > 0 ? (
         <ul className="space-y-2">
           {claims.map((claim, i) => (
@@ -151,9 +151,17 @@ const REASON = {
   incomplete: "for what the draft left out",
 } as const;
 
-function Searches({ run }: { run: QueryResponse }) {
+/** A second search that failed is not in the result; only the run's own events tell of it. */
+function failedSearch(turn: Turn): PipelineEvent | null {
+  for (const event of turn.events) {
+    if (!("seq" in event) && event.stage === "retrieve" && event.status === "error") return event;
+  }
+  return null;
+}
+
+function Searches({ run, failed }: { run: QueryResponse; failed: PipelineEvent | null }) {
   return (
-    <Part title={run.searches.length === 1 ? "Search" : "Searches"}>
+    <Part title={run.searches.length === 1 && !failed ? "Search" : "Searches"}>
       <ol className="space-y-2.5">
         {run.searches.map((search, i) => (
           <li key={i} className="grid grid-cols-[1rem_minmax(0,1fr)] gap-x-2">
@@ -170,6 +178,15 @@ function Searches({ run }: { run: QueryResponse }) {
             </div>
           </li>
         ))}
+        {failed && (
+          <li className="grid grid-cols-[1rem_minmax(0,1fr)] gap-x-2">
+            <span className="tabular-nums text-muted">{run.searches.length + 1}</span>
+            <div className="min-w-0">
+              <p className="wrap-anywhere">“{failed.query}”</p>
+              <p className="text-error">This search failed. The answer rests on the passages found before.</p>
+            </div>
+          </li>
+        )}
       </ol>
     </Part>
   );

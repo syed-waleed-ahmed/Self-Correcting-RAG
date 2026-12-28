@@ -58,13 +58,6 @@ export function claimsVerdict(claims: Claim[]): Verdict {
   return { kind: "checked", supported: claims.filter((claim) => claim.supported).length, total: claims.length };
 }
 
-export function attemptVerdict(attempt: Attempt, passed: boolean): Verdict {
-  if (attempt.abstained) return { kind: "abstained" };
-  if (attempt.claims.length > 0) return claimsVerdict(attempt.claims);
-  if (attempt.score !== null) return { kind: "graded", score: attempt.score, passed };
-  return { kind: "unchecked", reason: attempt.explanation };
-}
-
 /** Null for a turn without an answer: a search, or a run that did not get that far. */
 export function answerOf(turn: Turn): Answer | null {
   if (turn.query) {
@@ -151,14 +144,28 @@ export function verdictText(verdict: Verdict): string {
   }
 }
 
-/** Whether the documents left the question open, so that the agent's several searches may help. */
+/** "3 of 4 claims supported", or null if there are none: also a declining answer can make some. */
+export function claimsText(claims: Claim[]): string | null {
+  return claims.length > 0 ? verdictText(claimsVerdict(claims)) : null;
+}
+
+/** What the self-check found, in full: that it declines, and how its claims did. */
+export function checkText(answer: Answer): string {
+  const claims = answer.verdict.kind === "abstained" ? claimsText(answer.claims) : null;
+  return `${verdictText(answer.verdict)}${claims ? `; ${claims}` : ""}`;
+}
+
+/**
+ * Whether the documents left the question open, so that the agent's several searches may help.
+ * An answer with a claim or two without support is not that: it is there, and says which.
+ */
 export function isUncovered(answer: Answer): boolean {
   const { verdict } = answer;
   return (
     verdict.kind === "abstained" ||
     verdict.kind === "nothing_found" ||
     answer.missing !== "" ||
-    (verdict.kind === "checked" && verdict.supported < verdict.total) ||
+    (verdict.kind === "checked" && verdict.supported === 0) ||
     (verdict.kind === "graded" && !verdict.passed)
   );
 }

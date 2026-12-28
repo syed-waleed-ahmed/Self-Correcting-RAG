@@ -1,7 +1,7 @@
 import { mkdirSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
-import { CALCULATION, COMPARE, HYBRID, JUDGES, WHICH_CONSTANT, WORLD_CUP } from "./answers.ts";
+import { CALCULATION, COMPARE, HYBRID, JUDGES, PRICE, WHICH_CONSTANT, WORLD_CUP } from "./answers.ts";
 import type { FakeApi } from "./fake-api.ts";
 import { LEASE, Workspace, expect, test } from "./fixtures.ts";
 
@@ -46,7 +46,6 @@ const STATES: Record<string, State> = {
   running: async (ui, _page, api) => {
     await ui.open();
     api.holdAt("evaluate");
-    await ui.send(WHICH_CONSTANT);
     await ui.send(JUDGES);
     await expect(ui.stop).toBeVisible();
     await ui.page.waitForTimeout(300);
@@ -54,6 +53,10 @@ const STATES: Record<string, State> = {
   abstained: async (ui) => {
     await ui.open();
     await ui.ask(WORLD_CUP);
+  },
+  "abstained-with-claims": async (ui) => {
+    await ui.open();
+    await ui.ask(PRICE);
   },
   unsupported: async (ui) => {
     await ui.open();

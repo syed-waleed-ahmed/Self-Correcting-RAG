@@ -23,6 +23,7 @@ const BM25 = chunk("bm25-keyword-search.md", "# BM25", "document length is ignor
 const BM25_LIMITS = chunk("bm25-keyword-search.md", "BM25 has no notion", "either one alone.", [0.52, 6.7, 0.8]);
 const JUDGE = chunk("llm-as-judge.md", "Judges are cheap", "than large ones.", [0.66, 9.3, 1]);
 const JUDGE_CARE = chunk("llm-as-judge.md", "Good practice is", "knows what to fix.", [0.58, 5.2, 0.9]);
+const FREE = chunk("free-tier-deployment.md", "The API runs on", "database is available.", [0.49, 7.3, 0.7]);
 const UNRELATED = [
   chunk("doc3.txt", "The evaluator agent", "already produced.", [0.12, 0, 0]),
   chunk("free-tier-deployment.md", "# Deploying", "unlimited resources.", [0.1, 1.1, 0]),
@@ -99,6 +100,7 @@ export const WHICH_CONSTANT_ALONE = "Which constant does Reciprocal Rank Fusion 
 export const JUDGES = "How reliable are language models as judges?";
 export const UNSUPPORTED = "They agree with human graders in 90% of cases.";
 export const WORLD_CUP = "Who won the 2022 World Cup?";
+export const PRICE = "What does the demo cost per month?";
 export const COMPARE = "Compare BM25 and vector search in a table";
 export const NOTICE = "How long is the notice period?";
 
@@ -179,6 +181,18 @@ export function answerTo(question: string, options: { cached: boolean; upload: {
       best_attempt: 1,
       used_chunks: [JUDGE, JUDGE_CARE],
       rejected_chunks: [UNRELATED[1]!],
+    });
+  }
+  if (question === PRICE) {
+    return respond(question, {
+      attempt_history: [
+        draft(1, "The documents do not state a monthly price. The API runs on a free web service with 512 MB of memory [1]. Its database costs 25 EUR.", [
+          yes("The API runs on a free web service with 512 MB of memory.", 1),
+          no("Its database costs 25 EUR."),
+        ], { abstained: true, score: null }),
+      ],
+      used_chunks: [FREE],
+      rejected_chunks: [UNRELATED[0]!],
     });
   }
   if (question === COMPARE) {

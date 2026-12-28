@@ -2,7 +2,7 @@
 
 import { useRef, useState, type ReactNode } from "react";
 import { useApp } from "@/app/providers";
-import { answerOf, isUncovered, passageFromChunk, type Answer, type Passage } from "@/lib/answers";
+import { answerOf, claimsText, isUncovered, passageFromChunk, type Answer, type Passage } from "@/lib/answers";
 import { answerForClipboard, markdownFilename, turnToMarkdown } from "@/lib/exporting";
 import { SCOPE_NAME, formatDate, plural } from "@/lib/format";
 import { excerpt } from "@/lib/passages";
@@ -96,7 +96,7 @@ function AnswerView({ turn, answer, last }: { turn: Turn; answer: Answer; last: 
       )}
       {answer.truncated && <p className="text-notice">The answer reached the length limit and is cut off here.</p>}
 
-      {!declined && (
+      {(!declined || claimsText(answer.claims)) && (
         <div className="space-y-2 border-t border-rule pt-3">
           <p>
             <button

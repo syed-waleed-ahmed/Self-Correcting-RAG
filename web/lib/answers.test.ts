@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { answerOf, isUncovered, verdictText } from "./answers.ts";
+import { answerOf, checkText, claimsText, isUncovered, verdictText } from "./answers.ts";
 import { completeAgent, completeQuery } from "./responses.ts";
 import { newTurn } from "./threads.ts";
 import type { Attempt, QueryResponse } from "./types.ts";
@@ -30,8 +30,47 @@ test("the verdict counts the claims of the draft that was returned", () => {
     ],
   });
   assert.equal(verdictText(found.verdict), "1 of 2 claims supported");
-  assert.equal(isUncovered(found), true);
+  assert.equal(checkText(found), "1 of 2 claims supported");
+  assert.equal(isUncovered(found), false);
   assert.deepEqual(found.cited, [1]);
+});
+
+const claims = (supported: number, unsupported: number) => [
+  ...Array.from({ length: supported }, () => ({ text: "right", supported: true, documents: [1] })),
+  ...Array.from({ length: unsupported }, () => ({ text: "wrong", supported: false, documents: [] })),
+];
+
+test("an answer below the threshold is described by its claims, not as a failure", () => {
+  const nine = answer({
+    evaluation_status: "below_threshold",
+    evaluation_score: 0.9,
+    best_attempt: 1,
+    attempt_history: [attempt({ score: 0.9, claims: claims(9, 1) })],
+  });
+  assert.equal(checkText(nine), "9 of 10 claims supported");
+  assert.equal(isUncovered(nine), false);
+  const none = answer({ evaluation_status: "below_threshold", best_attempt: 1, attempt_history: [attempt({ claims: claims(0, 2) })] });
+  assert.equal(isUncovered(none), true);
+});
+
+test("an answer that declines can make claims, and never has 0 of 0", () => {
+  const declines = (list: Attempt["claims"]) =>
+    answer({
+      answer: "The documents do not state the fee. The rooms are heated [1].",
+      evaluation_status: "abstained",
+      best_attempt: 1,
+      used_chunks: [chunk],
+      attempt_history: [attempt({ abstained: true, claims: list, citations: [1] })],
+    });
+  const some = declines(claims(1, 0));
+  assert.equal(some.verdict.kind, "abstained");
+  assert.equal(claimsText(some.claims), "1 of 1 claim supported");
+  assert.equal(checkText(some), "Not answered by the documents; 1 of 1 claim supported");
+  assert.deepEqual(some.cited, [1]);
+  assert.equal(isUncovered(some), true);
+  const silent = declines([]);
+  assert.equal(claimsText(silent.claims), null);
+  assert.equal(checkText(silent), "Not answered by the documents");
 });
 
 test("recorded answers without claims show their grade, not a made-up count", () => {

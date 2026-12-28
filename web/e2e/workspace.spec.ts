@@ -4,6 +4,7 @@ import {
   HYBRID,
   JUDGES,
   NOTICE,
+  PRICE,
   REINDEX,
   UNSUPPORTED,
   WHICH_CONSTANT,
@@ -90,6 +91,33 @@ test("a question that the documents don't cover offers the agent and spends noth
   await offer.click();
   await expect(page.getByRole("article")).toHaveCount(2);
   await expect.poll(() => api.last("/agent/run/stream")?.body.task).toBe(WORLD_CUP);
+});
+
+test("an answer that declines still shows its text, its sources and its claims", async ({ page }) => {
+  const ui = new Workspace(page);
+  await ui.open();
+  const turn = await ui.ask(PRICE);
+  await expect(turn).toContainText("The sample documents don't answer this");
+  await expect(turn).toContainText("1 of 2 claims supported");
+  await expect(turn.locator("[data-flagged]")).toHaveText("Its database costs 25 EUR.");
+  await turn.getByRole("button", { name: "Source 1: free-tier-deployment.md" }).click();
+  await expect(ui.panel.locator('[data-passage="1"]')).toBeFocused();
+});
+
+test("a second search that fails is a failed step, not a failed run", async ({ page, api }) => {
+  api.secondSearchFails = true;
+  const ui = new Workspace(page);
+  await ui.open();
+  await ui.ask(HYBRID);
+  const release = api.holdAt("generate");
+  await ui.send(WHICH_CONSTANT);
+  const turn = ui.turn(WHICH_CONSTANT);
+  await expect(turn).toContainText("Another search failed; going on with the passages found before");
+  await expect(turn).toContainText("Writing an answer");
+  release();
+  await expect(turn).toContainText("2 of 2 claims supported");
+  await turn.getByRole("button", { name: "Checks", exact: true }).click();
+  await expect(ui.panel).toContainText("This search failed. The answer rests on the passages found before.");
 });
 
 test("an unsupported claim is pointed out in the text and below it", async ({ page }) => {

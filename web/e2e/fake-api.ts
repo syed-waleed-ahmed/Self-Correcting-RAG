@@ -48,6 +48,8 @@ export class FakeApi {
   hasDatabase = true;
   /** Between two progress events. */
   stepMs = 15;
+  /** The second search of a run fails, as when the database is away. */
+  secondSearchFails = false;
   live = { remaining: 24, client_remaining: 9 };
   /** One-time refusals, by path. */
   readonly refusals: { path: string; method: string; error: Refused }[] = [];
@@ -248,6 +250,11 @@ export class FakeApi {
       : answerTo(sent, { cached, upload: own ? { name: own.filename, text: own.content } : null });
     const events: (PipelineEvent | TraceEvent)[] = follows ? [{ stage: "rewrite", status: "done", query: sent, ms: 420 }] : [];
     events.push(...("trace" in run ? run.trace : cached ? [{ stage: "cache" as const, status: "hit" }] : pipelineEvents(run)));
+    if (this.secondSearchFails && "searches" in run) {
+      const [second] = run.searches.splice(1);
+      const at = events.findIndex((event) => "search" in event && event.search === 2);
+      if (second) events.splice(at, 2, { stage: "retrieve", status: "error", search: 2, reason: second.reason, query: second.query, count: 0 });
+    }
 
     response.writeHead(200, { "content-type": "text/event-stream" });
     response.write(": ping\n\n");

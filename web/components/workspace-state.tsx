@@ -15,7 +15,7 @@ import {
   type ReactNode,
 } from "react";
 import { useApp } from "@/app/providers";
-import { answerOf, verdictText } from "@/lib/answers";
+import { answerOf, checkText } from "@/lib/answers";
 import { api, connection as monitor } from "@/lib/api";
 import { ApiError, StoppedError, describeError, hasCode, isConnectionError } from "@/lib/errors";
 import { completeAgent, completeQuery, turnsFromMessages } from "@/lib/responses";
@@ -265,7 +265,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           result.search
             ? `${result.search.chunks.length} passages found.`
             : answer
-              ? `Answer ready. ${verdictText(answer.verdict)}.`
+              ? `Answer ready. ${checkText(answer)}.`
               : result.agent?.status === "awaiting_approval"
                 ? "The agent is waiting for approval."
                 : "The run ended without an answer.",

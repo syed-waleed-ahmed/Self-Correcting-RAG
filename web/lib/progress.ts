@@ -37,6 +37,13 @@ function putPipeline(e: PipelineEvent, events: ProgressEvent[], put: Put): void 
     case "retrieve": {
       const found = plural(e.count ?? 0, "passage");
       const again = (e.search ?? 1) > 1;
+      if (e.status === "error") {
+        return put({
+          key: `retrieve-${e.search ?? 1}`,
+          text: "Another search failed; going on with the passages found before",
+          state: "failed",
+        });
+      }
       const why = e.reason === "incomplete" ? "for what the draft left out" : "because the first results were not enough";
       return put(
         {
@@ -181,6 +188,7 @@ export function nextStep(events: ProgressEvent[], mode: "auto" | "search" | "age
     case "rewrite":
       return mode === "agent" ? "Planning" : "Searching the documents";
     case "retrieve":
+      if (last.status === "error") return last.reason === "incomplete" ? "Finishing" : "Writing an answer";
       return "Checking which passages are relevant";
     case "guardrail":
       return last.sufficient === false || last.kept === 0 ? "Searching again" : "Writing an answer";

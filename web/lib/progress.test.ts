@@ -35,6 +35,17 @@ test("a failed check is a failure, not a correction", () => {
   assert.deepEqual([step?.state, step?.correction], ["failed", false]);
 });
 
+test("a second search that fails has ended, and the run goes on", () => {
+  const first: PipelineEvent = { stage: "retrieve", status: "done", search: 1, reason: "question", count: 5 };
+  for (const [reason, next] of [["insufficient", "Writing an answer"], ["incomplete", "Finishing"]] as const) {
+    const events: PipelineEvent[] = [first, { stage: "retrieve", status: "error", search: 2, reason, query: "q", count: 0 }];
+    const step = runSteps(events)[1]!;
+    assert.deepEqual([step.state, step.correction], ["failed", false]);
+    assert.match(step.text, /search failed; going on/);
+    assert.equal(nextStep(events, "auto"), next);
+  }
+});
+
 test("an agent's trace, with the draft that its check sent back", () => {
   const trace = (seq: number, stage: TraceEvent["stage"], name: string, status = "ok", detail = ""): TraceEvent => ({
     seq,

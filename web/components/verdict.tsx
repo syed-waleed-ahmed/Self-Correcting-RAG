@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { verdictText, type Answer, type Verdict } from "@/lib/answers";
+import { claimsText, verdictText, type Answer } from "@/lib/answers";
 import type { Claim } from "@/lib/types";
 import { CheckIcon, CrossIcon } from "./icons";
 
@@ -23,18 +23,15 @@ export function ClaimMarks({ claims }: { claims: Claim[] }) {
 }
 
 /** Whether the self-check found something wrong: only then is the verdict in its pencil. */
-export function hasFindings(verdict: Verdict): boolean {
-  return (
-    (verdict.kind === "checked" && verdict.supported < verdict.total) || (verdict.kind === "graded" && !verdict.passed)
-  );
+function hasFindings({ claims, verdict }: Answer): boolean {
+  return claims.some((claim) => !claim.supported) || (verdict.kind === "graded" && !verdict.passed);
 }
 
 export function VerdictLine({ answer, children }: { answer: Answer; children?: ReactNode }) {
-  const { verdict } = answer;
   return (
-    <span className={`inline-flex flex-wrap items-center gap-x-2 ${hasFindings(verdict) ? "text-pencil" : "text-ink"}`}>
+    <span className={`inline-flex flex-wrap items-center gap-x-2 ${hasFindings(answer) ? "text-pencil" : "text-ink"}`}>
       <ClaimMarks claims={answer.claims} />
-      <span className="font-medium">{verdictText(verdict)}</span>
+      <span className="font-medium">{claimsText(answer.claims) ?? verdictText(answer.verdict)}</span>
       {children}
     </span>
   );

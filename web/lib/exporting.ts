@@ -1,5 +1,5 @@
 // Answers and conversations as Markdown, to keep or to paste elsewhere.
-import { answerOf, verdictText, type Answer } from "./answers.ts";
+import { answerOf, checkText, type Answer } from "./answers.ts";
 import { SCOPE_NAME, formatDateTime } from "./format.ts";
 import type { Thread, Turn } from "./threads.ts";
 
@@ -21,7 +21,7 @@ export function turnToMarkdown(turn: Turn): string {
     parts.push(answer.text);
     const unsupported = answer.claims.filter((claim) => !claim.supported);
     parts.push(
-      `**Self-check:** ${verdictText(answer.verdict)}.` +
+      `**Self-check:** ${checkText(answer)}.` +
         (answer.judge ? ` Judged by ${answer.judge}; a language model can be wrong.` : ""),
     );
     if (unsupported.length) {
