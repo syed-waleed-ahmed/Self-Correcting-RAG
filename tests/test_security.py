@@ -261,6 +261,23 @@ def test_a_new_ipv6_address_or_header_line_does_not_renew_a_clients_share(settin
         assert ask("fourth question", "2001:db8:9:9::1") == 200
 
 
+def test_a_web_page_on_another_origin_may_read_when_to_retry(settings, sample_chunks):
+    client, _ = _client(
+        settings,
+        sample_chunks,
+        demo_mode=True,
+        demo_flood_burst=1,
+        demo_flood_limit_per_minute=1,
+        cors_allow_origins=["https://ui.example"],
+    )
+    with client:
+        client.get("/api/v1/demo")
+        refused = client.get("/api/v1/demo", headers={"Origin": "https://ui.example"})
+    assert refused.status_code == 429 and int(refused.headers["retry-after"]) > 0
+    exposed = refused.headers["access-control-expose-headers"].lower().split(", ")
+    assert {"retry-after", "x-request-id"} <= set(exposed)
+
+
 def test_flood_guard_is_off_outside_demo_mode(settings, sample_chunks):
     client, _ = _client(settings, sample_chunks, demo_flood_burst=1, demo_flood_limit_per_minute=1)
     with client:
