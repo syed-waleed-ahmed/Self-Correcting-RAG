@@ -1,0 +1,125 @@
+"""What the evaluation scripts that spend LLM quota have in common.
+
+Each of them keeps its finished results in a checkpoint file and stops cleanly when a
+daily limit is reached; the same command continues there later. Model replies and the
+number of requests spent are kept in ``--state``, a directory outside the repository: a
+request that was already answered is never sent again.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+import sys
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "src"))
+
+from scrag.config import Settings  # noqa: E402
+from scrag.evaluation_runs import (  # noqa: E402
+    Limits,
+    PacedClient,
+    ReplyStore,
+    SetupChangedError,
+    UsageLog,
+)
+from scrag.llm.client import OpenAICompatibleClient  # noqa: E402
+from scrag.logging_config import configure_logging  # noqa: E402
+
+RUNS = ROOT / "data" / "eval" / "runs"  # checkpoints: item ids and results, no dataset text
+REPORTS = ROOT / "data" / "eval" / "reports"
+# Groq's free tier has 100 requests a day per model, and the public demo needs some.
+DAILY_REQUESTS = 60
+
+
+def add_run_options(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--state", type=Path, required=True, help="directory for replies and request counts"
+    )
+    parser.add_argument(
+        "--max-requests",
+        metavar="MODEL=N",
+        action="append",
+        default=[],
+        help=f"most requests to MODEL in 24 hours (default: {DAILY_REQUESTS} for each model)",
+    )
+    parser.add_argument(
+        "--checkpoint", type=Path, help="finished results (default: data/eval/runs)"
+    )
+    parser.add_argument("--output", type=Path, help="the report (default: data/eval/reports)")
+    parser.add_argument("--seed", type=int, default=0, help="of the sample")
+
+
+def run_settings(**overrides: Any) -> Settings:
+    """The configured settings, but without a database, other models as a fallback, or
+    retries that would not count towards the limits."""
+    return Settings(database_url=None, llm_fallback_models=[], llm_max_retries=0, **overrides)
+
+
+def open_client(
+    args: argparse.Namespace, settings: Settings, models: set[str], replies: str
+) -> PacedClient:
+    configure_logging("WARNING")
+    logging.getLogger("scrag.llm.client").setLevel(logging.CRITICAL)  # the paced client reports
+    shares = dict.fromkeys(models, DAILY_REQUESTS)
+    for option in args.max_requests:
+        model, _, count = option.rpartition("=")
+        if model not in models or not count.isdigit():
+            sys.exit(f"--max-requests {option}: expected one of {', '.join(sorted(models))} =N")
+        shares[model] = int(count)
+    if not settings.llm_api_key:
+        sys.exit("No LLM key configured (GROQ_API_KEY).")
+    client = PacedClient(
+        OpenAICompatibleClient(
+            api_key=settings.llm_api_key,
+            base_url=settings.llm_base_url,
+            timeout=settings.llm_timeout,
+            max_retries=0,
+            reasoning_effort=settings.llm_reasoning_effort,
+        ),
+        Limits(daily_requests=shares),
+        usage=UsageLog(args.state),
+        replies=ReplyStore(args.state / f"replies-{replies}.jsonl"),
+    )
+    for model, share in sorted(shares.items()):
+        print(f"{model}: {client.usage.requests_today(model)} of {share} requests spent")
+    return client
+
+
+def finish(report: dict[str, Any], path: Path, show: Callable[[dict[str, Any]], None]) -> int:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8", newline="\n")
+    print()
+    show(report)
+    print(f"\nReport: {path}")
+    if report["stopped"]:
+        print(f"Stopped early: {report['stopped']}. The same command continues there.")
+    return 0
+
+
+def guarded(main: Callable[[], int]) -> int:
+    try:
+        return main()
+    except SetupChangedError as exc:
+        print(exc, file=sys.stderr)
+        return 1
+
+
+def share(part: int, whole: int) -> float | None:
+    return round(part / whole, 4) if whole else None
+
+
+def text(value: float | None, spec: str = ".2f") -> str:
+    return "n/a" if value is None else format(value, spec)
+
+
+def difference(entry: dict[str, Any]) -> str:
+    """ "+0.12 [-0.03, +0.27]" """
+    if entry["difference"] is None:
+        return "n/a"
+    low, high = entry["interval_95"]
+    return f"{entry['difference']:+.2f} [{low:+.2f}, {high:+.2f}]"
