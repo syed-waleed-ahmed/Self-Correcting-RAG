@@ -6,7 +6,7 @@ import { describeError } from "@/lib/errors";
 import { timeSince } from "@/lib/format";
 import { isRunning, listed, type Thread } from "@/lib/threads";
 import { PencilIcon, SearchIcon, TrashIcon } from "./icons";
-import { IconButton, Spinner, buttonClass, useNow } from "./ui";
+import { ErrorText, IconButton, Spinner, buttonClass, useNow } from "./ui";
 import { useWorkspace } from "./workspace-state";
 
 const TITLE_CHARS = 120; // the server's limit
@@ -180,7 +180,7 @@ function KeepOffer({ available }: { available: boolean }) {
       )}
       {typeof state === "object" && (
         <p role="alert" className="mt-1 text-error">
-          {state.error}
+          <ErrorText>{state.error}</ErrorText>
         </p>
       )}
     </div>

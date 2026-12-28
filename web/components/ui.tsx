@@ -81,6 +81,17 @@ export function ErrorNote({ children, action }: { children: ReactNode; action?: 
   );
 }
 
+/** What describeError says, with the number for the server's log on a quieter line of its own. */
+export function ErrorText({ children }: { children: string }) {
+  const [text, request] = children.split("\n");
+  return (
+    <>
+      {text}
+      {request && <span className="block text-note text-muted">{request}</span>}
+    </>
+  );
+}
+
 export function Spinner() {
   return (
     <span

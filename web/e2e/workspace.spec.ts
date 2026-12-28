@@ -221,7 +221,9 @@ test("files go up one after another, wait for the rate limit, and keep their own
   await ui.open();
   await ui.addFiles(LEASE, { name: "damaged.txt", text: "%broken%" }, { name: "photo.png", text: "x" }, { name: "notes.txt", text: "Notes" });
   await expect(ui.left).toContainText("This type of file is not supported.");
-  await expect(ui.left).toContainText("The file could not be read. It may be damaged.");
+  const damaged = ui.left.getByRole("alert").filter({ hasText: "The file could not be read as text" });
+  await expect(damaged).toContainText("(empty, encrypted or malformed).");
+  await expect(damaged.getByText("Request 01234567", { exact: true })).toBeVisible();
   await expect(ui.left.getByTitle("Read notes.txt")).toBeVisible();
 
   api.refuse("/documents", 429, "rate_limited", "Slow down.", 2, "POST");

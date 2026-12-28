@@ -8,7 +8,7 @@ import { findPassage } from "@/lib/passages";
 import { BackIcon } from "./icons";
 import type { OpenDocument } from "./inspector-state";
 import { PassageText } from "./passage-text";
-import { ErrorNote, Spinner, buttonClass } from "./ui";
+import { ErrorNote, ErrorText, Spinner, buttonClass } from "./ui";
 import { useWorkspace } from "./workspace-state";
 
 // Documents don't change while the page is open: read each one once.
@@ -93,7 +93,9 @@ export function DocumentView({ document: opened, hasList }: { document: OpenDocu
             <Spinner /> Loading the document
           </p>
         ) : "error" in state ? (
-          <ErrorNote>{state.error}</ErrorNote>
+          <ErrorNote>
+            <ErrorText>{state.error}</ErrorText>
+          </ErrorNote>
         ) : (
           <>
             {opened.passage && !state.range && (

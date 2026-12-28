@@ -8,7 +8,7 @@ import type { DocumentRecord } from "@/lib/types";
 import { ACCEPTED, type UploadItem } from "@/lib/uploads";
 import { Confirm } from "./dialogs";
 import { ChevronIcon, CrossIcon, PlusIcon, TrashIcon } from "./icons";
-import { IconButton, Spinner, buttonClass, useNow } from "./ui";
+import { ErrorText, IconButton, Spinner, buttonClass, useNow } from "./ui";
 import { useWorkspace } from "./workspace-state";
 
 const FAILURE: Record<string, string> = {
@@ -78,7 +78,7 @@ export function Documents({ onPick }: { onPick: () => void }) {
           <>
             {documentsError && (
               <p role="alert" className="px-4 py-1 text-error">
-                {documentsError}
+                <ErrorText>{documentsError}</ErrorText>
               </p>
             )}
             {session && !documents && !documentsError && connection === "online" && (
@@ -191,7 +191,7 @@ function QueueItem({ item }: { item: UploadItem }) {
       note={
         item.state === "failed" ? (
           <span className="text-error" role="alert">
-            {item.message}
+            <ErrorText>{item.message ?? ""}</ErrorText>
           </span>
         ) : item.state === "uploading" ? (
           <span className="flex items-center gap-1.5">

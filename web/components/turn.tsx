@@ -13,7 +13,7 @@ import { downloadText } from "./download";
 import { LoopIcon } from "./icons";
 import { Markdown } from "./markdown";
 import { RunLog } from "./run-log";
-import { ErrorNote, buttonClass } from "./ui";
+import { ErrorNote, ErrorText, buttonClass } from "./ui";
 import { VerdictLine } from "./verdict";
 import { useWorkspace } from "./workspace-state";
 
@@ -445,7 +445,7 @@ function Failed({ turn }: { turn: Turn }) {
         </span>
       }
     >
-      {error.message}
+      <ErrorText>{error.message}</ErrorText>
     </ErrorNote>
   );
 }

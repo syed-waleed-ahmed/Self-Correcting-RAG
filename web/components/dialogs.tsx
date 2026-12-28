@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useLayoutEffect, useRef, type ReactNode } from "react";
-import { buttonClass } from "./ui";
+import { ErrorText, buttonClass } from "./ui";
 
 const SHAPE = {
   drawer: "m-0 h-dvh w-[min(20rem,calc(100vw-3rem))] border-r border-rule bg-desk",
@@ -78,7 +78,7 @@ export function Confirm({
         <div className="mt-2 leading-relaxed text-muted">{children}</div>
         {error && (
           <p role="alert" className="mt-3 text-error">
-            {error}
+            <ErrorText>{error}</ErrorText>
           </p>
         )}
         <div className="mt-5 flex flex-wrap justify-end gap-2">

@@ -83,7 +83,7 @@ const STATES: Record<string, State> = {
     if (page.viewportSize()!.width < 1024) await page.getByRole("button", { name: "Open menu" }).click();
     await ui.addFiles(LEASE, { name: "damaged.txt", text: "%broken%" }, { name: "holiday-photo-from-the-harbour-in-rotterdam.png", text: "x" });
     await expect(page.locator("#scope")).toHaveValue("session");
-    await expect(page.getByText("The file could not be read.")).toBeVisible();
+    await expect(page.getByText("The file could not be read as text")).toBeVisible();
   },
   waking: async (ui, page, api) => {
     api.sleep();

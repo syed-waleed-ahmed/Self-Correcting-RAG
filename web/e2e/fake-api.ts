@@ -27,6 +27,8 @@ interface Session {
   conversations: ConversationDetail[];
 }
 
+const REQUEST_ID = "0123456789abcdef";
+
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 class Refused extends Error {
@@ -137,9 +139,10 @@ export class FakeApi {
       if (!(err instanceof Refused)) throw err;
       response.writeHead(err.status, {
         "content-type": "application/json",
+        "x-request-id": REQUEST_ID,
         ...(err.retryAfter === null ? {} : { "retry-after": String(err.retryAfter) }),
       });
-      response.end(JSON.stringify({ error: err.code, detail: err.message, request_id: "0123456789abcdef" }));
+      response.end(JSON.stringify({ error: err.code, detail: err.message, request_id: REQUEST_ID }));
     }
   }
 
@@ -215,7 +218,7 @@ export class FakeApi {
     const filename = /filename="([^"]+)"/.exec(form)?.[1] ?? "file.txt";
     const content = form.slice(form.indexOf("\r\n\r\n") + 4, form.lastIndexOf("\r\n--"));
     if (session.documents.length >= 5) throw new Refused(409, "session_quota_exceeded", "A session can hold 5 documents. Delete one first.");
-    if (content.includes("%broken%")) throw new Refused(422, "unreadable_document", "The file could not be read. It may be damaged.");
+    if (content.includes("%broken%")) throw new Refused(422, "unreadable_document", "The file could not be read as text (empty, encrypted or malformed).");
     const document = {
       id: this.id(),
       filename,

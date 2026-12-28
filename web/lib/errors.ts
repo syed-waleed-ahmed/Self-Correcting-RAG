@@ -60,14 +60,17 @@ const TEXT: Record<string, string> = {
   not_found: "It is no longer on the server. It may have been deleted in another tab.",
 };
 
-/** A short, human message for any failure. */
+/**
+ * A short, human message for any failure. A second line, "Request 1a2b3c4d", lets the owner
+ * find it in the server's log; <ErrorText> sets it apart. The known cases don't need it.
+ */
 export function describeError(err: unknown): string {
   if (!(err instanceof ApiError)) return "Something went wrong on this page. Try again.";
   if (err.code === "rate_limited") {
     return `Too many requests in a short time. Try again in ${wait(err.retryAfter ?? 20)}.`;
   }
-  const text = TEXT[err.code] ?? err.message;
-  // Lets the owner find the failure in the server's log. The known cases don't need it.
-  const reference = !TEXT[err.code] && err.requestId ? ` (request ${err.requestId.slice(0, 8)})` : "";
-  return `${text}${reference}`;
+  const known = TEXT[err.code];
+  if (known) return known;
+  const text = err.message.replace(/\s+/g, " ").trim();
+  return err.requestId ? `${text}\nRequest ${err.requestId.slice(0, 8)}` : text;
 }

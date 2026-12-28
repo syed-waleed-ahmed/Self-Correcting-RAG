@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 import { useApp } from "@/app/providers";
 import type { Thread } from "@/lib/threads";
 import { TurnView } from "./turn";
-import { ErrorNote, Spinner, buttonClass } from "./ui";
+import { ErrorNote, ErrorText, Spinner, buttonClass } from "./ui";
 import { useWorkspace } from "./workspace-state";
 
 const TASKS = [
@@ -29,7 +29,7 @@ export function ThreadView() {
               </button>
             }
           >
-            {opening.error}
+            <ErrorText>{opening.error}</ErrorText>
           </ErrorNote>
         ) : (
           <p className="flex items-center gap-2 text-muted">
