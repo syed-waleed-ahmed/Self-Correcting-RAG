@@ -383,6 +383,22 @@ def test_daily_budget_survives_restarts_and_resets_daily(database):
     assert first.status()["remaining"] == 3
 
 
+def test_a_refund_after_midnight_goes_to_the_day_that_was_charged(database):
+    now = [datetime(2026, 11, 10, 23, 59, tzinfo=timezone.utc)]
+    budget = PersistentDailyBudget(database, 3, now=lambda: now[0])
+    quota = PersistentClientQuota(database, 3, secret=b"key", now=lambda: now[0])
+    budget_day, quota_day = budget.consume(2), quota.consume("a", 2)
+    assert budget_day == quota_day == now[0].date()
+    now[0] += timedelta(minutes=2)
+    budget.consume()
+    quota.consume("a")
+    budget.refund(2, day=budget_day)
+    quota.refund("a", 2, day=quota_day)
+    assert budget.status()["remaining"] == 2 and quota.remaining("a") == 2
+    now[0] -= timedelta(minutes=2)
+    assert budget.status()["remaining"] == 3 and quota.remaining("a") == 3
+
+
 # --- conversations -----------------------------------------------------------------------------
 def test_conversation_turns_and_message_quota(settings, database):
     p = _persistence(settings, database)
@@ -748,6 +764,82 @@ def test_api_refuses_sessions_past_the_live_cap(settings, database):
     assert full.status_code == 503
     assert full.json()["error"] == "session_capacity"
     assert full.headers["Retry-After"] == "3600"
+
+
+DEMO = {
+    "demo_mode": True,
+    "demo_rate_limit_burst": 50,
+    "forwarded_ip_header": "x-forwarded-for",
+}
+
+
+def test_api_demo_limits_the_sessions_a_client_starts_in_a_day(settings, database):
+    client, container = _app(settings, demo_client_daily_sessions=1, **DEMO)
+    me, other = {"X-Forwarded-For": "203.0.113.9"}, {"X-Forwarded-For": "198.51.100.1"}
+    container.persistence.sessions.max_live = 0
+    with client:
+        full = client.post("/api/v1/sessions", headers=me)
+        assert full.json()["error"] == "session_capacity"  # and doesn't count
+        container.persistence.sessions.max_live = None
+        assert client.post("/api/v1/sessions", headers=me).status_code == 201
+        refused = client.post("/api/v1/sessions", headers=me)
+        assert client.post("/api/v1/sessions", headers=other).status_code == 201
+    assert refused.status_code == 429
+    assert refused.json()["error"] == "client_session_quota_exceeded"
+    assert 0 < int(refused.headers["Retry-After"]) <= 24 * 3600
+    with database.connection() as conn:
+        rows = conn.execute("SELECT subject, used FROM scrag.usage_counters").fetchall()
+    assert [row["used"] for row in rows] == [1, 1]
+    assert all(row["subject"].startswith("client:sessions:") for row in rows)
+    assert not any("203.0.113" in row["subject"] for row in rows)
+
+
+def test_api_demo_limits_the_uploads_of_a_client_across_its_sessions(settings, database):
+    client, container = _app(settings, demo_client_daily_uploads=2, **DEMO)
+    with client:
+
+        def post(headers, name, data):
+            return client.post("/api/v1/documents", headers=headers, files={"file": (name, data)})
+
+        first, second = _session(client), _session(client)
+        assert post(first, "empty.txt", b"  ").status_code == 422
+        assert post(first, "a.txt", b"rag retrieval").status_code == 202
+        assert post(first, "copy.txt", b"rag retrieval").status_code == 200  # nothing new
+        document = post(second, "b.txt", b"vector embedding").json()["document"]
+        # Deleting a document makes room in the session, not in the day.
+        path = f"/api/v1/documents/{document['id']}"
+        assert client.delete(path, headers=second).status_code == 204
+        refused = post(second, "c.txt", b"guardrail agent")
+    assert refused.status_code == 429
+    assert refused.json()["error"] == "client_upload_quota_exceeded"
+    assert 0 < int(refused.headers["Retry-After"]) <= 24 * 3600
+
+
+def test_api_without_demo_mode_has_no_daily_limits(settings, database):
+    client, _ = _app(settings, demo_client_daily_sessions=1)
+    with client:
+        _session(client)
+        _session(client)
+
+
+def test_api_an_upload_to_a_session_deleted_meanwhile_is_not_found(settings, database):
+    client, container = _app(settings, demo_client_daily_uploads=1, **DEMO)
+    documents = container.persistence.documents
+    create = documents.create
+    with client:
+        me = _session(client)
+
+        def create_after_the_deletion(session_id, **kwargs):
+            container.persistence.sessions.delete(session_id)
+            return create(session_id, **kwargs)
+
+        documents.create = create_after_the_deletion
+        response = client.post(
+            "/api/v1/documents", headers=me, files={"file": ("n.md", GUARDRAIL_DOC.encode())}
+        )
+        assert response.status_code == 404 and response.json()["error"] == "not_found"
+        documents.create = create
+        _upload_via_api(client, container, _session(client))  # the failed one doesn't count
 
 
 def test_api_admin_stats_needs_the_operator(settings, database):

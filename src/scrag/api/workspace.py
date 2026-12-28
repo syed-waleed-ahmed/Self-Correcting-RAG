@@ -7,11 +7,13 @@ answer 404, exactly like resources that don't exist.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Request, Response, UploadFile
 
+from ..demo import ClientShare
 from ..errors import (
     DocumentTooLongError,
     NotFoundError,
@@ -39,7 +41,14 @@ from ..persistence.records import (
     SessionCreated,
     SessionInfo,
 )
-from .deps import get_container, get_persistence, rate_limit, require_operator, require_session
+from .deps import (
+    client_key,
+    get_container,
+    get_persistence,
+    rate_limit,
+    require_operator,
+    require_session,
+)
 
 router = APIRouter()
 
@@ -58,6 +67,16 @@ def _limits(request: Request) -> dict[str, int]:
     }
 
 
+def _charge(request: Request, quota: ClientShare | None) -> Callable[[], None]:
+    """Count one more against the caller's daily limit, if there is one. Returns the
+    refund, for when nothing was stored after all."""
+    if quota is None:
+        return lambda: None
+    client = client_key(request)
+    day = quota.consume(client)
+    return lambda: quota.refund(client, day=day)
+
+
 # --- sessions -------------------------------------------------------------------------
 @router.post(
     "/sessions",
@@ -70,7 +89,12 @@ def create_session(request: Request) -> SessionCreated:
     """Start an anonymous session. Everything in it is deleted when it expires."""
     persistence = get_persistence(request)
     rate_limit(request)
-    record, token = persistence.sessions.create()
+    refund = _charge(request, get_container(request).session_quota)
+    try:
+        record, token = persistence.sessions.create()
+    except Exception:
+        refund()
+        raise
     persistence.worker.wake()  # a good moment to purge expired sessions, if due
     return SessionCreated(
         session_id=record.id, token=token, expires_at=record.expires_at, limits=_limits(request)
@@ -145,14 +169,20 @@ def upload_document(
     if len(get_container(request).chunker.split(text)) > settings.document_max_chunks:
         raise DocumentTooLongError(f"more than {settings.document_max_chunks} chunks")
 
-    document, job_id = persistence.documents.create(
-        session.id,
-        filename=filename,
-        content=text,
-        content_hash=content_hash(text),
-        size_bytes=len(data),
-    )
+    refund = _charge(request, get_container(request).upload_quota)
+    try:
+        document, job_id = persistence.documents.create(
+            session.id,
+            filename=filename,
+            content=text,
+            content_hash=content_hash(text),
+            size_bytes=len(data),
+        )
+    except Exception:
+        refund()
+        raise
     if job_id is None:
+        refund()
         response.status_code = 200  # duplicate: nothing new to process
     return DocumentUploadResponse(document=document, job_id=job_id, duplicate=job_id is None)
 

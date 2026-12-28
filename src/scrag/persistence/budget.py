@@ -4,7 +4,8 @@ The in-process :class:`~scrag.demo.DailyBudget` and :class:`~scrag.demo.ClientQu
 reset whenever the free-tier instance restarts, and it restarts after every 15-minute
 sleep: "30 per day" would really mean "30 per wake-up", and a client could get a fresh
 share by waiting. These versions count in ``scrag.usage_counters``: one row per subject
-and UTC day, updated atomically with a conditional upsert.
+and UTC day, updated atomically with a conditional upsert. The daily limits on new
+sessions and uploads count each client in the same way.
 
 If the database is unavailable, both fall back to the in-process quota, so the core
 demo keeps working (a quota guard, not billing: counts may be slightly off across a
@@ -84,22 +85,22 @@ class PersistentDailyBudget:
         self._now = now
         self.fallback = DailyBudget(limit, now=now)
 
-    def consume(self, units: int = 1) -> None:
+    def consume(self, units: int = 1) -> date:
         now = self._now()
         try:
             taken = _take(self.db, self.subject, now.date(), units, self.limit)
         except DatabaseUnavailableError:
             logger.warning("Budget database unavailable; using the in-process budget")
-            self.fallback.consume(units)
-            return
+            return self.fallback.consume(units)
         if not taken:
             raise DemoBudgetExhaustedError(retry_after=seconds_until_reset(now))
+        return now.date()
 
-    def refund(self, units: int = 1) -> None:
+    def refund(self, units: int = 1, *, day: date | None = None) -> None:
         try:
-            _give_back(self.db, self.subject, self._now().date(), units)
+            _give_back(self.db, self.subject, day or self._now().date(), units)
         except DatabaseUnavailableError:
-            self.fallback.refund(units)
+            self.fallback.refund(units, day=day)
 
     def status(self) -> dict[str, Any]:
         now = self._now()
@@ -115,7 +116,8 @@ class PersistentDailyBudget:
 
 
 class PersistentClientQuota:
-    """Each client's daily share of live runs.
+    """Each client's daily share of live runs, or with a ``purpose`` its share of
+    something else; ``error`` is raised when it is used up.
 
     Counters are stored under ``client:`` plus a keyed hash (HMAC-SHA256 with a
     server secret) of the client key: the address itself is never stored, and
@@ -128,34 +130,38 @@ class PersistentClientQuota:
         limit: int,
         *,
         secret: bytes,
+        purpose: str = "",
+        error: type[ClientQuotaExceededError] = ClientQuotaExceededError,
         now: Callable[[], datetime] = utc_now,
     ) -> None:
         self.db = db
         self.limit = limit
         self._secret = secret
+        self._prefix = _CLIENT_PREFIX + (f"{purpose}:" if purpose else "")
+        self._error = error
         self._now = now
-        self.fallback = ClientQuota(limit, now=now)
+        self.fallback = ClientQuota(limit, error=error, now=now)
 
     def subject(self, key: str) -> str:
         digest = hmac.new(self._secret, key.encode("utf-8"), hashlib.sha256).hexdigest()
-        return _CLIENT_PREFIX + digest[:32]
+        return self._prefix + digest[:32]
 
-    def consume(self, key: str, units: int = 1) -> None:
+    def consume(self, key: str, units: int = 1) -> date:
         now = self._now()
         try:
             taken = _take(self.db, self.subject(key), now.date(), units, self.limit)
         except DatabaseUnavailableError:
             logger.warning("Client quota database unavailable; using the in-process quota")
-            self.fallback.consume(key, units)
-            return
+            return self.fallback.consume(key, units)
         if not taken:
-            raise ClientQuotaExceededError(retry_after=seconds_until_reset(now))
+            raise self._error(retry_after=seconds_until_reset(now))
+        return now.date()
 
-    def refund(self, key: str, units: int = 1) -> None:
+    def refund(self, key: str, units: int = 1, *, day: date | None = None) -> None:
         try:
-            _give_back(self.db, self.subject(key), self._now().date(), units)
+            _give_back(self.db, self.subject(key), day or self._now().date(), units)
         except DatabaseUnavailableError:
-            self.fallback.refund(key, units)
+            self.fallback.refund(key, units, day=day)
 
     def remaining(self, key: str) -> int:
         try:

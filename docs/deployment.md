@@ -134,10 +134,13 @@ example `["https://syed-waleed-ahmed.github.io", "https://<app>.vercel.app"]`.
 - **Cold starts.** The API sleeps after 15 minutes without traffic, and the
   first request takes about a minute. The UI shows a "waking the server" state.
   Don't add keep-alive pings: they work around the provider's policy.
-- **Quotas.** Live AI queries are capped in layers:
+- **Quotas.** Live AI queries and uploads are capped in layers:
   - the global `SCRAG_DEMO_DAILY_QUERY_BUDGET` (default 30 per UTC day);
   - each visitor's share of it, `SCRAG_DEMO_CLIENT_DAILY_RUNS` (default 10;
     an agent run costs 2);
+  - each visitor's new sessions (10) and uploads (20) per UTC day,
+    `SCRAG_DEMO_CLIENT_DAILY_SESSIONS` and `SCRAG_DEMO_CLIENT_DAILY_UPLOADS`,
+    so that one visitor can't fill the document storage;
   - the per-client rate limit on expensive endpoints;
   - a coarse per-client flood guard on all requests (health checks exempt).
 

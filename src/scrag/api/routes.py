@@ -130,20 +130,20 @@ def _charge(c: Container, client: str | None, units: int) -> Callable[[], None]:
     """
     quota = c.client_quota if client is not None else None
     if quota is not None and client is not None:
-        quota.consume(client, units)
+        quota_day = quota.consume(client, units)
     if c.budget is not None:
         try:
-            c.budget.consume(units)
+            budget_day = c.budget.consume(units)
         except ScragError:
             if quota is not None and client is not None:
-                quota.refund(client, units)
+                quota.refund(client, units, day=quota_day)
             raise
 
     def refund() -> None:
         if quota is not None and client is not None:
-            quota.refund(client, units)
+            quota.refund(client, units, day=quota_day)
         if c.budget is not None:
-            c.budget.refund(units)
+            c.budget.refund(units, day=budget_day)
 
     return refund
 

@@ -7,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from scrag.demo import AnswerCache, DailyBudget, RateLimiter, normalize_query
+from scrag.demo import AnswerCache, ClientQuota, DailyBudget, RateLimiter, normalize_query
 from scrag.errors import DemoBudgetExhaustedError, LLMError, RateLimitedError
 
 from .conftest import ABSTAINS, FakeChatClient, make_client, make_container, verdict
@@ -41,6 +41,18 @@ def test_daily_budget_exhausts_and_resets_next_utc_day():
     assert budget.status()["remaining"] == 1
     day[0] += timedelta(hours=2)
     assert budget.status()["remaining"] == 2
+
+
+def test_a_refund_after_midnight_does_not_credit_the_new_day():
+    now = [datetime(2026, 11, 10, 23, 59, tzinfo=timezone.utc)]
+    budget, quota = DailyBudget(3, now=lambda: now[0]), ClientQuota(3, now=lambda: now[0])
+    budget_day, quota_day = budget.consume(2), quota.consume("a", 2)
+    now[0] += timedelta(minutes=2)
+    budget.consume()
+    quota.consume("a")
+    budget.refund(2, day=budget_day)
+    quota.refund("a", 2, day=quota_day)
+    assert budget.status()["remaining"] == 2 and quota.remaining("a") == 2
 
 
 def test_answer_cache_ttl_lru_and_fingerprint():

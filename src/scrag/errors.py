@@ -59,6 +59,22 @@ class ClientQuotaExceededError(ScragError):
     retry_after = 3600
 
 
+class ClientSessionQuotaExceededError(ClientQuotaExceededError):
+    code = "client_session_quota_exceeded"
+    public_message = (
+        "You've started as many sessions as the demo allows in one day. Questions about the "
+        "sample documents still work without one; the limit resets at midnight UTC."
+    )
+
+
+class ClientUploadQuotaExceededError(ClientQuotaExceededError):
+    code = "client_upload_quota_exceeded"
+    public_message = (
+        "You've uploaded as many documents as the demo allows in one day. Your documents "
+        "stay available until your session ends; the limit resets at midnight UTC."
+    )
+
+
 class ForbiddenError(ScragError):
     code = "forbidden"
     http_status = 403

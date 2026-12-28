@@ -198,6 +198,10 @@ class Settings(BaseSettings):
     # so one visitor can't use up the whole demo's budget (an agent run costs
     # agent_budget_cost). In-process, like the rate limiter.
     demo_client_daily_runs: int = Field(default=10, ge=1)
+    # New sessions and accepted uploads per client and UTC day. Without them one client could
+    # fill the global storage limits below by starting session after session.
+    demo_client_daily_sessions: int = Field(default=10, ge=1)
+    demo_client_daily_uploads: int = Field(default=20, ge=1)
     # With a database, each client's share is kept in Postgres under a keyed hash
     # (HMAC-SHA256) of its address, never the address itself. Unset: derived from
     # api_auth_token; with neither, a random per-process key (shares then reset
