@@ -56,6 +56,7 @@ from ..models import (
 )
 from ..observability import metrics
 from ..orchestration import AgentRunResult, ToolRegistry, calculator_tool, document_search_tool
+from ..reranker import without_reranking
 from ..retriever import SupportsRetrieve
 from ..run_control import control_run
 from ..usage import UsageLedger, estimate_cost, track_usage
@@ -159,6 +160,7 @@ def _chunk_view(rc: RetrievedChunk) -> ChunkView:
         score=rc.score,
         fusion_score=rc.fusion_score,
         keyword_score=rc.keyword_score,
+        rerank_score=rc.rerank_score,
         guardrail_score=rc.guardrail_score,
     )
 
@@ -228,8 +230,8 @@ def _resolve_retriever(
     samples: SupportsRetrieve | None = None
     if scope == "all":
         c.refresh_index()
-        samples = c.retriever
-    return c.persistence.retriever(session.id, samples=samples)
+        samples = without_reranking(c.retriever)
+    return c.reranked(c.persistence.retriever(session.id, samples=samples))
 
 
 def _record_turn(

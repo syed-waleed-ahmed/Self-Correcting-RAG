@@ -355,7 +355,10 @@ Highlights:
 | ------------------------------ | -------------------------------- | --------------------------------------- |
 | `GROQ_API_KEY`                 | (none)                           | LLM API key (required for `/query`)     |
 | `SCRAG_LLM_BASE_URL`           | `https://api.groq.com/openai/v1` | OpenAI-compatible endpoint              |
-| `SCRAG_GENERATOR_MODEL`        | `qwen/qwen3.8-27b`               | Generation model (also `SCRAG_EVALUATOR_MODEL`, `SCRAG_GUARDRAIL_MODEL`) |
+| `SCRAG_GENERATOR_MODEL`        | `qwen/qwen3.8-27b`               | Writes the answers (also `SCRAG_GUARDRAIL_MODEL`, `SCRAG_REWRITER_MODEL`) |
+| `SCRAG_EVALUATOR_MODEL`        | `openai/gpt-oss-120b`            | Checks the answers; better not the generator's model |
+| `SCRAG_GENERATOR_MAX_TOKENS`   | `800`                            | Longest answer (`SCRAG_EVALUATOR_MAX_TOKENS`: longest verdict, `2048`) |
+| `SCRAG_QUERY_TIMEOUT_S`        | `60`                             | Seconds for a whole `/query`, retries and fallbacks included |
 | `SCRAG_VECTOR_BACKEND`         | `numpy`                          | `numpy` or `faiss`                      |
 | `SCRAG_TOP_K`                  | `5`                              | Chunks retrieved per query              |
 | `SCRAG_RETRIEVAL_MODE`         | `hybrid`                         | `hybrid` (BM25 + dense, RRF) or `dense` |
@@ -364,11 +367,13 @@ Highlights:
 | `SCRAG_DEMO_MODE`              | `false`                          | Rate limits, daily budget, query caps, operator-only ingest |
 | `SCRAG_DEMO_DAILY_QUERY_BUDGET`| `30`                             | Live pipeline runs per UTC day (demo)   |
 | `SCRAG_DEMO_CLIENT_DAILY_RUNS` | `10`                             | Each client's share of that budget (demo) |
-| `SCRAG_LLM_FALLBACK_MODELS`    | `[]`                             | Models to try when the main one is rate limited or retired |
+| `SCRAG_LLM_FALLBACK_MODELS`    | `[]`                             | Models to try when the main one is rate limited, retired or silent |
 | `SCRAG_GUARDRAIL_THRESHOLD`    | `0.3`                            | Min relevance to keep a chunk           |
-| `SCRAG_GUARDRAIL_MAX_TOKENS`   | `8`                              | Guardrail reply budget (use 256 for reasoning models such as `openai/gpt-oss-20b`) |
-| `SCRAG_EVAL_THRESHOLD`         | `0.7`                            | Min grounding score to accept an answer |
+| `SCRAG_GUARDRAIL_MAX_TOKENS`   | `8`                              | Reply budget in `per_chunk` mode (use 256 for reasoning models such as `openai/gpt-oss-20b`) |
+| `SCRAG_EVAL_THRESHOLD`         | `0.7`                            | Min share of supported claims to accept an answer |
 | `SCRAG_MAX_SELF_CORRECT_STEPS` | `2`                              | Max generate/evaluate attempts (1-10)   |
+| `SCRAG_MAX_CORRECTIVE_SEARCHES`| `1`                              | Extra searches when passages or answer lack something (0 = never) |
+| `SCRAG_RERANK_MODEL`           | (unset)                          | Cross-encoder that reorders `SCRAG_RERANK_CANDIDATES` (`20`) chunks per search |
 | `SCRAG_API_AUTH_TOKEN`         | (unset)                          | If set, `/search`, `/query`, `/agent/run` (and their `/stream` variants), `/ingest`, `/metrics` and `/admin/stats` require it; demo mode opens search, query and agent runs |
 | `SCRAG_MAX_REQUEST_BYTES`      | `65536`                          | Largest request body outside uploads    |
 | `SCRAG_HTTP_TOOL_ALLOWED_HOSTS`| `[]`                             | Hosts the agent's `web_fetch` may GET over HTTPS (empty = tool off) |
