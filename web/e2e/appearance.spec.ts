@@ -86,13 +86,16 @@ const STATES: Record<string, State> = {
     await expect(page.getByText("The file could not be read as text")).toBeVisible();
   },
   "documents-gone": async (ui, page, api) => {
+    const small = page.viewportSize()!.width < 1024;
     await ui.open();
+    if (small) await page.getByRole("button", { name: "Open menu" }).click();
     await ui.addFiles(LEASE);
     await expect(page.locator("#scope")).toHaveValue("session");
+    if (small) await page.keyboard.press("Escape");
     await ui.ask(NOTICE);
     [...api.sessions.values()][0]!.documents = [];
     await page.reload();
-    if (page.viewportSize()!.width < 1024) await page.getByRole("button", { name: "Open menu" }).click();
+    if (small) await page.getByRole("button", { name: "Open menu" }).click();
     await page.getByTitle(NOTICE, { exact: true }).click();
     await expect(page.getByText("Your documents are gone")).toBeVisible();
     api.refuse("/query/stream", 500, "internal_error", "Something went wrong on the server.");
