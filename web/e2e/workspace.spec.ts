@@ -444,6 +444,26 @@ test("deleting everything asks first, and leaves the focus in the page", async (
   await expect(ui.left).toContainText("Your questions are listed here.");
 });
 
+test("deleting everything stops the uploads too, and none of them starts a new session", async ({ page, api }) => {
+  const ui = new Workspace(page);
+  await ui.open();
+  await ui.addFiles(LEASE);
+  await expect(ui.left.getByTitle(`Read ${LEASE.name}`)).toBeVisible();
+  const release = api.hold("POST", "/documents");
+  await ui.addFiles({ name: "salary.txt", text: "The salary is 3,000 EUR." }, { name: "diary.txt", text: "A private note." });
+  await expect.poll(() => api.count("POST", "/documents")).toBe(2);
+  await ui.left.getByRole("button", { name: "Delete all my data" }).click();
+  await page.getByRole("button", { name: "Delete everything" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  release(); // the server gets to the upload after the session is gone
+  await page.waitForTimeout(500);
+  expect(api.count("POST", "/sessions")).toBe(1);
+  expect(api.count("POST", "/documents")).toBe(2);
+  expect(api.sessions.size).toBe(0);
+  await expect(ui.left).not.toContainText("salary.txt");
+  await expect(ui.left).not.toContainText("diary.txt");
+});
+
 const storeSession = (token: string) => {
   const expiresAt = new Date(Date.now() + 3600_000).toISOString();
   localStorage.setItem("scrag.session.v1", JSON.stringify({ token, sessionId: "s", expiresAt }));

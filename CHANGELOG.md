@@ -6,6 +6,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- **"Delete all my data" during an upload could store the file again.** The upload that was still
+  running found its session gone, started a new one and sent the file there. Deleting everything
+  now stops the uploads first, and a stopped upload never starts a session.
+
 ## [0.8.1] - 2026-12-28
 
 ### Security

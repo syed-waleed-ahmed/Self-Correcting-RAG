@@ -19,7 +19,8 @@ export interface UploadItem {
 }
 
 export interface UploadDependencies {
-  send: (file: File) => Promise<DocumentUpload>;
+  /** `signal` is aborted when the queue is cleared: the file must not be sent any more. */
+  send: (file: File, signal: AbortSignal) => Promise<DocumentUpload>;
   /** Called after each file that the server accepted. */
   onStored: (upload: DocumentUpload) => void;
   describe: (err: unknown) => string;
@@ -69,6 +70,7 @@ export class UploadQueue {
   private snapshot: UploadItem[] = [];
   private running = false;
   private nextId = 1;
+  private stop = new AbortController();
   private readonly deps: UploadDependencies;
 
   constructor(deps: UploadDependencies) {
@@ -111,8 +113,10 @@ export class UploadQueue {
     this.changed();
   }
 
-  /** Drops everything, e.g. because the session was deleted. */
+  /** Drops everything and stops the upload that is running, because the session is being deleted. */
   clear(): void {
+    this.stop.abort();
+    this.stop = new AbortController();
     this.items = [];
     this.changed();
   }
@@ -129,11 +133,12 @@ export class UploadQueue {
   }
 
   private async upload(id: string, file: File): Promise<void> {
+    const { signal } = this.stop;
     const sleep = this.deps.sleep ?? ((seconds) => new Promise((resolve) => setTimeout(resolve, seconds * 1000)));
     for (let waits = 0; ; waits++) {
       this.change(id, { state: "uploading", message: null });
       try {
-        const upload = await this.deps.send(file);
+        const upload = await this.deps.send(file, signal);
         if (upload.duplicate) {
           this.change(id, { state: "duplicate", message: `Same text as ${upload.document.filename}, which is kept.` });
         } else {
@@ -143,6 +148,7 @@ export class UploadQueue {
         this.deps.onStored(upload);
         return;
       } catch (err) {
+        if (signal.aborted) return;
         const seconds = this.deps.waitFor(err);
         if (seconds !== null && waits < MAX_WAITS) {
           this.change(id, { state: "paused", message: `The server takes a few files a minute. This one follows in about ${seconds} s.` });
