@@ -31,7 +31,7 @@ from .evaluation_runs import (
     work_through,
 )
 from .pipeline import SelfCorrectingRAGPipeline
-from .retriever import Retriever
+from .retriever import SupportsRetrieve
 
 
 @dataclass(frozen=True)
@@ -119,7 +119,9 @@ class RetrievalReport:
     per_question: list[dict[str, Any]] = field(default_factory=list)
 
 
-def evaluate_retrieval(retriever: Retriever, items: list[GoldenItem], k: int) -> RetrievalReport:
+def evaluate_retrieval(
+    retriever: SupportsRetrieve, items: list[GoldenItem], k: int
+) -> RetrievalReport:
     labelled = [item for item in items if item.relevant_sources]
     if not labelled:
         raise ValueError("no question names a relevant source, so retrieval cannot be measured")

@@ -18,3 +18,6 @@ and 2 were released in 0.2.0, 3 and 4 in 0.3.0, 5 to 7 in 0.4.0.
 | [0010](0010-observability.md) | Observability: Prometheus metrics, optional OpenTelemetry, real cost per answer | Accepted, implemented in 0.4.0 |
 | [0011](0011-security-hardening.md) | Security hardening: narrow read-only tools, layered quotas, measured limits | Accepted, implemented in 0.4.0 |
 | [0012](0012-bounded-agent-workflow.md) | Agents run in a bounded workflow of our own, not LangGraph | Accepted, implemented in 0.3.0 |
+| [0013](0013-corrective-retrieval.md) | Correct the evidence before the wording: a second search, or no answer | Accepted, implemented in 0.8.0 |
+| [0014](0014-claim-level-evaluation.md) | The evaluator lists claims, and code computes the score | Accepted, implemented in 0.8.0 |
+| [0015](0015-stopping-a-run.md) | A run ends with its time limit or with its reader | Accepted, implemented in 0.8.0 |

@@ -5,7 +5,8 @@ unversioned paths for backward compatibility. GET /health reports liveness,
 the index size and whether a language model is configured. POST /query runs
 the full self-correcting pipeline and returns the answer, the evaluation
 score, the evaluation status, the number of attempts executed, the attempt
-that was returned, the history of every attempt and the chunks that were used.
+that was returned, the history of every attempt with its claims, the searches
+that were made and the chunks that were used or rejected.
 POST /search runs retrieval only, without calling a language model, and
 returns the ranked chunks. POST /ingest rebuilds or updates the index from the
 server's configured documents directory.
