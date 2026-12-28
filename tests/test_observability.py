@@ -12,7 +12,7 @@ from scrag.usage import UsageLedger, current_ledger, estimate_cost, track_usage
 
 from .conftest import FakeChatClient, make_client, make_container
 
-MODEL = "qwen/qwen3.8-27b"  # the configured default for every agent
+MODEL = "qwen/qwen3.8-27b"  # the configured default for every agent but the evaluator
 
 
 class MeteredChat(FakeChatClient):
@@ -62,6 +62,20 @@ def test_route_labels_are_templates_never_raw_paths(settings, sample_chunks):
     assert 'route="unmatched"' in text
 
 
+def test_made_up_names_and_methods_never_become_metric_labels(settings, sample_chunks):
+    with _app(settings, sample_chunks) as client:
+        client.get("/api/v1/samples/probe-1")
+        client.get("/api/v1/samples/probe-2/probe-3/probe-4")
+        client.get("/samples/samples/probe-5")
+        client.request("PROBE6", "/api/v1/health")
+        client.request("PROBE7", "/probe-8")
+        text = client.get("/api/v1/metrics").text
+    assert "probe" not in text.lower()
+    for path in ("/api/v1/samples/{name}", "/samples/{name}"):
+        assert f'{{method="GET",route="{path}",status="404"}}' in text
+    assert '{method="other",route="/api/v1/health",status="405"}' in text
+
+
 def test_metrics_need_the_operator_on_the_demo(settings, sample_chunks):
     with _app(settings, sample_chunks, demo_mode=True, api_auth_token="op") as client:
         assert client.get("/api/v1/metrics").status_code == 401
@@ -72,6 +86,7 @@ def test_metrics_need_the_operator_on_the_demo(settings, sample_chunks):
 
 # --- usage, cost and timings ---------------------------------------------------------------
 def test_answers_report_real_usage_timings_and_an_optional_cost(settings, sample_chunks):
+    settings.evaluator_model = MODEL  # one model, one price
     chat = MeteredChat()
     with _app(settings, sample_chunks, chat=chat) as client:
         plain = client.post("/api/v1/query", json={"query": "what is rag", "use_cache": False})
@@ -215,7 +230,9 @@ def test_llm_falls_back_when_a_model_is_rate_limited_or_retired(monkeypatch):
             raise Broken("server error")
         return ok
 
-    client = OpenAICompatibleClient(api_key="k", fallback_models=["retired", "spare"])
+    client = OpenAICompatibleClient(
+        api_key="k", fallback_models=["retired", "spare"], max_retries=0
+    )
     monkeypatch.setattr(client._client.chat.completions, "create", create)
     assert client.complete(model="primary", system="s", user="u") == "from fallback"
     assert tried == ["primary", "retired", "spare"]

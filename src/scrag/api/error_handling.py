@@ -13,6 +13,8 @@ import logging
 from typing import Any
 
 from fastapi import FastAPI, Request
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
@@ -60,6 +62,16 @@ def add_error_handlers(app: FastAPI) -> None:
             content=error_body(exc.code, exc.public_message),
             headers=exc.headers or None,
         )
+
+    @app.exception_handler(RequestValidationError)
+    async def _validation_error_handler(_: Request, exc: RequestValidationError) -> JSONResponse:
+        errors = exc.errors()
+        try:
+            return JSONResponse(status_code=422, content={"detail": jsonable_encoder(errors)})
+        except (ValueError, RecursionError):
+            # They quote the input: NaN, a lone surrogate or very deep nesting can't be sent back.
+            plain = [{key: error[key] for key in ("type", "loc", "msg")} for error in errors]
+            return JSONResponse(status_code=422, content={"detail": plain})
 
     @app.exception_handler(StarletteHTTPException)
     async def _http_error_handler(_: Request, exc: StarletteHTTPException) -> JSONResponse:

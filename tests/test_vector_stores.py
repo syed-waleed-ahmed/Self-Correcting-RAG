@@ -9,12 +9,14 @@ from __future__ import annotations
 import json
 import threading
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 import numpy as np
 import pytest
 
 from scrag.errors import IndexIncompatibleError
 from scrag.models import Chunk
+from scrag.vectorstore import create_vector_store
 from scrag.vectorstore._persistence import GENERATIONS_DIR, POINTER_FILE, read_pointer
 from scrag.vectorstore.numpy_store import NumpyVectorStore
 
@@ -131,6 +133,59 @@ def test_backend_mismatch_is_rejected(tmp_path):
     meta_path.write_text(json.dumps(meta))
     with pytest.raises(IndexIncompatibleError):
         NumpyVectorStore(dim=DIM, path=tmp_path).load()
+
+
+# --- the embedding model of an index ------------------------------------------------------
+@pytest.fixture(params=["numpy", "faiss"])
+def open_index(request, settings):
+    """Opens the configured index as a server with that embedding model would."""
+    if request.param == "faiss":
+        pytest.importorskip("faiss")
+
+    def open_with(model: str):
+        update = {"embedding_model": model, "embedding_dim": DIM, "vector_backend": request.param}
+        return create_vector_store(settings.model_copy(update=update))
+
+    return open_with
+
+
+def _save_index(store) -> Path:
+    store.replace(_vectors(2), _chunks("a", 2))
+    store.save()
+    return store.path / GENERATIONS_DIR / store.generation / "meta.json"
+
+
+def test_an_index_of_another_embedding_model_is_refused(open_index):
+    old = open_index("all-MiniLM-L6-v2")
+    _save_index(old)
+    new = open_index("BAAI/bge-small-en-v1.5")  # vectors of the same size
+    for read in (new.load, new.refresh_if_stale):
+        with pytest.raises(IndexIncompatibleError, match="(?s)all-MiniLM-L6-v2.*Re-ingest"):
+            read()
+    assert len(new) == 0
+
+    _save_index(new)  # rebuilt
+    assert open_index("BAAI/bge-small-en-v1.5").load() is True
+    with pytest.raises(IndexIncompatibleError):
+        old.refresh_if_stale()
+    assert len(old) == 2  # keeps serving what it has
+
+
+def test_both_names_of_an_embedding_model_mean_the_same_index(open_index):
+    short, full = "all-MiniLM-L6-v2", "sentence-transformers/all-MiniLM-L6-v2"
+    for made_with, opened_with in ((short, full), (full, short)):
+        _save_index(open_index(made_with))
+        assert open_index(opened_with).load() is True
+
+
+def test_an_index_that_does_not_name_its_embedding_model_still_loads(open_index):
+    meta_path = _save_index(open_index("all-MiniLM-L6-v2"))
+    meta = json.loads(meta_path.read_text())
+    named = meta.pop("embedding_model")
+    assert named == "all-MiniLM-L6-v2"
+    meta_path.write_text(json.dumps(meta))  # as written before 0.8
+    store = open_index("BAAI/bge-small-en-v1.5")
+    assert store.load() is True and len(store) == 2
 
 
 def test_legacy_flat_layout_still_loads(tmp_path):

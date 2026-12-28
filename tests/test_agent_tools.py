@@ -18,9 +18,9 @@ from scrag.orchestration.web_fetch import (
     is_public_address,
 )
 
-from .conftest import FakeChatClient, make_client, make_container
+from .conftest import FakeChatClient, make_client, make_container, verdict
 
-PASS = '{"score": 0.9, "explanation": "supported"}'
+PASS = verdict(1.0)
 
 
 def _chunks(n_docs: int = 3, per_doc: int = 2) -> list[Chunk]:
@@ -151,7 +151,7 @@ def test_agent_uses_sql_over_the_sample_catalog(settings, sample_chunks):
             ]
         }
     )
-    chat = FakeChatClient(generator=[plan, "Three documents [S1]."], evaluator=PASS)
+    chat = FakeChatClient(generator=[plan, "Three documents [1]."], evaluator=PASS)
     with make_client(make_container(settings, sample_chunks, chat)) as client:
         body = client.post("/api/v1/agent/run", json={"task": "How many documents?"}).json()
     assert body["status"] == "completed"

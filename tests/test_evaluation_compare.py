@@ -6,9 +6,10 @@ import json
 
 from scrag.errors import LLMError
 from scrag.evaluation import GoldenItem, load_golden
-from scrag.evaluation_compare import CONFIGS, TokenPacer, compare_answers, stratified
+from scrag.evaluation_compare import CONFIGS, compare_answers, stratified
+from scrag.evaluation_runs import NO_LIMITS, PacedClient
 
-from .conftest import make_container
+from .conftest import make_container, verdict
 from .test_observability import MeteredChat
 
 PLAN = json.dumps({"steps": [{"tool": "document_search", "input": {"query": "guardrail"}}]})
@@ -21,9 +22,9 @@ def test_every_configuration_answers_and_is_graded_by_the_same_judge(settings, s
             "The guardrail can filter off-topic context.",  # hybrid
             "A guardrail agent can filter context.",  # self_correcting
             PLAN,  # agent: plan
-            "It filters off-topic context [S1].",  # agent: writer
+            "It filters off-topic context [1].",  # agent: writer
         ],
-        evaluator='{"score": 0.9, "explanation": "supported"}',
+        evaluator=verdict(1.0),
     )
     container = make_container(settings, sample_chunks, chat)
     item = GoldenItem(
@@ -33,7 +34,7 @@ def test_every_configuration_answers_and_is_graded_by_the_same_judge(settings, s
         answer_contains=("filter", "off-topic"),
         kind="semantic",
     )
-    report = compare_answers(container, [item], CONFIGS, pacer=TokenPacer(10**9))
+    report = compare_answers(container, [item], CONFIGS, client=PacedClient(chat, NO_LIMITS))
 
     assert [r["config"] for r in report.per_question] == list(CONFIGS)
     by_config = {r["config"]: r for r in report.per_question}
@@ -47,24 +48,8 @@ def test_every_configuration_answers_and_is_graded_by_the_same_judge(settings, s
     assert report.judge_tokens == 4 * 15
     assert by_config["baseline"]["tokens"] == 15
     summary = report.summary["agent"]
-    assert summary["answered"] == 1 and summary["mean_judge_score"] == 0.9
+    assert summary["answered"] == 1 and summary["mean_judge_score"] == 1.0
     assert summary["pass_rate"] == 1.0
-
-
-def test_token_pacer_waits_for_the_trailing_minute():
-    now = [0.0]
-    slept: list[float] = []
-    pacer = TokenPacer(
-        1000,
-        clock=lambda: now[0],
-        sleep=lambda s: (slept.append(s), now.__setitem__(0, now[0] + s)),
-    )
-    pacer.wait(600)
-    pacer.add(600)
-    assert slept == []
-    now[0] = 10.0
-    pacer.wait(600)  # 600 + 600 > 1000: wait until the first spend leaves the window
-    assert slept == [50.0] and now[0] == 60.0
 
 
 def test_stratified_sample_covers_both_kinds_deterministically():
@@ -89,10 +74,10 @@ def test_stratified_sample_never_repeats_a_question():
 
 
 def test_an_outage_of_the_agent_is_an_error_not_a_wrong_answer(settings, sample_chunks):
-    chat = MeteredChat(generator=[PLAN, LLMError("down")], evaluator='{"score": 0.0}')
+    chat = MeteredChat(generator=[PLAN, LLMError("down")], evaluator=verdict(0.0))
     container = make_container(settings, sample_chunks, chat)
     item = GoldenItem("g1", "q?", ("doc1.txt",), ("filter",), "semantic")
-    report = compare_answers(container, [item], ("agent",), pacer=TokenPacer(10**9))
+    report = compare_answers(container, [item], ("agent",), client=PacedClient(chat, NO_LIMITS))
     assert report.per_question[0]["error"] == "llm_error"
     assert report.summary["agent"]["answered"] == 0 and report.summary["agent"]["errors"] == 1
     assert report.summary["agent"]["keyword_coverage"] is None
@@ -123,38 +108,34 @@ def test_cli_compare_runs_end_to_end(settings, sample_chunks, monkeypatch, tmp_p
         encoding="utf-8",
     )
     out = tmp_path / "report.json"
-    result = CliRunner().invoke(
-        cli.app,
-        [
-            "eval",
-            "--golden",
-            str(golden),
-            "--mode",
-            "dense",
-            "--compare",
-            "1",
-            "--configs",
-            "baseline,hybrid",
-            "--output",
-            str(out),
-        ],
-    )
+    command = ["eval", "--golden", str(golden), "--mode", "dense", "--compare", "1"]
+    command += ["--configs", "baseline,hybrid", "--output", str(out)]
+    command += ["--checkpoint", str(tmp_path / "finished.jsonl")]
+    result = CliRunner().invoke(cli.app, command)
     assert result.exit_code == 0, result.output
     assert "baseline" in result.output and "hybrid" in result.output
     report = json.loads(out.read_text(encoding="utf-8"))
     assert set(report["comparison"]["summary"]) == {"baseline", "hybrid"}
 
+    asked = len(chat.calls)
+    again = CliRunner().invoke(cli.app, command)
+    assert again.exit_code == 0 and len(chat.calls) == asked  # all of it was finished
+    settings.generator_model = "another/model"
+    changed = CliRunner().invoke(cli.app, command)
+    assert changed.exit_code == 1 and "another setup (generator)" in changed.output
+
 
 def test_abstention_is_detected_and_scored_separately_from_keywords(settings, sample_chunks):
-    from scrag.evaluation_compare import abstained
+    from scrag.agents.evaluator import declines
 
-    assert abstained("I am not sure: the context does not mention it.")
-    assert abstained("The provided context doesn't specify the year.")
-    assert not abstained("The paper was published in 2009.")
+    assert declines("I am not sure: the context does not mention it.")
+    assert declines("The provided context doesn't specify the year.")
+    assert declines("The documents do not answer the question.")
+    assert not declines("The paper was published in 2009.")
 
     chat = MeteredChat(
         generator=["I am not sure; the context does not say.", "Canberra."],
-        evaluator='{"score": 1.0, "explanation": "grounded"}',
+        evaluator=verdict(1.0),
     )
     container = make_container(settings, sample_chunks, chat)
     item = GoldenItem(
@@ -164,7 +145,9 @@ def test_abstention_is_detected_and_scored_separately_from_keywords(settings, sa
         kind="unanswerable",
         expect_abstain=True,
     )
-    report = compare_answers(container, [item, item], ("baseline",), pacer=TokenPacer(10**9))
+    report = compare_answers(
+        container, [item, item], ("baseline",), client=PacedClient(chat, NO_LIMITS)
+    )
     rows = report.per_question
     assert [r["abstained"] for r in rows] == [True, False]
     assert all(r["keyword_coverage"] is None for r in rows)  # not applicable

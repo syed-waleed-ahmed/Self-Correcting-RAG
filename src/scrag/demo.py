@@ -24,7 +24,7 @@ import time
 from collections import OrderedDict
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Literal, Protocol
 
@@ -92,11 +92,13 @@ class Budget(Protocol):
 
     limit: int
 
-    def consume(self, units: int = 1) -> None:
-        """Take ``units`` from today's quota; raises DemoBudgetExhaustedError when spent."""
+    def consume(self, units: int = 1) -> date:
+        """Take ``units`` from today's quota and return the day they were charged to;
+        raises DemoBudgetExhaustedError when spent."""
 
-    def refund(self, units: int = 1) -> None:
-        """Give units back (the run failed before producing an answer)."""
+    def refund(self, units: int = 1, *, day: date | None = None) -> None:
+        """Give units back (the run failed before producing an answer) to the ``day``
+        that ``consume`` returned; a run can end after midnight. Default: today."""
 
     def status(self) -> dict[str, Any]:
         """``limit``, ``remaining`` and ``resets_at`` (ISO 8601, UTC) for today."""
@@ -117,17 +119,20 @@ class DailyBudget:
         if today != self._day:
             self._day, self._used = today, 0
 
-    def consume(self, units: int = 1) -> None:
+    def consume(self, units: int = 1) -> date:
         with self._lock:
             self._roll()
             if self._used + units > self.limit:
                 raise DemoBudgetExhaustedError(retry_after=seconds_until_reset(self._now()))
             self._used += units
+            return self._day
 
-    def refund(self, units: int = 1) -> None:
+    def refund(self, units: int = 1, *, day: date | None = None) -> None:
         """Give units back (the run failed before producing an answer)."""
         with self._lock:
-            self._used = max(0, self._used - units)
+            self._roll()
+            if day in (None, self._day):  # an earlier day's count is already gone
+                self._used = max(0, self._used - units)
 
     def status(self) -> dict[str, Any]:
         with self._lock:
@@ -140,22 +145,26 @@ class DailyBudget:
 
 
 class ClientShare(Protocol):
-    """Each client's daily share of live runs (in-process, or persisted in Postgres)."""
+    """Each client's daily share of live runs, or of sessions or uploads (in-process, or
+    persisted in Postgres)."""
 
     limit: int
 
-    def consume(self, key: str, units: int = 1) -> None:
-        """Charge ``units`` to ``key``; raises ClientQuotaExceededError when spent."""
+    def consume(self, key: str, units: int = 1) -> date:
+        """Charge ``units`` to ``key`` and return the day they were charged to; raises
+        ClientQuotaExceededError when spent."""
 
-    def refund(self, key: str, units: int = 1) -> None:
-        """Give units back (the run produced no answer)."""
+    def refund(self, key: str, units: int = 1, *, day: date | None = None) -> None:
+        """Give units back (the run produced no answer) to the ``day`` that ``consume``
+        returned. Default: today."""
 
     def remaining(self, key: str) -> int:
         """How many units ``key`` has left today."""
 
 
 class ClientQuota:
-    """At most ``limit`` live runs per client per UTC day.
+    """At most ``limit`` live runs per client per UTC day (or something else that is
+    limited per client, with its own ``error``).
 
     The global :class:`DailyBudget` protects the provider quota; this protects
     the other visitors, so one client (IP) can't spend the whole day's budget.
@@ -168,10 +177,12 @@ class ClientQuota:
         self,
         limit: int,
         *,
+        error: type[ClientQuotaExceededError] = ClientQuotaExceededError,
         now: Callable[[], datetime] = utc_now,
         max_clients: int = 10_000,
     ) -> None:
         self.limit = limit
+        self._error = error
         self._now = now
         self._day = self._now().date()
         self._used: dict[str, int] = {}
@@ -184,14 +195,14 @@ class ClientQuota:
             self._day = today
             self._used.clear()
 
-    def consume(self, key: str, units: int = 1) -> None:
+    def consume(self, key: str, units: int = 1) -> date:
         """Charge ``units`` to ``key`` or raise :class:`ClientQuotaExceededError`."""
         with self._lock:
             self._roll()
             used = self._used.get(key, 0)
             if used + units > self.limit:
-                raise ClientQuotaExceededError(
-                    f"client used {used} of {self.limit} live runs today",
+                raise self._error(
+                    f"client used {used} of {self.limit} today",
                     retry_after=seconds_until_reset(self._now()),
                 )
             if key not in self._used and len(self._used) >= self._max_clients:
@@ -199,11 +210,13 @@ class ClientQuota:
                 for stale in lightest[: self._max_clients // 2]:
                     del self._used[stale]
             self._used[key] = used + units
+            return self._day
 
-    def refund(self, key: str, units: int = 1) -> None:
+    def refund(self, key: str, units: int = 1, *, day: date | None = None) -> None:
         """Give units back (the run produced no answer)."""
         with self._lock:
-            if key in self._used:
+            self._roll()
+            if day in (None, self._day) and key in self._used:
                 self._used[key] = max(0, self._used[key] - units)
 
     def remaining(self, key: str) -> int:
@@ -249,12 +262,18 @@ class AnswerCache:
         }
         return len(self._samples)
 
-    def get(self, query: str, top_k: int, fingerprint: str) -> CachedAnswer | None:
+    def get(
+        self, query: str, top_k: int, fingerprint: str, *, samples_only: bool = False
+    ) -> CachedAnswer | None:
+        """``samples_only`` is for a follow-up as it was typed: the same words ("and the
+        second one?") may have meant something else in another conversation."""
         key = normalize_query(query)
         # Recorded samples are only valid for the corpus they were recorded on.
         sample = self._samples.get(key)
         if sample is not None and fingerprint == self._samples_fingerprint:
             return sample
+        if samples_only:
+            return None
         with self._lock:
             entry = self._recent.get((key, top_k, fingerprint))
             if entry is None:

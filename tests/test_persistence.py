@@ -41,13 +41,21 @@ from scrag.persistence import (
 from scrag.persistence.budget import purge_client_counters
 from scrag.persistence.sessions import hash_token
 from scrag.pipeline import NO_CONTEXT_ANSWER
+from scrag.run_control import current_run
 
-from .conftest import TEST_DATABASE_URL, FakeChatClient, FakeEmbedder, make_client, make_container
+from .conftest import (
+    TEST_DATABASE_URL,
+    FakeChatClient,
+    FakeEmbedder,
+    make_client,
+    make_container,
+    verdict,
+)
 
 pytestmark = pytest.mark.postgres
 
 GUARDRAIL_DOC = "A guardrail agent can filter off-topic context before generation."
-PASS_EVAL = '{"score": 0.9, "explanation": "supported"}'
+PASS_EVAL = verdict(1.0)
 EMBEDDING_DOC = "An embedding maps text to a vector; vector retrieval finds similar text."
 
 
@@ -177,6 +185,35 @@ def test_keyword_search_finds_words_outside_a_to_z(settings, database, text, que
     assert [hit.document_id for hit in hits] == [document.id]
 
 
+@pytest.mark.parametrize(
+    ("text", "question"),
+    [
+        ("The limits are in config.py.", "What is in config.py?"),
+        ("The limits are in src/scrag/config.py:12.", "What is in config.py?"),
+        ("Version 0.7.6 reads large files.", "What changed in version 0.7.6?"),
+        ("Tagged v0.7.6 in December.", "0.7.6"),
+        ("Release 0.7.6 reads large files.", "v0.7.6"),
+        ("The deadline is 2026-11-10.", "What happens on 2026-11-10?"),
+        ("Set SCRAG_EVAL_THRESHOLD to 0.8.", "What does SCRAG_EVAL_THRESHOLD do?"),
+        ("The parser is written in C++.", "C++"),
+    ],
+)
+def test_keyword_search_finds_file_names_versions_and_settings(settings, database, text, question):
+    p = _persistence(settings, database)
+    session, _ = p.sessions.create()
+    # Has the parts of all of them, and words that only look like them.
+    _upload(
+        p,
+        session.id,
+        "Version 10.7.65 has 0 changes on 7 of 6 pages. The config of the eval, my_config.pyx,"
+        " sets a threshold for py files: threshold 7, threshold 6, threshold 0.",
+    )
+    document, _ = _upload(p, session.id, text)
+    p.worker.run_until_idle()
+    hits = p.documents.search_keyword(session.id, question, 5)
+    assert hits and hits[0].document_id == document.id
+
+
 def test_duplicate_upload_returns_the_existing_document(settings, database):
     p = _persistence(settings, database)
     session, _ = p.sessions.create()
@@ -215,6 +252,14 @@ def test_per_session_and_global_document_quotas(settings, database):
     _upload(p, b.id, EMBEDDING_DOC)
     with pytest.raises(StorageFullError):
         _upload(p, c.id, GUARDRAIL_DOC)
+
+
+def test_an_upload_to_a_deleted_session_is_not_found(settings, database):
+    p = _persistence(settings, database)
+    session, _ = p.sessions.create()
+    p.sessions.delete(session.id)
+    with pytest.raises(NotFoundError):
+        _upload(p, session.id, GUARDRAIL_DOC)
 
 
 def test_too_long_document_fails_its_job_permanently(settings, database):
@@ -268,7 +313,7 @@ def test_failed_job_is_retried_then_succeeds(database):
 def test_job_fails_after_max_attempts_and_runs_its_failure_hook(database):
     failures = []
     handler = JobHandler(
-        run=lambda job: 1 / 0, on_failure=lambda job, exc: failures.append(type(exc))
+        run=lambda job: 1 / 0, on_failure=lambda job, exc, conn: failures.append(type(exc))
     )
     queue, worker = _queue_with(database, handler, max_attempts=2)
     job_id = queue.enqueue("test", {})
@@ -339,6 +384,22 @@ def test_daily_budget_survives_restarts_and_resets_daily(database):
     assert first.status()["remaining"] == 3
 
 
+def test_a_refund_after_midnight_goes_to_the_day_that_was_charged(database):
+    now = [datetime(2026, 11, 10, 23, 59, tzinfo=timezone.utc)]
+    budget = PersistentDailyBudget(database, 3, now=lambda: now[0])
+    quota = PersistentClientQuota(database, 3, secret=b"key", now=lambda: now[0])
+    budget_day, quota_day = budget.consume(2), quota.consume("a", 2)
+    assert budget_day == quota_day == now[0].date()
+    now[0] += timedelta(minutes=2)
+    budget.consume()
+    quota.consume("a")
+    budget.refund(2, day=budget_day)
+    quota.refund("a", 2, day=quota_day)
+    assert budget.status()["remaining"] == 2 and quota.remaining("a") == 2
+    now[0] -= timedelta(minutes=2)
+    assert budget.status()["remaining"] == 3 and quota.remaining("a") == 3
+
+
 # --- conversations -----------------------------------------------------------------------------
 def test_conversation_turns_and_message_quota(settings, database):
     p = _persistence(settings, database)
@@ -380,6 +441,34 @@ def _upload_via_api(client, container, headers, text=GUARDRAIL_DOC, name="notes.
     return response.json()
 
 
+@pytest.mark.parametrize(
+    ("path", "body"),
+    [
+        ("/api/v1/query/stream", {"query": "What does the guardrail filter?"}),
+        ("/api/v1/agent/run/stream", {"task": "What does the guardrail filter?"}),
+    ],
+)
+def test_a_run_stopped_in_its_last_call_is_not_saved(settings, database, path, body):
+    class Stopped(FakeChatClient):
+        def complete(self, **kwargs):
+            text = super().complete(**kwargs)
+            if self.calls[-1] == "evaluator":  # the visitor hangs up while it is running
+                run = current_run()
+                while run._parent is not None:
+                    run = run._parent
+                run.cancel()
+            return text
+
+    chat = Stopped()
+    client, container = _app(settings, chat)
+    with client:
+        me = _session(client)
+        _upload_via_api(client, container, me)
+        client.post(path, headers=me, json={**body, "scope": "session"})
+        assert "evaluator" in chat.calls
+        assert client.get("/api/v1/conversations", headers=me).json() == []
+
+
 def test_api_session_upload_query_and_history(settings, database):
     client, container = _app(settings)
     with client:
@@ -411,6 +500,151 @@ def test_api_session_upload_query_and_history(settings, database):
         assert deleted.status_code == 204
         gone = client.get("/api/v1/sessions/me", headers=me)
         assert gone.status_code == 401 and gone.json()["error"] == "session_required"
+
+
+def test_api_a_follow_up_is_understood_from_the_saved_conversation(settings, database):
+    chat = FakeChatClient(rewriter="What does the guardrail filter?")
+    client, container = _app(settings, chat)
+    with client:
+        me = _session(client)
+        _upload_via_api(client, container, me)
+        ask = {"query": "What is a guardrail?", "scope": "session"}
+        first = client.post("/api/v1/query", headers=me, json=ask).json()
+        follow_up = {
+            "query": "What does it filter?",
+            "scope": "session",
+            "conversation_id": first["conversation_id"],
+            "history": [{"question": "ignored", "answer": "ignored"}],  # the saved one counts
+        }
+        second = client.post("/api/v1/query", headers=me, json=follow_up).json()
+        assert second["standalone_question"] == "What does the guardrail filter?"
+        prompt = chat.prompts_for("rewriter")[0]
+        assert "What is a guardrail?" in prompt and "ignored" not in prompt
+
+        # A reopened conversation has everything that was shown with the answer.
+        path = f"/api/v1/conversations/{first['conversation_id']}"
+        saved = client.get(path, headers=me).json()["messages"][3]
+        assert saved["content"] == second["answer"]
+        shown = saved["metadata"]["response"]
+        assert shown["used_chunks"] == second["used_chunks"]
+        assert shown["attempt_history"] == second["attempt_history"]
+        assert shown["standalone_question"] == second["standalone_question"]
+
+
+def test_api_a_cited_passage_can_be_shown_in_its_document(settings, database):
+    client, container = _app(settings)
+    with client:
+        me, other = _session(client), _session(client)
+        text = "# Rules\n\n" + "\n\n".join(f"Rule {i}: the guardrail filters." for i in range(90))
+        doc = _upload_via_api(client, container, me, text, "rules.md")["document"]["id"]
+        path = f"/api/v1/documents/{doc}/content"
+        body = client.get(path, headers=me).json()
+        assert body == {"id": doc, "filename": "rules.md", "content": text}
+        ask = {"query": "What does rule 80 say?", "scope": "session"}
+        chunks = client.post("/api/v1/search", headers=me, json=ask).json()["chunks"]
+        assert chunks and all(chunk["text"] in text for chunk in chunks)
+        assert client.get(path, headers=other).status_code == 404
+
+
+def test_api_a_conversation_can_be_renamed(settings, database):
+    client, container = _app(settings)
+    with client:
+        me, other = _session(client), _session(client)
+        _upload_via_api(client, container, me)
+        ask = {"query": "What is RAG?", "scope": "session"}
+        turn = client.post("/api/v1/query", headers=me, json=ask).json()
+        path = f"/api/v1/conversations/{turn['conversation_id']}"
+        renamed = client.patch(path, headers=me, json={"title": "  My \n notes "})
+        assert renamed.status_code == 200, renamed.text
+        assert (renamed.json()["title"], renamed.json()["message_count"]) == ("My notes", 2)
+        assert client.get(path, headers=me).json()["title"] == "My notes"
+        assert client.patch(path, headers=other, json={"title": "Mine"}).status_code == 404
+        for title in ("", "   ", "x" * 121):
+            assert client.patch(path, headers=me, json={"title": title}).status_code == 422
+
+
+def test_api_an_agent_run_is_part_of_the_conversation(settings, database):
+    plan = {"steps": [{"tool": "document_search", "input": {"query": "rag"}, "purpose": "p"}]}
+    chat = FakeChatClient(
+        rewriter="What does the guardrail filter?",
+        generator=["A filter [1].", json.dumps(plan), "Chunks [1]."],
+    )
+    client, container = _app(settings, chat)
+    with client:
+        me = _session(client)
+        _upload_via_api(client, container, me)
+        ask = {"query": "What is a guardrail?", "scope": "session"}
+        first = client.post("/api/v1/query", headers=me, json=ask)
+        conversation = first.json()["conversation_id"]
+        run = client.post(
+            "/api/v1/agent/run",
+            headers=me,
+            json={
+                "task": "What does it filter?",
+                "scope": "session",
+                "conversation_id": conversation,
+            },
+        ).json()
+        assert run["conversation_id"] == conversation and run["history_saved"] is True
+        path = f"/api/v1/conversations/{conversation}"
+        messages = client.get(path, headers=me).json()["messages"]
+    assert [m["content"] for m in messages[2:]] == ["What does it filter?", "Chunks [1]."]
+    assert messages[1]["metadata"]["kind"] == "query"
+    assert messages[3]["metadata"]["kind"] == "agent"
+    shown = messages[3]["metadata"]["agent"]
+    assert shown["evidence"] == run["evidence"] and shown["verification"] == run["verification"]
+    assert shown["standalone_question"] == "What does the guardrail filter?"
+
+
+@pytest.mark.parametrize(("path", "field"), [("query", "query"), ("agent/run", "task")])
+def test_api_a_question_with_a_nul_character_is_saved(
+    settings, sample_chunks, database, path, field
+):
+    # Postgres refuses it in text and in JSON, and the metadata of an answer repeats the question.
+    client, _ = _app(settings, samples=sample_chunks)
+    with client:
+        me = _session(client)
+        asked = client.post(f"/api/v1/{path}", headers=me, json={field: "what is\x00 rag"})
+        assert asked.status_code == 200, asked.text
+        assert asked.json()["history_saved"] is True
+        saved = client.get(f"/api/v1/conversations/{asked.json()['conversation_id']}", headers=me)
+    question, answer = saved.json()["messages"]
+    assert question["content"] == "what is rag" and answer["content"] == asked.json()["answer"]
+    assert answer["metadata"]["scope"] == "samples"
+
+
+def test_api_an_answer_survives_the_deletion_of_its_session(settings, database):
+    client, container = _app(settings)
+    with client:
+        me = _session(client)
+        _upload_via_api(client, container, me)
+        original = container.pipeline.run
+
+        def run_while_the_session_is_deleted(*args, **kwargs):
+            deleted = client.delete("/api/v1/sessions/me", headers=me)
+            assert deleted.status_code == 204
+            return original(*args, **kwargs)
+
+        container.pipeline.run = run_while_the_session_is_deleted
+        ask = {"query": "guardrail?", "scope": "session"}
+        response = client.post("/api/v1/query", headers=me, json=ask)
+    assert response.status_code == 200, response.text
+    assert response.json()["answer"] and response.json()["history_saved"] is False
+
+
+def test_a_long_conversation_shows_its_latest_messages(settings, database):
+    p = _persistence(settings, database)
+    session, _ = p.sessions.create()
+    conversation = None
+    for i in range(6):
+        conversation = p.conversations.append_turn(session.id, conversation, f"q{i}", f"a{i}", {})
+    detail = p.conversations.get(session.id, conversation, message_limit=4)
+    assert [m.content for m in detail.messages] == ["q4", "a4", "q5", "a5"]
+    assert detail.message_count == 12
+    assert p.conversations.recent_turns(session.id, conversation, limit=2) == [
+        ("q4", "a4"),
+        ("q5", "a5"),
+    ]
 
 
 def test_api_sessions_are_isolated_from_each_other(settings, database):
@@ -579,6 +813,83 @@ def test_api_refuses_sessions_past_the_live_cap(settings, database):
     assert full.headers["Retry-After"] == "3600"
 
 
+DEMO = {
+    "demo_mode": True,
+    "demo_rate_limit_burst": 50,
+    "forwarded_ip_header": "x-forwarded-for",
+}
+
+
+def test_api_demo_limits_the_sessions_a_client_starts_in_a_day(settings, database):
+    client, container = _app(settings, demo_client_daily_sessions=1, **DEMO)
+    me, other = {"X-Forwarded-For": "203.0.113.9"}, {"X-Forwarded-For": "198.51.100.1"}
+    container.persistence.sessions.max_live = 0
+    with client:
+        full = client.post("/api/v1/sessions", headers=me)
+        assert full.json()["error"] == "session_capacity"  # and doesn't count
+        container.persistence.sessions.max_live = None
+        assert client.post("/api/v1/sessions", headers=me).status_code == 201
+        refused = client.post("/api/v1/sessions", headers=me)
+        assert client.post("/api/v1/sessions", headers=other).status_code == 201
+    assert refused.status_code == 429
+    assert refused.json()["error"] == "client_session_quota_exceeded"
+    assert 0 < int(refused.headers["Retry-After"]) <= 24 * 3600
+    with database.connection() as conn:
+        rows = conn.execute("SELECT subject, used FROM scrag.usage_counters").fetchall()
+    assert [row["used"] for row in rows] == [1, 1]
+    assert all(row["subject"].startswith("client:sessions:") for row in rows)
+    assert not any("203.0.113" in row["subject"] for row in rows)
+
+
+def test_api_demo_limits_the_uploads_of_a_client_across_its_sessions(settings, database):
+    client, container = _app(settings, demo_client_daily_uploads=2, **DEMO)
+    with client:
+
+        def post(headers, name, data):
+            return client.post("/api/v1/documents", headers=headers, files={"file": (name, data)})
+
+        first, second = _session(client), _session(client)
+        assert post(first, "empty.txt", b"  ").status_code == 422
+        assert post(first, "a.txt", b"rag retrieval").status_code == 202
+        assert post(first, "copy.txt", b"rag retrieval").status_code == 200  # nothing new
+        document = post(second, "b.txt", b"vector embedding").json()["document"]
+        # Deleting a document makes room in the session, not in the day.
+        path = f"/api/v1/documents/{document['id']}"
+        deleted = client.delete(path, headers=second)
+        assert deleted.status_code == 204
+        refused = post(second, "c.txt", b"guardrail agent")
+    assert refused.status_code == 429
+    assert refused.json()["error"] == "client_upload_quota_exceeded"
+    assert 0 < int(refused.headers["Retry-After"]) <= 24 * 3600
+
+
+def test_api_without_demo_mode_has_no_daily_limits(settings, database):
+    client, _ = _app(settings, demo_client_daily_sessions=1)
+    with client:
+        _session(client)
+        _session(client)
+
+
+def test_api_an_upload_to_a_session_deleted_meanwhile_is_not_found(settings, database):
+    client, container = _app(settings, demo_client_daily_uploads=1, **DEMO)
+    documents = container.persistence.documents
+    create = documents.create
+    with client:
+        me = _session(client)
+
+        def create_after_the_deletion(session_id, **kwargs):
+            container.persistence.sessions.delete(session_id)
+            return create(session_id, **kwargs)
+
+        documents.create = create_after_the_deletion
+        response = client.post(
+            "/api/v1/documents", headers=me, files={"file": ("n.md", GUARDRAIL_DOC.encode())}
+        )
+        assert response.status_code == 404 and response.json()["error"] == "not_found"
+        documents.create = create
+        _upload_via_api(client, container, _session(client))  # the failed one doesn't count
+
+
 def test_api_admin_stats_needs_the_operator(settings, database):
     client, _ = _app(settings, demo_mode=True, api_auth_token="op-secret")
     with client:
@@ -590,7 +901,7 @@ def test_api_admin_stats_needs_the_operator(settings, database):
 
 def test_api_agent_can_search_only_the_sessions_uploads(settings, database):
     plan = json.dumps({"steps": [{"tool": "document_search", "input": {"query": "guardrail"}}]})
-    chat = FakeChatClient(generator=[plan, "It filters context [S1]."], evaluator=PASS_EVAL)
+    chat = FakeChatClient(generator=[plan, "It filters context [1]."], evaluator=PASS_EVAL)
     client, container = _app(settings, chat=chat)
     with client:
         me = _session(client)

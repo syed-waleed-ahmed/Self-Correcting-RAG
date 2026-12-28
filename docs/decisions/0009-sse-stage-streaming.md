@@ -39,5 +39,5 @@
 **Consequences.**
 - Progress is honest and fine-grained, and every stage carries its timing.
 - The final answer appears at once when grading finishes.
-- If a client disconnects, the work finishes anyway. Its budget unit and saved
-  history turn are kept, which is the same outcome as a completed request.
+- If a client disconnects, the run stops before its next LLM call (since 0.8.0,
+  [0015](0015-stopping-a-run.md); before that, the work finished anyway).

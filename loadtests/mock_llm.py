@@ -5,11 +5,17 @@ instead of this server), so they point ``SCRAG_LLM_BASE_URL`` here. Every chat
 completion waits ``--latency-ms`` (a typical hosted-model response time) and
 answers in the shape each agent expects:
 
-* batched guardrail: ``{"scores": [...]}`` with one score per numbered chunk;
+* batched guardrail: ``{"scores": [...], "search_query": "", "sufficient": true}``;
 * per-chunk guardrail: a bare number;
-* evaluator: ``{"score": ..., "explanation": ...}``;
+* evaluator: each sentence of the answer as a supported claim;
 * planner: a one-step ``document_search`` plan;
-* generator and writer: a short answer citing ``[S1]``.
+* follow-up rewriter: the follow-up with "(in this conversation)" behind it;
+* generator and writer: a short answer citing ``[1]``.
+
+Words in the question choose another outcome, to see how the UI shows it:
+``mock:none`` (no passage is relevant), ``mock:retry`` (an unsupported claim, then a
+corrected answer), ``mock:unsupported`` (it stays unsupported), ``mock:search`` (the
+first search is not enough), ``mock:slow`` (every call takes ten times as long).
 
 Usage::
 
@@ -27,25 +33,50 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
-_CHUNK_MARKER = re.compile(r"^\[(\d+)\]$", re.MULTILINE)
+_DOCUMENT = re.compile(r"^<document id=", re.MULTILINE)
+_WRONG = "The mock provider was founded in 1850."
 
 
 def reply_for(system: str, user: str) -> str:
     """The completion an agent with this system prompt can parse."""
     low = system.lower()
-    if '{"scores"' in system:
-        count = len(_CHUNK_MARKER.findall(user)) or 1
-        return json.dumps({"scores": [0.9] * count})
+    documents = len(_DOCUMENT.findall(user)) or 1
+    if '"scores"' in system:
+        if "mock:none" in user:
+            return json.dumps(
+                {"scores": [0.0] * documents, "search_query": "", "sufficient": False}
+            )
+        search = "mock:search" in user
+        return json.dumps(
+            {
+                "scores": [0.9] * documents,
+                "search_query": "evaluation threshold" if search else "",
+                "sufficient": not search,
+            }
+        )
+    if '"claims"' in system:
+        answer = user.partition("<answer>")[2].partition("</answer>")[0].strip()
+        sentences = re.split(r"(?<=[.!?])\s+", answer)
+        claims = [
+            {"claim": s, "documents": [] if s == _WRONG else [1], "supported": s != _WRONG}
+            for s in sentences
+            if s
+        ]
+        return json.dumps({"claims": claims, "missing": "", "question_answered": True})
     if "relevance guardrail" in low:
         return "0.9"
-    if "evaluator" in low or "'score'" in system:
-        return json.dumps({"score": 0.9, "explanation": "Supported by the context (mock)."})
     if "planning agent" in low:
         task = user.split("\n", 1)[-1][:200]
         return json.dumps(
             {"steps": [{"tool": "document_search", "input": {"query": task}, "purpose": "mock"}]}
         )
-    return "A mock answer based on the retrieved context [S1]."
+    if "you rewrite the last question" in low:
+        return user.rsplit("Last question:\n", 1)[-1].strip() + " (in this conversation)"
+    # With its tag: a retrieved passage can contain the words "previous answer".
+    first_draft = "previous answer:\n<answer>" not in user
+    if "mock:unsupported" in user or ("mock:retry" in user and first_draft):
+        return f"A mock answer based on the retrieved context [1]. {_WRONG}"
+    return "A mock answer based on the retrieved context [1]. It has a second claim [1]."
 
 
 class _Handler(BaseHTTPRequestHandler):
@@ -61,7 +92,7 @@ class _Handler(BaseHTTPRequestHandler):
         messages = request.get("messages") or [{}, {}]
         system = str(messages[0].get("content", ""))
         user = str(messages[-1].get("content", ""))
-        time.sleep(self.latency_s)
+        time.sleep(self.latency_s * (10 if "mock:slow" in user else 1))
         content = reply_for(system, user)
         prompt_tokens = (len(system) + len(user)) // 4
         completion_tokens = max(1, len(content) // 4)

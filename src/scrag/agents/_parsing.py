@@ -1,62 +1,73 @@
-"""Robust parsing helpers for coercing free-form LLM output into numbers/JSON.
+"""Read numbers and JSON from LLM output that may not follow the requested format.
 
-LLMs don't always honour "reply with only a number/JSON" instructions, so these
-helpers extract the intended value defensively instead of trusting the format.
+A score that is unclear stays unknown. Guessing would turn a broken reply into a verdict:
+"3", meant on a scale of ten, must not count as full marks.
 """
 
 from __future__ import annotations
 
 import json
+import math
 import re
+from typing import Any
 
-_NUMBER = r"[-+]?(?:\d+(?:\.\d*)?|\.\d+)"
+from ..loaders import storable_json
+
+_NUMBER = r"[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?"
 # A number, optionally followed by a percent sign or a "/ N" / "out of N" scale.
 _SCORE_RE = re.compile(
-    rf"(?P<num>{_NUMBER})\s*(?:(?P<pct>%)|(?:/|\bout\s+of\b)\s*(?P<den>{_NUMBER}))?",
+    rf"(?<![\w.])(?P<num>{_NUMBER})\s*(?:(?P<pct>%)|(?:/|\bout\s+of\b)\s*(?P<den>{_NUMBER}))?",
     re.IGNORECASE,
 )
 _JSON_OBJECT_RE = re.compile(r"\{.*\}", re.DOTALL)
 
 
-def normalize_score(text: str | None) -> float | None:
-    """Parse the first score in ``text`` into ``[0, 1]``, or ``None`` if there is none.
+def normalize_score(value: object) -> float | None:
+    """The score in ``value`` on a scale of 0 to 1, or None if there is no clear one.
 
-    Understands decimals (``0.8``, ``.8``), percentages (``85%``) and explicit
-    scales (``8/10``, ``7.5 / 10``, ``9 out of 10``). A bare number outside
-    ``[0, 1]`` is clamped, because without a stated scale it cannot be
-    reinterpreted safely. A zero or negative denominator yields ``None``.
+    ``value`` is a number, or text with decimals (``0.8``), percentages (``85%``) or a
+    stated scale (``8/10``, ``9 out of 10``). Numbers outside 0 to 1 are not scores on
+    this scale, so they are ignored; two different scores in one text are unclear.
     """
-    match = _SCORE_RE.search(text or "")
-    if not match:
+    if isinstance(value, bool) or value is None:
         return None
-    try:
-        value = float(match.group("num"))
-        if match.group("pct"):
-            value /= 100.0
-        elif match.group("den") is not None:
-            denominator = float(match.group("den"))
-            if denominator <= 0:
-                return None
-            value /= denominator
-    except ValueError:
-        return None
-    return max(0.0, min(1.0, value))
+    if isinstance(value, int | float):
+        return _in_range(float(value))
+    found = {
+        score for match in _SCORE_RE.finditer(str(value)) if (score := _read(match)) is not None
+    }
+    return found.pop() if len(found) == 1 else None
 
 
-def parse_json_object(text: str | None) -> dict | None:
+def _read(match: re.Match[str]) -> float | None:
+    number = float(match["num"])
+    if match["pct"]:
+        number /= 100.0
+    elif match["den"] is not None:
+        denominator = float(match["den"])
+        if denominator <= 0:
+            return None
+        number /= denominator
+    return _in_range(number)
+
+
+def _in_range(number: float) -> float | None:
+    return number if math.isfinite(number) and 0.0 <= number <= 1.0 else None
+
+
+def parse_json_object(text: str | None) -> dict[str, Any] | None:
     """Parse a JSON object from ``text``, tolerating surrounding prose/fences."""
     if not text:
         return None
-    try:
-        obj = json.loads(text)
-        return obj if isinstance(obj, dict) else None
-    except (json.JSONDecodeError, TypeError):
-        pass
     match = _JSON_OBJECT_RE.search(text)
-    if not match:
-        return None
-    try:
-        obj = json.loads(match.group())
-        return obj if isinstance(obj, dict) else None
-    except json.JSONDecodeError:
-        return None
+    for candidate in (text, match.group() if match else None):
+        if candidate is None:
+            continue
+        try:
+            # Escapes such as "\\ud83d" can hide what no response can be encoded with.
+            obj = storable_json(json.loads(candidate))
+        except (ValueError, RecursionError):  # ValueError: also a number with too many digits
+            continue
+        if isinstance(obj, dict):
+            return obj
+    return None

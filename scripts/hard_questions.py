@@ -1,0 +1,362 @@
+"""Self-correction where retrieval is hard: SQuAD 2.0 and MultiHop-RAG.
+
+The sample documents are too easy to tell configurations apart (docs/evaluation.md). These
+questions have thousands of distracting passages, need several documents, or can't be
+answered at all (``eval_data.py`` names the sources and licences). Four configurations
+answer the same questions:
+
+* ``hybrid``: hybrid retrieval and one generation, without any check.
+* ``no_search``: the pipeline with SCRAG_MAX_CORRECTIVE_SEARCHES=0.
+* ``self_correcting``: the whole pipeline.
+* ``agent``: plan, tools, write, verify.
+
+Right means that the answer contains the dataset's answer (yes or no: says it first), so no
+model judges. An answer to an unanswerable question is wrong; declining it is right.
+"Evidence" is the passage with the answer, or the sentences that the question rests on.
+
+    python scripts/eval_data.py DATA
+    python scripts/hard_questions.py squad --data DATA --state STATE --retrieval-only
+    python scripts/hard_questions.py squad --data DATA --state STATE --questions 40
+
+With all four configurations a question takes about 6 requests to the generator's model and
+4 to the evaluator's. The same prompt is asked only once, so configurations that do the
+same share the reply. Repeat the command to continue.
+"""
+
+from __future__ import annotations
+
+import argparse
+import re
+import string
+import sys
+from functools import partial
+from pathlib import Path
+from statistics import fmean
+from typing import Any
+
+from eval_common import (
+    REPORTS,
+    RUNS,
+    add_run_options,
+    difference,
+    finish,
+    guarded,
+    open_client,
+    open_container,
+    run_settings,
+    share,
+    text,
+)
+from eval_data import DATASETS, QUESTION_SETS, Question
+from paired_bootstrap import interval, interval_of
+
+from scrag.agents.evaluator import declines
+from scrag.container import Container, build_retriever
+from scrag.errors import ScragError
+from scrag.evaluation_compare import answer_setup, answer_with
+from scrag.evaluation_runs import (
+    Checkpoint,
+    EvaluationStopped,
+    Row,
+    asking_through,
+    work_through,
+)
+from scrag.models import RetrievedChunk
+from scrag.usage import UsageLedger, track_usage
+
+CONFIGS = ("hybrid", "no_search", "self_correcting", "agent")
+COMPARED = (
+    ("self_correcting", "hybrid"),
+    ("self_correcting", "no_search"),
+    ("agent", "self_correcting"),
+)
+
+
+# --- right or wrong ------------------------------------------------------------------------
+_CITATION = re.compile(r"\[\d+\]")
+_PUNCTUATION = str.maketrans(dict.fromkeys(string.punctuation + "\u2018\u2019\u201c\u201d", " "))
+_LONG_ANSWER = 4  # words; from here on, most of them are enough
+
+
+def _words(value: str) -> list[str]:
+    words = _CITATION.sub(" ", value).lower().translate(_PUNCTUATION).split()
+    return [word for word in words if word not in ("a", "an", "the")]
+
+
+def is_right(answer: str, accepted: tuple[str, ...]) -> bool:
+    said = _words(answer)
+    for value in accepted:
+        wanted = _words(value)
+        if wanted in (["yes"], ["no"]):
+            if next((word for word in said if word in ("yes", "no")), None) == wanted[0]:
+                return True
+        elif len(wanted) >= _LONG_ANSWER:
+            if sum(word in said for word in wanted) >= 0.75 * len(wanted):
+                return True
+        elif wanted and f" {' '.join(wanted)} " in f" {' '.join(said)} ":
+            return True
+    return False
+
+
+def evidence_recall(chunks: list[RetrievedChunk], question: Question) -> float | None:
+    """The share of the question's evidence in ``chunks``; None if it has none."""
+    if not question.answerable:
+        return None
+    found = [
+        any(rc.chunk.source == source and _holds(rc.chunk.text, wanted) for rc in chunks)
+        for source, wanted in question.evidence
+    ]
+    return sum(found) / len(found)
+
+
+def _holds(passage: str, wanted: str) -> bool:
+    passage, wanted = " ".join(passage.split()).lower(), " ".join(wanted.split()).lower()
+    if wanted in passage:
+        return True
+    half = len(wanted) // 2  # a sentence can be divided between two chunks
+    return half >= 40 and (wanted[:half] in passage or wanted[half:] in passage)
+
+
+# --- answering -----------------------------------------------------------------------------
+def measure(container: Container, question: Question, config: str, top_k: int) -> Row:
+    ledger = UsageLedger()
+    try:
+        with track_usage(ledger):
+            answered = answer_with(container, config, question.question, top_k)
+    except EvaluationStopped:
+        raise
+    except ScragError as exc:
+        return {"error": exc.code}
+    right = is_right(answered.answer, question.answers)
+    return {
+        "right": right,
+        # An answer that gives a part and declines the rest was given, if the part is right.
+        "refused": declines(answered.answer) and not right,
+        "status": answered.status,
+        "evidence_first": evidence_recall(answered.found_first, question),
+        "evidence_found": evidence_recall(answered.found, question),
+        "evidence_used": evidence_recall(answered.context, question),
+        "searches": answered.searches,
+        "attempts": answered.attempts,
+        "requests": ledger.calls,
+        "tokens": ledger.total_tokens,
+    }
+
+
+# --- summary -------------------------------------------------------------------------------
+def _scores(rows: list[Row]) -> dict[str, float | None]:
+    answerable = [row for row in rows if row["kind"] != "unanswerable"]
+    unanswerable = [row for row in rows if row["kind"] == "unanswerable"]
+    given = [row for row in rows if not row["refused"]]
+    right = sum(row["right"] for row in rows)
+    refused = sum(row["refused"] for row in unanswerable)
+    return {
+        "right_or_rightly_refused": share(right + refused, len(rows)),
+        "coverage": share(sum(not row["refused"] for row in answerable), len(answerable)),
+        "right_among_given": share(right, len(given)),
+        "right_refusals": share(refused, len(unanswerable)),
+    }
+
+
+SCORES = ("right_or_rightly_refused", "coverage", "right_among_given", "right_refusals")
+
+
+def _mean(rows: list[Row], name: str) -> float | None:
+    values = [row[name] for row in rows if row.get(name) is not None]
+    return round(fmean(values), 4) if values else None
+
+
+def _gain(name: str, pairs: list[tuple[Row, Row]]) -> float | None:
+    one, other = (_scores([pair[n] for pair in pairs])[name] for n in (0, 1))
+    return None if one is None or other is None else one - other
+
+
+def summarize(rows: list[Row], configs: list[str]) -> dict[str, Any]:
+    """Only questions that every configuration answered, so all have the same ones."""
+    by_question: dict[str, dict[str, Row]] = {}
+    for row in rows:
+        if "error" not in row:
+            by_question.setdefault(row["id"], {})[row["config"]] = row
+    complete = [found for found in by_question.values() if len(found) == len(configs)]
+    summary: dict[str, Any] = {"questions": len(complete), "configs": {}, "differences": {}}
+    if not complete:
+        return summary
+    first = [found[configs[0]] for found in complete]
+    summary["unanswerable"] = sum(row["kind"] == "unanswerable" for row in first)
+    for config in configs:
+        own = [found[config] for found in complete]
+        summary["configs"][config] = {
+            **_scores(own),
+            **{
+                name: _mean(own, name)
+                for name in (
+                    "evidence_first",
+                    "evidence_found",
+                    "evidence_used",
+                    "searches",
+                    "attempts",
+                    "requests",
+                    "tokens",
+                )
+            },
+        }
+    for config, other in COMPARED:
+        if config not in configs or other not in configs:
+            continue
+        pairs = [(found[config], found[other]) for found in complete]
+        strata = [
+            group
+            for kind in (True, False)
+            if (group := [p for p in pairs if (p[0]["kind"] == "unanswerable") == kind])
+        ]
+        entry = {}
+        for name in SCORES:
+            value = _gain(name, pairs)
+            found_interval = interval_of(partial(_gain, name), strata)
+            entry[name] = {
+                "difference": None if value is None else round(value, 4),
+                "interval_95": found_interval and [round(b, 4) for b in found_interval],
+            }
+        summary["differences"][f"{config} - {other}"] = entry
+    if "self_correcting" in configs:
+        corrected = [
+            row["evidence_found"] - row["evidence_first"]
+            for found in complete
+            if (row := found["self_correcting"])["evidence_first"] is not None
+        ]
+        if corrected:
+            summary["evidence_by_corrective_search"] = {
+                "questions": len(corrected),
+                "difference": round(fmean(corrected), 4),
+                "interval_95": [round(bound, 4) for bound in interval(corrected)],
+            }
+    return summary
+
+
+def tell(row: Row) -> None:
+    if "error" in row:
+        found = f"ERROR {row['error']}"
+    else:
+        result = "right" if row["right"] else "refused" if row["refused"] else "wrong"
+        found = (
+            f"{result:<7} evidence {text(row['evidence_first'])} -> "
+            f"{text(row['evidence_found'])}, {row['requests']} requests, {row['tokens']} tokens"
+        )
+    print(f"  {row['id']} {row['kind']:<12} {row['config']:<15} {found}", flush=True)
+
+
+def show(report: dict[str, Any]) -> None:
+    print(
+        f"{report['dataset']['title']}: {report['questions']} of {report['planned_questions']} "
+        f"questions, {report.get('unanswerable', 0)} unanswerable"
+    )
+    head = ("overall", "coverage", "of given", "refusals", "ev. 1st", "ev. all", "requests")
+    print(f"{'config':<16} " + " ".join(f"{name:>8}" for name in head))
+    names = (*SCORES, "evidence_first", "evidence_found", "requests")
+    for config, row in report["configs"].items():
+        print(f"{config:<16} " + " ".join(f"{text(row[name]):>8}" for name in names))
+    for name, entry in report["differences"].items():
+        print(f"{name}: " + ", ".join(f"{s} {difference(entry[s])}" for s in SCORES))
+    if found := report.get("evidence_by_corrective_search"):
+        print(f"evidence found by the corrective search: {difference(found)}")
+
+
+# --- retrieval alone -----------------------------------------------------------------------
+def retrieval_report(container: Container, questions: list[Question], top_k: int) -> dict[str, Any]:
+    """Evidence recall of the first search. Without a model, so on as many as you like."""
+    questions = [question for question in questions if question.answerable]
+    recall: dict[str, list[float]] = {}
+    for mode in ("dense", "hybrid"):
+        retriever = build_retriever(
+            container.settings, container.embedder, container.store, mode, container.reranker
+        )
+        recall[mode] = [
+            evidence_recall(retriever.retrieve(q.question, top_k), q) or 0.0 for q in questions
+        ]
+    deltas = [h - d for d, h in zip(recall["dense"], recall["hybrid"], strict=True)]
+    return {
+        "questions": len(questions),
+        "chunks": len(container.store),
+        **{f"{mode}_evidence_recall": round(fmean(values), 4) for mode, values in recall.items()},
+        "all_evidence_found_by_hybrid": share(
+            sum(value == 1 for value in recall["hybrid"]), len(questions)
+        ),
+        "hybrid_minus_dense": {
+            "difference": round(fmean(deltas), 4),
+            "interval_95": [round(bound, 4) for bound in interval(deltas)],
+        },
+    }
+
+
+def show_retrieval(report: dict[str, Any]) -> None:
+    print(
+        f"{report['dataset']['title']}: evidence recall at {report['top_k']} on "
+        f"{report['questions']} answerable questions, {report['chunks']} chunks\n"
+        f"dense {text(report['dense_evidence_recall'], '.3f')}, "
+        f"hybrid {text(report['hybrid_evidence_recall'], '.3f')} "
+        f"(all of it: {text(report['all_evidence_found_by_hybrid'], '.3f')}), "
+        f"hybrid - dense {difference(report['hybrid_minus_dense'])}"
+    )
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
+    parser.add_argument("dataset", choices=sorted(QUESTION_SETS))
+    parser.add_argument("--data", type=Path, required=True, help="directory of eval_data.py")
+    parser.add_argument("--questions", type=int, default=40)
+    parser.add_argument("--configs", default=",".join(CONFIGS))
+    parser.add_argument(
+        "--retrieval-only", action="store_true", help="no model calls: evidence recall only"
+    )
+    add_run_options(parser)
+    args = parser.parse_args()
+    configs = args.configs.split(",")
+    if not set(configs) <= set(CONFIGS):
+        parser.error(f"--configs must be a subset of {','.join(CONFIGS)}")
+
+    settings = run_settings(index_dir=args.state / f"index-{args.dataset}")
+    questions = QUESTION_SETS[args.dataset](args.data, args.questions, args.seed)
+    models = {settings.generator_model, settings.guardrail_model, settings.evaluator_model}
+    client = open_client(args, settings, models, args.dataset)
+    container = open_container(settings, client, questions.documents)
+    about = {"dataset": DATASETS[args.dataset].about(), "seed": args.seed}
+    if args.retrieval_only:
+        report = {
+            **about,
+            "top_k": settings.top_k,
+            "embedding_model": settings.embedding_model,
+            "stopped": None,
+            **retrieval_report(container, questions.questions, settings.top_k),
+        }
+        path = args.output or REPORTS / f"{args.dataset}-retrieval.json"
+        return finish(report, path, show_retrieval)
+
+    assert container.pipeline is not None and container.agent is not None
+    setup = {"benchmark": args.dataset, **about, **answer_setup(container, settings.top_k)}
+    checkpoint = Checkpoint(
+        args.checkpoint or RUNS / f"{args.dataset}.jsonl", setup, ("id", "config")
+    )
+    with asking_through(client, container.pipeline, container.agent):
+        progress = work_through(
+            (
+                (
+                    {"id": question.id, "kind": question.kind, "config": config},
+                    partial(measure, container, question, config, settings.top_k),
+                )
+                for question in questions.questions
+                for config in configs
+            ),
+            checkpoint,
+            tell,
+        )
+    report = {
+        **setup,
+        "planned_questions": len(questions.questions),
+        "stopped": progress.stopped,
+        **summarize(progress.rows, configs),
+    }
+    return finish(report, args.output or REPORTS / f"{args.dataset}.json", show)
+
+
+if __name__ == "__main__":
+    sys.exit(guarded(main))

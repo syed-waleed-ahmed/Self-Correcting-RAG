@@ -59,6 +59,22 @@ class ClientQuotaExceededError(ScragError):
     retry_after = 3600
 
 
+class ClientSessionQuotaExceededError(ClientQuotaExceededError):
+    code = "client_session_quota_exceeded"
+    public_message = (
+        "You've started as many sessions as the demo allows in one day. Questions about the "
+        "sample documents still work without one; the limit resets at midnight UTC."
+    )
+
+
+class ClientUploadQuotaExceededError(ClientQuotaExceededError):
+    code = "client_upload_quota_exceeded"
+    public_message = (
+        "You've uploaded as many documents as the demo allows in one day. Your documents "
+        "stay available until your session ends; the limit resets at midnight UTC."
+    )
+
+
 class ForbiddenError(ScragError):
     code = "forbidden"
     http_status = 403
@@ -215,7 +231,7 @@ class LLMNotConfiguredError(ScragError):
 
 
 class LLMError(ScragError, RuntimeError):
-    """An LLM request ultimately failed (after the SDK's own retries)."""
+    """An LLM request ultimately failed (after the client's own retries)."""
 
     code = "llm_error"
     http_status = 502
@@ -234,3 +250,26 @@ class LLMRateLimitError(LLMError):
     code = "llm_rate_limited"
     http_status = 503
     public_message = "The language model provider is rate limiting requests. Please retry later."
+
+
+class LLMEmptyReplyError(LLMError):
+    """The model returned no answer text (e.g. its reasoning used up the token limit)."""
+
+    code = "llm_empty_reply"
+    public_message = "The language model returned an empty answer. Please retry."
+
+
+class RunTimeoutError(LLMError):
+    """The run used up its time (an LLMError: what is finished by then is kept)."""
+
+    code = "run_timeout"
+    http_status = 504
+    public_message = "The answer took too long. Please retry."
+
+
+class RunCancelledError(ScragError):
+    """The client stopped waiting for the run."""
+
+    code = "run_cancelled"
+    http_status = 499  # nginx's "client closed request"; nobody is left to read it
+    public_message = "The run was stopped."

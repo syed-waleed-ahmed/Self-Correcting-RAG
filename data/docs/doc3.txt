@@ -1,7 +1,11 @@
 The evaluator agent judges whether a generated answer is factually supported by
-the retrieved context. It returns a score between 0.0 and 1.0 together with a
-short explanation. When the score falls below a configured threshold, the
-pipeline triggers self-correction: it feeds the low-scoring answer back to the
-generator and asks for an improved, better-grounded response. The loop runs for
-a bounded number of attempts and always keeps the highest-scoring answer, so
-self-correction can never return a worse answer than one already produced.
+the retrieved context. It lists the claims that the answer makes and names the
+passages that support each one. It returns these claims, a score between 0.0 and
+1.0, which is the share of supported claims, and a short explanation. When a
+claim has no support, the pipeline triggers self-correction, even if the score is
+high enough to pass: it sends the answer and the explanation back to the
+generator and asks for a better-grounded answer. When the answer leaves out
+something that the question asks for, the pipeline first searches the documents
+again. The loop runs for a bounded number of attempts and always keeps the
+highest-scoring answer, so self-correction can never return a worse answer than
+one already produced.

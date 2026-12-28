@@ -7,25 +7,33 @@ unversioned paths. Session, upload and history routes live in
 
 from __future__ import annotations
 
+import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request, Response
 from fastapi.responses import StreamingResponse
+from pydantic import Field
 
 from .. import __version__
+from ..agents.rewriter import MAX_TURNS
 from ..container import Container
+from ..demo import CachedAnswer
 from ..errors import (
     DatabaseUnavailableError,
     ForbiddenError,
     IndexEmptyError,
     LLMNotConfiguredError,
+    NotFoundError,
     PersistenceDisabledError,
     QueryTooLongError,
+    RunCancelledError,
     ScragError,
     SessionRequiredError,
 )
+from ..loaders import LoaderError, extract_text
 from ..logging_config import get_logger
 from ..models import (
     AgentRunRequest,
@@ -39,6 +47,8 @@ from ..models import (
     QueryRequest,
     QueryResponse,
     RetrievedChunk,
+    SampleContent,
+    SampleRecord,
     Scope,
     SearchRequest,
     SearchResponse,
@@ -46,8 +56,10 @@ from ..models import (
 )
 from ..observability import metrics
 from ..orchestration import AgentRunResult, ToolRegistry, calculator_tool, document_search_tool
+from ..reranker import without_reranking
 from ..retriever import SupportsRetrieve
-from ..usage import estimate_cost
+from ..run_control import control_run, current_run
+from ..usage import UsageLedger, estimate_cost, track_usage
 from .deps import (
     client_key,
     get_container,
@@ -66,12 +78,33 @@ if TYPE_CHECKING:
 logger = get_logger(__name__)
 router = APIRouter()
 
+
+class AgentRunResponse(AgentRunResult):
+    standalone_question: str | None = Field(
+        default=None, description="What a follow-up was understood as; the agent worked on this."
+    )
+    conversation_id: UUID | None = None
+    history_saved: bool | None = Field(
+        default=None, description="Session requests: whether the turn was saved."
+    )
+
+
 _ERRORS: dict[int | str, dict[str, Any]] = {
     status: {"model": ErrorResponse} for status in (400, 401, 403, 404, 409, 429, 500, 502, 503)
 }
 
 # Fields of a QueryResponse that describe one delivery, not the answer itself.
-DELIVERY_FIELDS = {"cached", "cached_at", "cache_source", "conversation_id", "history_saved"}
+DELIVERY_FIELDS = {
+    "cached",
+    "cached_at",
+    "cache_source",
+    "conversation_id",
+    "history_saved",
+    "standalone_question",
+}
+# Verdicts worth repeating to the next visitor. After an outage of the evaluator, or a poor
+# answer, asking again should give another chance.
+_CACHED_STATUSES = {"passed", "abstained"}
 
 
 def _demo_limits(request: Request, query: str) -> None:
@@ -97,20 +130,20 @@ def _charge(c: Container, client: str | None, units: int) -> Callable[[], None]:
     """
     quota = c.client_quota if client is not None else None
     if quota is not None and client is not None:
-        quota.consume(client, units)
+        quota_day = quota.consume(client, units)
     if c.budget is not None:
         try:
-            c.budget.consume(units)
+            budget_day = c.budget.consume(units)
         except ScragError:
             if quota is not None and client is not None:
-                quota.refund(client, units)
+                quota.refund(client, units, day=quota_day)
             raise
 
     def refund() -> None:
         if quota is not None and client is not None:
-            quota.refund(client, units)
+            quota.refund(client, units, day=quota_day)
         if c.budget is not None:
-            c.budget.refund(units)
+            c.budget.refund(units, day=budget_day)
 
     return refund
 
@@ -127,6 +160,7 @@ def _chunk_view(rc: RetrievedChunk) -> ChunkView:
         score=rc.score,
         fusion_score=rc.fusion_score,
         keyword_score=rc.keyword_score,
+        rerank_score=rc.rerank_score,
         guardrail_score=rc.guardrail_score,
     )
 
@@ -152,6 +186,9 @@ def to_query_response(result: PipelineResult, prices: dict[str, dict[str, float]
         best_attempt=result.best_attempt,
         attempt_history=result.attempt_history,
         used_chunks=[_chunk_view(rc) for rc in result.used_chunks],
+        rejected_chunks=[_chunk_view(rc) for rc in result.rejected_chunks],
+        searches=result.searches,
+        guardrail_failed=result.guardrail_failed,
         usage=_usage(result.usage, prices),
         timings_ms=result.timings_ms or None,
     )
@@ -193,41 +230,57 @@ def _resolve_retriever(
     samples: SupportsRetrieve | None = None
     if scope == "all":
         c.refresh_index()
-        samples = c.retriever
-    return c.persistence.retriever(session.id, samples=samples)
+        samples = without_reranking(c.retriever)
+    return c.reranked(c.persistence.retriever(session.id, samples=samples))
 
 
 def _record_turn(
     c: Container, session: SessionRecord, body: QueryRequest, response: QueryResponse
 ) -> QueryResponse:
     """Save the question and answer to the session's history (best effort)."""
-    assert c.persistence is not None
     metadata = {
+        "kind": "query",
         "scope": response.scope,
         "evaluation_status": response.evaluation_status,
         "evaluation_score": response.evaluation_score,
         "attempts": response.attempts,
         "cached": response.cached,
         "sources": sorted({chunk.source for chunk in response.used_chunks}),
+        # Everything else, so that a reopened conversation shows its evidence again.
+        "response": response.model_dump(
+            mode="json", exclude={"query", "answer", "conversation_id", "history_saved"}
+        ),
     }
-    try:
-        conversation_id = c.persistence.conversations.append_turn(
-            session.id, body.conversation_id, body.query, response.answer, metadata
-        )
-    except ScragError as exc:  # the answer is already paid for: still return it
-        logger.warning("Could not save conversation turn: %s", exc)
-        return response.model_copy(
-            update={"conversation_id": body.conversation_id, "history_saved": False}
-        )
     return response.model_copy(
-        update={"conversation_id": conversation_id, "history_saved": conversation_id is not None}
+        update=_save_turn(c, session, body.conversation_id, body.query, response.answer, metadata)
     )
 
 
+def _save_turn(
+    c: Container,
+    session: SessionRecord,
+    conversation_id: UUID | None,
+    question: str,
+    answer: str,
+    metadata: dict[str, Any],
+) -> dict[str, Any]:
+    """Save a turn, and return what the response says about that."""
+    assert c.persistence is not None
+    try:
+        saved = c.persistence.conversations.append_turn(
+            session.id, conversation_id, question, answer, metadata
+        )
+    except ScragError as exc:  # the answer is already paid for: still return it
+        logger.warning("Could not save conversation turn: %s", exc)
+        return {"conversation_id": conversation_id, "history_saved": False}
+    return {"conversation_id": saved, "history_saved": saved is not None}
+
+
 @router.get("/health", response_model=HealthResponse, tags=["ops"])
-def health(request: Request) -> HealthResponse:
+async def health(request: Request) -> HealthResponse:
     # Liveness only: deliberately no index reload, database query or other I/O
-    # here, so a slow dependency can never fail a container health check.
+    # here, so a slow dependency can never fail a container health check. Async,
+    # so that it needs none of the pool's threads, which slow requests can use up.
     c = get_container(request)
     return HealthResponse(
         status="ok",
@@ -321,6 +374,7 @@ class _QueryPlan:
     top_k: int
     fingerprint: str | None
     client: str | None = None  # whose daily share a live run is charged to
+    turns: list[tuple[str, str]] = field(default_factory=list)  # what a follow-up refers to
 
 
 def _prepare_query(request: Request, body: QueryRequest) -> _QueryPlan:
@@ -331,10 +385,6 @@ def _prepare_query(request: Request, body: QueryRequest) -> _QueryPlan:
     _demo_limits(request, body.query.strip())
     session, history_degraded = _session_for(request, body.scope)
     retriever = _resolve_retriever(request, body.scope, session)
-    if body.conversation_id is not None and not history_degraded:
-        if session is None or c.persistence is None:
-            raise SessionRequiredError("conversation_id needs a session")
-        c.persistence.conversations.ensure(session.id, body.conversation_id)
     return _QueryPlan(
         body=body,
         session=session,
@@ -344,57 +394,119 @@ def _prepare_query(request: Request, body: QueryRequest) -> _QueryPlan:
         # Cached answers exist only for the shared sample corpus.
         fingerprint=c.corpus_fingerprint() if body.scope == "samples" else None,
         client=_quota_client(request),
+        turns=_earlier_turns(c, body, session, history_degraded),
+    )
+
+
+def _earlier_turns(
+    c: Container,
+    body: QueryRequest | AgentRunRequest,
+    session: SessionRecord | None,
+    history_degraded: bool,
+) -> list[tuple[str, str]]:
+    """What a follow-up refers to: the saved conversation, or else what the client sent."""
+    if body.conversation_id is None or history_degraded:
+        return [(turn.question, turn.answer) for turn in body.history]
+    if session is None or c.persistence is None:
+        raise SessionRequiredError("conversation_id needs a session")
+    return c.persistence.conversations.recent_turns(
+        session.id, body.conversation_id, limit=MAX_TURNS
     )
 
 
 def _answer(c: Container, plan: _QueryPlan, emit: Emit | None = None) -> QueryResponse:
     """Serve a cached answer or run the pipeline, then record the turn."""
-    assert c.pipeline is not None
     body = plan.body
-    response: QueryResponse | None = None
-    if plan.fingerprint is not None and body.use_cache:
-        hit = c.answers.get(body.query, plan.top_k, plan.fingerprint)
-        metrics.CACHE_LOOKUPS.labels("miss" if hit is None else f"hit_{hit.source}").inc()
-        if hit is not None:
-            response = QueryResponse(
-                **{**hit.response, "query": body.query},
-                cached=True,
-                cached_at=hit.cached_at,
-                cache_source=hit.source,
-            )
-            if emit is not None:
-                emit({"stage": "cache", "status": "hit", "source": hit.source})
-
+    notify: Emit = emit or (lambda event: None)
+    hit = _cached(c, plan, body.query, samples_only=bool(plan.turns))
+    response = None if hit is None else _deliver(hit, body.query, notify)
     if response is None:
         refund = _charge(c, plan.client, 1)
         try:
-            result = c.pipeline.run(
-                body.query, top_k=plan.top_k, retriever=plan.retriever, on_event=emit
-            )
+            response = _run_live(c, plan, notify)
+        except RunCancelledError:
+            raise  # stopped by the visitor: what it used is used
         except Exception:
             # The visitor got no answer (e.g. the provider was down or rate limited
             # us), so the run doesn't count against the daily budget.
             refund()
             raise
-        if result.attempts == 0:
-            refund()  # nothing was retrieved, so no LLM call was made
-        response = to_query_response(result, c.settings.llm_prices).model_copy(
-            update={"scope": body.scope}
-        )
-        if plan.fingerprint is not None:
-            c.answers.put(
-                body.query,
-                plan.top_k,
-                plan.fingerprint,
-                response.model_dump(exclude=DELIVERY_FIELDS),
-            )
+        if response.evaluation_status == "skipped":
+            refund()  # nothing was retrieved, so there was nothing to ask an LLM
 
     if plan.session is not None:
+        _stop_if_cancelled()
         response = _record_turn(c, plan.session, body, response)
     elif plan.history_degraded:
         response = response.model_copy(
             update={"conversation_id": body.conversation_id, "history_saved": False}
         )
+    return response
+
+
+def _stop_if_cancelled() -> None:
+    """A visitor who stopped a run during its last call must not find it in the history."""
+    if (run := current_run()) is not None:
+        run.check()
+
+
+def _cached(
+    c: Container, plan: _QueryPlan, question: str, *, samples_only: bool = False
+) -> CachedAnswer | None:
+    if plan.fingerprint is None or not plan.body.use_cache:
+        return None
+    hit = c.answers.get(question, plan.top_k, plan.fingerprint, samples_only=samples_only)
+    metrics.CACHE_LOOKUPS.labels("miss" if hit is None else f"hit_{hit.source}").inc()
+    return hit
+
+
+def _deliver(hit: CachedAnswer, query: str, notify: Emit) -> QueryResponse:
+    notify({"stage": "cache", "status": "hit", "source": hit.source})
+    return QueryResponse(
+        **{**hit.response, "query": query},
+        cached=True,
+        cached_at=hit.cached_at,
+        cache_source=hit.source,
+    )
+
+
+def _run_live(c: Container, plan: _QueryPlan, notify: Emit) -> QueryResponse:
+    """Run the pipeline, for a follow-up on the question it stands for."""
+    assert c.pipeline is not None and c.rewriter is not None
+    body, question, rewrite_ms = plan.body, plan.body.query, None
+    ledger = UsageLedger()
+    with control_run(c.settings.query_timeout_s), track_usage(ledger):
+        if plan.turns:
+            start = time.perf_counter()
+            question = c.rewriter.rewrite(body.query, plan.turns)
+            rewrite_ms = round((time.perf_counter() - start) * 1000, 1)
+            notify({"stage": "rewrite", "status": "done", "query": question, "ms": rewrite_ms})
+            if (hit := _cached(c, plan, question)) is not None:
+                return _deliver(hit, body.query, notify).model_copy(
+                    update={"standalone_question": question}
+                )
+        result = c.pipeline.run(
+            question, top_k=plan.top_k, retriever=plan.retriever, on_event=notify
+        )
+    timings = result.timings_ms
+    if rewrite_ms is not None:
+        timings = {
+            "rewrite": rewrite_ms,
+            **timings,
+            "total": round(timings["total"] + rewrite_ms, 1),
+        }
+    result = result.model_copy(
+        update={"query": body.query, "usage": ledger.summary(), "timings_ms": timings}
+    )
+    response = to_query_response(result, c.settings.llm_prices).model_copy(
+        update={"scope": body.scope}
+    )
+    if plan.fingerprint is not None and response.evaluation_status in _CACHED_STATUSES:
+        c.answers.put(
+            question, plan.top_k, plan.fingerprint, response.model_dump(exclude=DELIVERY_FIELDS)
+        )
+    if question != body.query:
+        response = response.model_copy(update={"standalone_question": question})
     return response
 
 
@@ -423,6 +535,49 @@ def query_stream(request: Request, body: QueryRequest) -> StreamingResponse:
     return sse_response(lambda emit: _answer(c, plan, emit).model_dump(mode="json"))
 
 
+# --- sample documents -----------------------------------------------------------------
+@router.get(
+    "/samples",
+    response_model=list[SampleRecord],
+    tags=["rag"],
+    dependencies=[Depends(require_auth_unless_demo)],
+    responses=_ERRORS,
+)
+def list_samples(request: Request) -> list[SampleRecord]:
+    """The documents that every visitor can ask about (scope ``samples``)."""
+    return [SampleRecord(name=name) for name in sorted(_sample_names(get_container(request)))]
+
+
+@router.get(
+    "/samples/{name:path}",
+    response_model=SampleContent,
+    tags=["rag"],
+    dependencies=[Depends(require_auth_unless_demo)],
+    responses=_ERRORS,
+)
+def get_sample(request: Request, name: str) -> SampleContent:
+    """The text of one of them, to show a cited passage in its place."""
+    c = get_container(request)
+    # Only what was indexed: the name comes from the visitor and becomes a path.
+    if name not in _sample_names(c):
+        raise NotFoundError(f"no sample document {name!r}")
+    try:
+        text = extract_text(
+            c.settings.docs_dir / name,
+            max_bytes=c.settings.max_document_bytes,
+            max_pdf_pages=c.settings.max_pdf_pages,
+        )
+    except (LoaderError, OSError) as exc:  # removed or damaged since it was indexed
+        raise NotFoundError(f"sample document {name!r} is unreadable: {exc}") from exc
+    return SampleContent(name=name, content=text)
+
+
+def _sample_names(c: Container) -> set[str]:
+    _, _, chunks = c.store.versioned_snapshot()
+    return {chunk.source for chunk in chunks}
+
+
+# --- agent ----------------------------------------------------------------------------
 @router.get("/agent/tools", tags=["agent"])
 def agent_tools(request: Request) -> list[dict[str, Any]]:
     """The tool catalog: names, descriptions, permission levels and input schemas."""
@@ -431,7 +586,10 @@ def agent_tools(request: Request) -> list[dict[str, Any]]:
 
 @dataclass
 class _AgentPlan:
-    task: str
+    body: AgentRunRequest
+    session: SessionRecord | None
+    history_degraded: bool
+    turns: list[tuple[str, str]]
     approved: frozenset[str]
     registry: ToolRegistry | None
     client: str | None = None
@@ -443,7 +601,7 @@ def _prepare_agent(request: Request, body: AgentRunRequest) -> _AgentPlan:
         raise LLMNotConfiguredError()
     task = body.task.strip()
     _demo_limits(request, task)
-    session, _ = _session_for(request, body.scope)
+    session, history_degraded = _session_for(request, body.scope)
     retriever = _resolve_retriever(request, body.scope, session)  # refreshes the index
     # On the public demo only the operator may approve sensitive tools.
     approved = frozenset(body.approved_tools)
@@ -456,36 +614,74 @@ def _prepare_agent(request: Request, body: AgentRunRequest) -> _AgentPlan:
         registry.register(document_search_tool(retriever.retrieve))
         registry.register(calculator_tool())
     return _AgentPlan(
-        task=task, approved=approved, registry=registry, client=_quota_client(request)
+        body=body,
+        session=session,
+        history_degraded=history_degraded,
+        turns=_earlier_turns(c, body, session, history_degraded),
+        approved=approved,
+        registry=registry,
+        client=_quota_client(request),
     )
 
 
-def _run_agent(c: Container, plan: _AgentPlan, emit: Emit | None = None) -> AgentRunResult:
-    assert c.agent is not None
+def _run_agent(c: Container, plan: _AgentPlan, emit: Emit | None = None) -> AgentRunResponse:
+    assert c.agent is not None and c.rewriter is not None
+    task = plan.body.task.strip()
+    ledger = UsageLedger()
     refund = _charge(c, plan.client, c.settings.agent_budget_cost)
     try:
-        result = c.agent.run(
-            plan.task, approved=plan.approved, registry=plan.registry, on_event=emit
-        )
+        with control_run(c.settings.agent_timeout_s), track_usage(ledger):
+            standalone = c.rewriter.rewrite(task, plan.turns)
+            if standalone != task and emit is not None:
+                emit({"stage": "rewrite", "status": "done", "query": standalone})
+            result = c.agent.run(
+                standalone, approved=plan.approved, registry=plan.registry, on_event=emit
+            )
+    except RunCancelledError:
+        raise
     except Exception:
         refund()
         raise
-    if result.status != "completed":
-        refund()  # nothing was answered (approval pending or failure)
-    result.usage["estimated_cost_usd"] = estimate_cost(
-        result.usage.get("by_model", {}), c.settings.llm_prices
+    if result.status == "failed":
+        refund()  # nothing was answered; a plan that waits for approval was still made
+    usage: dict[str, Any] = {**result.usage, **ledger.summary()}
+    usage["estimated_cost_usd"] = estimate_cost(usage["by_model"], c.settings.llm_prices)
+    response = AgentRunResponse(
+        **result.model_dump(exclude={"task", "usage"}),
+        task=task,
+        usage=usage,
+        standalone_question=standalone if standalone != task else None,
     )
-    return result
+    if plan.session is not None and response.answer:
+        _stop_if_cancelled()
+        metadata = {
+            "kind": "agent",
+            "scope": plan.body.scope,
+            "agent": response.model_dump(
+                mode="json", exclude={"task", "answer", "conversation_id", "history_saved"}
+            ),
+        }
+        saved = _save_turn(
+            c, plan.session, plan.body.conversation_id, task, response.answer, metadata
+        )
+    elif plan.history_degraded or plan.session is not None:
+        saved = {
+            "conversation_id": plan.body.conversation_id,
+            "history_saved": False if plan.history_degraded else None,
+        }
+    else:
+        return response
+    return response.model_copy(update=saved)
 
 
 @router.post(
     "/agent/run",
-    response_model=AgentRunResult,
+    response_model=AgentRunResponse,
     tags=["agent"],
     dependencies=[Depends(require_auth_unless_demo)],
     responses=_ERRORS,
 )
-def agent_run(request: Request, body: AgentRunRequest) -> AgentRunResult:
+def agent_run(request: Request, body: AgentRunRequest) -> AgentRunResponse:
     """Plan -> run tools -> write -> verify, within hard step/LLM/time limits."""
     return _run_agent(get_container(request), _prepare_agent(request, body))
 

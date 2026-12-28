@@ -19,15 +19,19 @@ import numpy as np
 
 from ..errors import NotFoundError, SessionQuotaExceededError, StorageFullError
 from ..sparse import split_words
-from .database import Database
+from .database import Database, retry_conflicts
 from .jobs import JobQueue
-from .records import DocumentRecord
+from .records import DocumentContent, DocumentRecord
 
 INGEST_JOB = "ingest_document"
 _DOC_COLUMNS = (
     "id, filename, content_hash, size_bytes, status, error, chunk_count, created_at, updated_at"
 )
 _MAX_QUERY_TERMS = 32
+_MAX_IDENTIFIERS = 8
+# What each identifier of the question adds to the rank of a chunk that contains it.
+# ts_rank_cd gives 0.1 per matching word, so this outweighs a few common words.
+_IDENTIFIER_RANK = 1.0
 
 
 def vector_literal(vector: Sequence[float] | np.ndarray) -> str:
@@ -48,10 +52,38 @@ def keyword_query(text: str) -> str | None:
     It also keeps text without spaces between words (Chinese, Japanese, Thai) in one
     piece up to the next punctuation mark: such a term matches only the same piece.
     """
-    spellings = [text, unicodedata.normalize("NFC", text), unicodedata.normalize("NFD", text)]
-    words = [word for spelling in spellings for word in split_words(spelling)]
+    words = _words(text)
     terms = list(dict.fromkeys(part for word in words for part in re.split(r"[._-]", word)))
     return " | ".join(terms[:_MAX_QUERY_TERMS]) or None
+
+
+def identifier_patterns(text: str) -> list[str]:
+    """Regular expressions for the file names, versions, dates and setting names in ``text``.
+
+    Postgres stores ``config.py``, ``0.7.6`` and ``src/scrag/config.py`` as one word each. A
+    ``tsquery`` with their parts doesn't match those, and one with ``config.py`` doesn't match
+    the path, so the text of the chunks is searched for them instead. Plain words with a
+    hyphen ("well-known") and abbreviations ("e.g.") are left to :func:`keyword_query`.
+
+    A word consists of letters, digits, their marks and ``._-``: only the dot needs escaping.
+    """
+    patterns: dict[str, None] = {}
+    for word in _words(text):
+        parts = re.split(r"[._-]", word)
+        if (
+            len(parts) > 1
+            and re.search(r"[._\d]", word)
+            and any(len(part) > 1 or part.isdigit() for part in parts)
+        ):
+            bare = re.sub(r"^v(?=\d)", "", word)  # "v0.7.6" and "0.7.6" are the same version
+            patterns[r"\mv?" + bare.replace(".", r"\.") + r"\M"] = None
+    return list(patterns)[:_MAX_IDENTIFIERS]
+
+
+def _words(text: str) -> list[str]:
+    """The words of ``text`` as typed, then in both spellings of letters with an accent."""
+    spellings = [text, unicodedata.normalize("NFC", text), unicodedata.normalize("NFD", text)]
+    return [word for spelling in spellings for word in split_words(spelling)]
 
 
 @dataclass(frozen=True)
@@ -79,6 +111,7 @@ class DocumentStore:
         self.max_total = max_total
 
     # --- visitor-facing -------------------------------------------------------------
+    @retry_conflicts
     def create(
         self,
         session_id: uuid.UUID,
@@ -92,11 +125,16 @@ class DocumentStore:
 
         Returns ``(document, job_id)``. Uploading the same content twice in a
         session returns the existing document and ``job_id=None``, unless its
-        ingestion had failed: then it is tried again.
+        ingestion had failed: then it is tried again. Raises :class:`NotFoundError`
+        if the session was deleted in the meantime.
         """
         with self.db.connection() as conn:
             # Serialize uploads per session so the quota check can't be raced.
-            conn.execute("SELECT 1 FROM scrag.sessions WHERE id = %s FOR UPDATE", (session_id,))
+            session = conn.execute(
+                "SELECT 1 FROM scrag.sessions WHERE id = %s FOR UPDATE", (session_id,)
+            ).fetchone()
+            if session is None:  # deleted while the file was being read
+                raise NotFoundError("the session no longer exists")
             existing = conn.execute(
                 f"SELECT {_DOC_COLUMNS} FROM scrag.documents"
                 " WHERE session_id = %s AND content_hash = %s",
@@ -159,6 +197,19 @@ class DocumentStore:
             raise NotFoundError("document not found in this session")
         return DocumentRecord(**row)
 
+    def content(self, session_id: uuid.UUID, document_id: uuid.UUID) -> DocumentContent:
+        """The document's whole text, which its chunks are contiguous pieces of."""
+        with self.db.connection() as conn:
+            row = conn.execute(
+                "SELECT id, filename, content FROM scrag.documents"
+                " WHERE id = %s AND session_id = %s",
+                (document_id, session_id),
+            ).fetchone()
+        if row is None:
+            raise NotFoundError("document not found in this session")
+        return DocumentContent(**row)
+
+    @retry_conflicts
     def delete(self, session_id: uuid.UUID, document_id: uuid.UUID) -> None:
         with self.db.connection() as conn:
             cur = conn.execute(
@@ -179,6 +230,7 @@ class DocumentStore:
             ).fetchone()
         return (row["session_id"], row["content"]) if row else None
 
+    @retry_conflicts
     def store_chunks(
         self,
         document_id: uuid.UUID,
@@ -194,10 +246,18 @@ class DocumentStore:
         if len(texts) != len(vectors):
             raise ValueError("texts and vectors must have the same length")
         with self.db.connection() as conn:
+            # The session's row first, like every other writer. The chunks refer to it, so
+            # their INSERT locks it anyway: after the document, that could deadlock with the
+            # deletion of the session.
+            session = conn.execute(
+                "SELECT s.id FROM scrag.sessions s JOIN scrag.documents d ON d.session_id = s.id"
+                " WHERE d.id = %s FOR KEY SHARE OF s",
+                (document_id,),
+            ).fetchone()
             doc = conn.execute(
                 "SELECT session_id FROM scrag.documents WHERE id = %s FOR UPDATE", (document_id,)
             ).fetchone()
-            if doc is None:
+            if session is None or doc is None:
                 return None
             conn.execute("DELETE FROM scrag.chunks WHERE document_id = %s", (document_id,))
             with conn.cursor() as cur:
@@ -224,13 +284,18 @@ class DocumentStore:
             )
         return len(texts)
 
-    def mark_failed(self, document_id: uuid.UUID, code: str) -> None:
-        with self.db.connection() as conn:
-            conn.execute(
-                "UPDATE scrag.documents SET status = 'failed', error = %s, updated_at = now()"
-                " WHERE id = %s",
-                (code[:64], document_id),
-            )
+    def mark_failed(self, document_id: uuid.UUID, code: str, *, conn: Any = None) -> None:
+        """Mark a document as failed, unless its chunks are already published. Pass ``conn``
+        to do it inside the caller's transaction."""
+        if conn is None:
+            with self.db.connection() as own:
+                self.mark_failed(document_id, code, conn=own)
+            return
+        conn.execute(
+            "UPDATE scrag.documents SET status = 'failed', error = %s, updated_at = now()"
+            " WHERE id = %s AND status <> 'ready'",
+            (code[:64], document_id),
+        )
 
     # --- search ------------------------------------------------------------------------
     def search_dense(
@@ -261,19 +326,29 @@ class DocumentStore:
         ]
 
     def search_keyword(self, session_id: uuid.UUID, query: str, k: int) -> list[ChunkHit]:
-        """Full-text matches (OR of query terms) ranked by ``ts_rank_cd``."""
+        """Full-text matches (OR of query terms) ranked by ``ts_rank_cd``, plus
+        :data:`_IDENTIFIER_RANK` for each identifier of the query that a chunk contains."""
         terms = keyword_query(query)
         if terms is None:
             return []
+        patterns = identifier_patterns(query)
         with self.db.connection() as conn:
             rows = conn.execute(
                 "SELECT c.id AS chunk_id, c.document_id, d.filename, c.position, c.text,"
-                " ts_rank_cd(c.tsv, q.query) AS score"
+                " ts_rank_cd(c.tsv, q.query) + %(r)s * (SELECT count(*)"
+                "   FROM unnest(%(i)s::text[]) AS i(pattern) WHERE c.text ~* i.pattern) AS score"
                 " FROM scrag.chunks c JOIN scrag.documents d ON d.id = c.document_id,"
                 " to_tsquery('english', %(t)s) AS q(query)"
                 " WHERE c.session_id = %(s)s AND d.session_id = %(s)s"
-                "   AND d.status = 'ready' AND c.tsv @@ q.query"
+                "   AND d.status = 'ready'"
+                "   AND (c.tsv @@ q.query OR c.text ~* ANY(%(i)s::text[]))"
                 " ORDER BY score DESC, c.id LIMIT %(k)s",
-                {"t": terms, "s": session_id, "k": k},
+                {
+                    "t": terms,
+                    "i": patterns,
+                    "r": _IDENTIFIER_RANK,
+                    "s": session_id,
+                    "k": k,
+                },
             ).fetchall()
         return [ChunkHit(**row) for row in rows]

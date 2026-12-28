@@ -7,10 +7,10 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from scrag.demo import AnswerCache, DailyBudget, RateLimiter, normalize_query
+from scrag.demo import AnswerCache, ClientQuota, DailyBudget, RateLimiter, normalize_query
 from scrag.errors import DemoBudgetExhaustedError, LLMError, RateLimitedError
 
-from .conftest import FakeChatClient, make_client, make_container
+from .conftest import ABSTAINS, FakeChatClient, make_client, make_container, verdict
 
 QUESTION = "what is a guardrail agent"
 
@@ -41,6 +41,18 @@ def test_daily_budget_exhausts_and_resets_next_utc_day():
     assert budget.status()["remaining"] == 1
     day[0] += timedelta(hours=2)
     assert budget.status()["remaining"] == 2
+
+
+def test_a_refund_after_midnight_does_not_credit_the_new_day():
+    now = [datetime(2026, 11, 10, 23, 59, tzinfo=timezone.utc)]
+    budget, quota = DailyBudget(3, now=lambda: now[0]), ClientQuota(3, now=lambda: now[0])
+    budget_day, quota_day = budget.consume(2), quota.consume("a", 2)
+    now[0] += timedelta(minutes=2)
+    budget.consume()
+    quota.consume("a")
+    budget.refund(2, day=budget_day)
+    quota.refund("a", 2, day=quota_day)
+    assert budget.status()["remaining"] == 2 and quota.remaining("a") == 2
 
 
 def test_answer_cache_ttl_lru_and_fingerprint():
@@ -265,3 +277,59 @@ def test_token_still_protects_everything_outside_demo_mode(settings, sample_chun
     with client:
         assert client.post("/api/v1/search", json={"query": "rag"}).status_code == 401
         assert client.post("/api/v1/query", json={"query": QUESTION}).status_code == 401
+
+
+# --- follow-ups and what is worth caching ----------------------------------------------------
+def _ask(client, query, **body):
+    response = client.post("/api/v1/query", json={"query": query, **body})
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def test_a_follow_up_is_answered_as_the_question_it_stands_for(settings, sample_chunks):
+    chat = FakeChatClient(rewriter="what is a guardrail agent")
+    client = make_client(make_container(settings, sample_chunks, chat))
+    history = [{"question": "what is an agent", "answer": "Something that acts."}]
+    with client:
+        body = _ask(client, "and the guardrail one?", history=history)
+        assert (body["query"], body["standalone_question"]) == (
+            "and the guardrail one?",
+            "what is a guardrail agent",
+        )
+        assert body["searches"][0]["query"] == "what is a guardrail agent"
+        assert "what is a guardrail agent" in chat.prompts_for("generator")[0]
+        assert "rewrite" in body["timings_ms"]
+        # The answer is cached for that question, not for the words of the follow-up.
+        direct = _ask(client, "What is a guardrail agent?")
+        assert direct["cached"] and direct["standalone_question"] is None
+        assert not _ask(client, "and the guardrail one?")["cached"]
+
+
+def test_a_follow_up_with_the_words_of_another_conversation_is_not_served_its_answer(
+    settings, sample_chunks
+):
+    chat = FakeChatClient(rewriter=["what is retrieval"], generator=["one", "two"])
+    client = make_client(make_container(settings, sample_chunks, chat))
+    with client:
+        assert _ask(client, "and the second?")["answer"] == "one"  # asked out of the blue
+        history = [{"question": "name two parts of rag", "answer": "Generation and retrieval."}]
+        assert _ask(client, "and the second?", history=history)["answer"] == "two"
+
+
+@pytest.mark.parametrize(
+    ("reply", "status", "again"),
+    [
+        (verdict(1.0), "passed", True),
+        (ABSTAINS, "abstained", True),
+        (LLMError("down"), "unavailable", False),
+        (verdict(0.4), "below_threshold", False),
+    ],
+)
+def test_only_a_checked_answer_is_kept_for_the_next_visitor(
+    settings, sample_chunks, reply, status, again
+):
+    chat = FakeChatClient(evaluator=reply)
+    client = make_client(make_container(settings, sample_chunks, chat))
+    with client:
+        assert _ask(client, "what is rag")["evaluation_status"] == status
+        assert _ask(client, "what is rag")["cached"] is again

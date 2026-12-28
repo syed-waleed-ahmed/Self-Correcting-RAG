@@ -10,8 +10,8 @@ import uuid
 from typing import Any
 
 from ..errors import NotFoundError
-from ..loaders import storable_text
-from .database import Database
+from ..loaders import storable_json, storable_text
+from .database import Database, retry_conflicts
 from .records import ConversationDetail, ConversationRecord, MessageRecord
 
 _TITLE_CHARS = 80
@@ -27,15 +27,26 @@ class ConversationStore:
         self.db = db
         self.max_messages = max_messages_per_session
 
-    def ensure(self, session_id: uuid.UUID, conversation_id: uuid.UUID) -> None:
-        """Raise :class:`NotFoundError` unless the conversation belongs to the session."""
+    def recent_turns(
+        self, session_id: uuid.UUID, conversation_id: uuid.UUID, *, limit: int
+    ) -> list[tuple[str, str]]:
+        """The last ``limit`` questions with their answers, oldest first. Raises
+        :class:`NotFoundError` unless the conversation belongs to the session."""
         with self.db.connection() as conn:
             row = conn.execute(
                 "SELECT 1 FROM scrag.conversations WHERE id = %s AND session_id = %s",
                 (conversation_id, session_id),
             ).fetchone()
-        if row is None:
-            raise NotFoundError("conversation not found in this session")
+            if row is None:
+                raise NotFoundError("conversation not found in this session")
+            rows = conn.execute(
+                "SELECT role, content FROM scrag.messages"
+                " WHERE conversation_id = %s AND session_id = %s ORDER BY id DESC LIMIT %s",
+                (conversation_id, session_id, 2 * limit),
+            ).fetchall()
+        # append_turn writes a question and its answer together, in this order.
+        texts = [row["content"] for row in reversed(rows)]
+        return list(zip(texts[::2], texts[1::2], strict=False))
 
     def for_session(self, session_id: uuid.UUID, *, limit: int = 50) -> list[ConversationRecord]:
         with self.db.connection() as conn:
@@ -54,20 +65,39 @@ class ConversationStore:
     ) -> ConversationDetail:
         with self.db.connection() as conn:
             head = conn.execute(
-                "SELECT id, title, created_at, updated_at FROM scrag.conversations"
-                " WHERE id = %s AND session_id = %s",
+                "SELECT c.id, c.title, c.created_at, c.updated_at,"
+                " (SELECT count(*) FROM scrag.messages m WHERE m.conversation_id = c.id)"
+                "   AS message_count"
+                " FROM scrag.conversations c WHERE c.id = %s AND c.session_id = %s",
                 (conversation_id, session_id),
             ).fetchone()
             if head is None:
                 raise NotFoundError("conversation not found in this session")
-            rows = conn.execute(
-                "SELECT id, role, content, metadata, created_at FROM scrag.messages"
-                " WHERE conversation_id = %s AND session_id = %s ORDER BY id LIMIT %s",
+            rows = conn.execute(  # the newest ones, oldest first
+                "SELECT * FROM (SELECT id, role, content, metadata, created_at"
+                " FROM scrag.messages WHERE conversation_id = %s AND session_id = %s"
+                " ORDER BY id DESC LIMIT %s) AS newest ORDER BY id",
                 (conversation_id, session_id, message_limit),
             ).fetchall()
-        messages = [MessageRecord(**row) for row in rows]
-        return ConversationDetail(**head, message_count=len(messages), messages=messages)
+        return ConversationDetail(**head, messages=[MessageRecord(**row) for row in rows])
 
+    def rename(
+        self, session_id: uuid.UUID, conversation_id: uuid.UUID, title: str
+    ) -> ConversationRecord:
+        """Set the title. The conversation keeps its place in the list."""
+        with self.db.connection() as conn:
+            row = conn.execute(
+                "UPDATE scrag.conversations c SET title = %s WHERE c.id = %s AND c.session_id = %s"
+                " RETURNING c.id, c.title, c.created_at, c.updated_at,"
+                " (SELECT count(*) FROM scrag.messages m WHERE m.conversation_id = c.id)"
+                "   AS message_count",
+                (" ".join(storable_text(title).split()), conversation_id, session_id),
+            ).fetchone()
+        if row is None:
+            raise NotFoundError("conversation not found in this session")
+        return ConversationRecord(**row)
+
+    @retry_conflicts
     def delete(self, session_id: uuid.UUID, conversation_id: uuid.UUID) -> None:
         with self.db.connection() as conn:
             cur = conn.execute(
@@ -77,6 +107,7 @@ class ConversationStore:
             if not cur.rowcount:
                 raise NotFoundError("conversation not found in this session")
 
+    @retry_conflicts
     def append_turn(
         self,
         session_id: uuid.UUID,
@@ -91,9 +122,14 @@ class ConversationStore:
         from psycopg.types.json import Jsonb
 
         question, answer = storable_text(question), storable_text(answer)
+        metadata = storable_json(metadata)
         with self.db.connection() as conn:
             # Serialize turns per session so the quota check can't be raced.
-            conn.execute("SELECT 1 FROM scrag.sessions WHERE id = %s FOR UPDATE", (session_id,))
+            session = conn.execute(
+                "SELECT 1 FROM scrag.sessions WHERE id = %s FOR UPDATE", (session_id,)
+            ).fetchone()
+            if session is None:  # deleted while the question was being answered
+                raise NotFoundError("the session no longer exists")
             used = conn.execute(
                 "SELECT count(*) AS n FROM scrag.messages WHERE session_id = %s", (session_id,)
             ).fetchone()["n"]

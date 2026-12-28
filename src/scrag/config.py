@@ -46,10 +46,25 @@ class Settings(BaseSettings):
     # developer tiers on 2026-08-16. Provider model lists change often: check
     # https://console.groq.com/docs/models when a model ID starts failing.
     generator_model: str = "qwen/qwen3.8-27b"
-    evaluator_model: str = "qwen/qwen3.8-27b"
+    # Another model family than the generator's: a model is a lenient judge of its own
+    # mistakes. On Groq each model also has its own free quota.
+    evaluator_model: str = "openai/gpt-oss-120b"
     guardrail_model: str = "qwen/qwen3.8-27b"
-    llm_timeout: float = Field(default=30.0, gt=0)
+    rewriter_model: str | None = Field(
+        default=None, description="Rewrites follow-up questions (default: the guardrail's model)."
+    )
+    # Longest answer in tokens; an answer that reaches the limit is marked as cut off.
+    generator_max_tokens: int = Field(default=800, ge=64, le=32_768)
+    # The evaluator repeats each claim of the answer, so it needs more than the generator.
+    evaluator_max_tokens: int = Field(default=2048, ge=128, le=32_768)
+    llm_timeout: float = Field(default=30.0, gt=0, description="Seconds for one LLM call.")
     llm_max_retries: int = Field(default=3, ge=0)
+    # Sent as `reasoning_effort` with calls to these models. gpt-oss models always reason,
+    # and their reasoning counts as output tokens; "low" is enough for the short, structured
+    # tasks here.
+    llm_reasoning_effort: dict[str, str] = Field(
+        default_factory=lambda: {"openai/gpt-oss-120b": "low", "openai/gpt-oss-20b": "low"}
+    )
     # Tried in order when a model is rate limited or no longer served. Free-tier
     # quotas are per model, so a fallback also adds headroom (render.yaml sets one).
     llm_fallback_models: list[str] = Field(default_factory=list)
@@ -78,6 +93,11 @@ class Settings(BaseSettings):
     # startup, so the first visitor after a deploy or wake-up doesn't wait for it.
     warm_up_on_start: bool = True
 
+    # A cross-encoder that reorders the best candidates of each search, for example
+    # "Xenova/ms-marco-MiniLM-L-6-v2" (80 MB, English; needs fastembed). Unset: off.
+    rerank_model: str | None = None
+    rerank_candidates: int = Field(default=20, ge=2, le=100)
+
     # --- Chunking ---------------------------------------------------------
     chunk_size: int = Field(default=1000, gt=0, description="Chunk size in characters.")
     chunk_overlap: int = Field(default=150, ge=0, description="Overlap in characters.")
@@ -97,8 +117,8 @@ class Settings(BaseSettings):
     hybrid_candidate_pool: int = Field(default=20, gt=0, le=500)
     rrf_k: int = Field(default=60, gt=0)
     # Small instruct models score relevance conservatively, so a moderate
-    # threshold keeps genuinely relevant chunks. The pipeline also falls back to
-    # raw retrieval if the guardrail drops everything.
+    # threshold keeps genuinely relevant chunks. If none is left even after a
+    # corrective search, the pipeline declines to answer.
     guardrail_threshold: float = Field(default=0.3, ge=0.0, le=1.0)
     guardrail_max_workers: int = Field(
         default=4, gt=0, le=32, description="Concurrent guardrail scoring workers."
@@ -109,9 +129,18 @@ class Settings(BaseSettings):
     # "batch" scores all chunks in one LLM call (fewer requests against provider
     # rate limits), falling back to one call per chunk if the reply can't be parsed.
     guardrail_mode: Literal["batch", "per_chunk"] = "batch"
-    eval_threshold: float = Field(default=0.7, ge=0.0, le=1.0)
+    # Share of supported claims from which an answer counts as passed. At 1.0 none may be
+    # without support: on human-labelled answers a limit of 0.7 let most wrong ones pass
+    # (docs/evaluation.md).
+    eval_threshold: float = Field(default=1.0, ge=0.0, le=1.0)
     # Bounded on purpose: each step costs two LLM calls.
     max_self_correct_steps: int = Field(default=2, ge=1, le=10)
+    # Searches with other words when the first results don't answer the question, or when
+    # the answer lacks something. Each costs one guardrail call; 0 turns them off.
+    max_corrective_searches: int = Field(default=1, ge=0, le=3)
+    # For a whole question, retries and fallback models included. What is finished by then
+    # is returned; without any answer the request fails with 504 `run_timeout`.
+    query_timeout_s: float = Field(default=60.0, gt=0, le=600)
 
     # --- Agent workflow (bounded) ------------------------------------------
     agent_max_steps: int = Field(default=4, ge=1, le=8)
@@ -143,9 +172,10 @@ class Settings(BaseSettings):
 
     # Client IP for rate limiting. Behind a reverse proxy, name the header it
     # sets (e.g. "x-forwarded-for") and how many trusted proxy hops append to it;
-    # the address `hops` from the right is used, which clients cannot spoof. A
-    # single-value header set by a trusted edge works too: on Render, which sits
-    # behind Cloudflare, use "cf-connecting-ip" (docs/deployment.md).
+    # the address `hops` from the right is used, which clients cannot spoof. An
+    # IPv6 client counts as its /64 network. A single-value header set by a trusted
+    # edge works too: on Render, which sits behind Cloudflare, use
+    # "cf-connecting-ip" (docs/deployment.md).
     forwarded_ip_header: str | None = None
     forwarded_ip_hops: int = Field(default=1, ge=1, le=10)
 
@@ -172,6 +202,10 @@ class Settings(BaseSettings):
     # so one visitor can't use up the whole demo's budget (an agent run costs
     # agent_budget_cost). In-process, like the rate limiter.
     demo_client_daily_runs: int = Field(default=10, ge=1)
+    # New sessions and accepted uploads per client and UTC day. Without them one client could
+    # fill the global storage limits below by starting session after session.
+    demo_client_daily_sessions: int = Field(default=10, ge=1)
+    demo_client_daily_uploads: int = Field(default=20, ge=1)
     # With a database, each client's share is kept in Postgres under a keyed hash
     # (HMAC-SHA256) of its address, never the address itself. Unset: derived from
     # api_auth_token; with neither, a random per-process key (shares then reset

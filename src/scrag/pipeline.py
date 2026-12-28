@@ -1,23 +1,30 @@
 """The self-correcting RAG orchestrator.
 
 Stages:
-    1. Retrieval          — embed the query, fetch top-k chunks.
-    2. Guardrail filter    — score and drop off-topic chunks (with a fallback so
-                             an over-eager guardrail can't leave the generator
-                             with nothing).
-    3. Generate + evaluate — loop up to ``max_self_correct_steps`` times. Each
-                             retry gets the previous answer *and* the evaluator's
-                             explanation of what was wrong with it. The loop stops
-                             early once an evaluation clears the threshold.
+    1. Retrieve   - fetch the top-k chunks for the question.
+    2. Guardrail  - drop off-topic chunks and say whether the rest is enough. If not,
+                    search once more with other words, and add what that finds.
+    3. Generate   - answer from the numbered chunks, citing them as ``[n]``.
+    4. Evaluate   - check the answer claim by claim against the same chunks.
+    5. Correct    - rewrite an answer with unsupported claims, up to
+                    ``max_self_correct_steps`` attempts in all. If the evaluator misses
+                    something in the answer, search for that first.
 
-Selection rule: among attempts that were actually scored, return the
-highest-scoring one (earliest wins ties), so self-correction never returns a
-worse answer than one it already produced. An unscored attempt is returned only
-if no attempt could be scored.
+Most wrong answers come from a chunk that was not retrieved, and rewriting can't add it
+(docs/evaluation.md). So a correction looks for new evidence before it asks for new words,
+and a run makes at most ``max_corrective_searches`` such searches. When no chunk is
+relevant, the run says so instead of answering from irrelevant text.
+
+Selection rule: an answer that passes; else one with most of its claims supported; else one
+that declines; else the best-scoring one, and an unscored one only if there is no other.
+Of equally well supported answers a complete one wins, then one that had more evidence, then
+the first, so self-correction never returns a worse answer than one it already produced.
 
 Failure rules:
+    * Guardrail failure is not a rejection: unscored chunks are used.
     * Evaluator failure (``status != "ok"``) is not a low grade. The loop stops,
       because regenerating without a quality signal would be blind.
+    * A failed corrective search changes nothing: the run goes on with what it has.
     * Generator failure on the first attempt propagates as ``LLMError``. On a
       retry it stops the loop and the best earlier attempt is returned.
 """
@@ -26,21 +33,25 @@ from __future__ import annotations
 
 import time
 from collections.abc import Callable
+from dataclasses import dataclass, field
 from typing import Any
 
-from .agents.evaluator import EvaluatorAgent
+from .agents.citations import check_citations
+from .agents.evaluator import EvaluatorAgent, rank
 from .agents.generator import GeneratorAgent
 from .agents.guardrail import GuardrailAgent
-from .errors import InvalidQueryError, LLMError
+from .errors import InvalidQueryError, LLMError, RunCancelledError, ScragError
 from .logging_config import get_logger
-from .models import Attempt, PipelineResult, ResultStatus, RetrievedChunk
+from .models import Attempt, PipelineResult, ResultStatus, RetrievedChunk, Search, SearchReason
 from .observability import metrics, set_attributes, span
-from .retriever import Retriever, SupportsRetrieve
+from .retriever import SupportsRetrieve
+from .run_control import control_run
 from .usage import UsageLedger, track_usage
 
 logger = get_logger(__name__)
 
 NO_CONTEXT_ANSWER = "I could not find any relevant context to answer this question."
+NOT_COVERED_ANSWER = "The documents do not answer this question."
 
 # Receives one JSON-serializable progress event per pipeline stage.
 ProgressListener = Callable[[dict[str, Any]], None]
@@ -64,17 +75,37 @@ def _safe(listener: ProgressListener | None) -> ProgressListener:
     return emit
 
 
+@dataclass
+class _Evidence:
+    """The chunks of one run. It only grows, so ``[2]`` means the same in every attempt."""
+
+    query: str
+    top_k: int
+    retriever: SupportsRetrieve
+    kept: list[RetrievedChunk] = field(default_factory=list)
+    rejected: list[RetrievedChunk] = field(default_factory=list)
+    searches: list[Search] = field(default_factory=list)
+    guardrail_failed: bool = False
+    available: list[int] = field(default_factory=list)  # chunks that each attempt could use
+
+    @property
+    def seen(self) -> set[str]:
+        return {rc.chunk.id for rc in (*self.kept, *self.rejected)}
+
+
 class SelfCorrectingRAGPipeline:
     def __init__(
         self,
-        retriever: Retriever,
+        retriever: SupportsRetrieve,
         guardrail: GuardrailAgent,
         generator: GeneratorAgent,
         evaluator: EvaluatorAgent,
         *,
         top_k: int = 5,
-        eval_threshold: float = 0.7,
+        eval_threshold: float = 1.0,
         max_self_correct_steps: int = 2,
+        max_corrective_searches: int = 1,
+        timeout_s: float | None = None,
     ) -> None:
         if max_self_correct_steps < 1:
             raise ValueError("max_self_correct_steps must be at least 1")
@@ -85,6 +116,8 @@ class SelfCorrectingRAGPipeline:
         self.top_k = top_k
         self.eval_threshold = eval_threshold
         self.max_self_correct_steps = max_self_correct_steps
+        self.max_corrective_searches = max_corrective_searches
+        self.timeout_s = timeout_s
 
     def run(
         self,
@@ -121,9 +154,10 @@ class SelfCorrectingRAGPipeline:
         with (
             span("pipeline.run", scrag__retrieval_mode=getattr(active, "mode", None)) as current,
             track_usage(ledger),
+            control_run(self.timeout_s),
         ):
             try:
-                result = self._run(query, top_k or self.top_k, active, emit)
+                result = self._run(_Evidence(query, top_k or self.top_k, active), emit)
             except Exception:
                 metrics.PIPELINE_RUNS.labels("error").inc()
                 raise
@@ -132,58 +166,36 @@ class SelfCorrectingRAGPipeline:
                 scrag__status=result.evaluation_status,
                 scrag__attempts=result.attempts,
                 scrag__best_attempt=result.best_attempt,
+                scrag__searches=len(result.searches),
             )
         timings["total"] = _ms(start)
         metrics.PIPELINE_RUNS.labels(result.evaluation_status).inc()
         metrics.PIPELINE_ATTEMPTS.observe(result.attempts)
         return result.model_copy(update={"usage": ledger.summary(), "timings_ms": timings})
 
-    def _run(
-        self, query: str, top_k: int, retriever: SupportsRetrieve, emit: ProgressListener
-    ) -> PipelineResult:
-        # 1. Retrieval
-        start = time.perf_counter()
-        with span("pipeline.retrieve", scrag__top_k=top_k) as current:
-            retrieved = retriever.retrieve(query, top_k)
-            set_attributes(current, scrag__chunks=len(retrieved))
-        emit({"stage": "retrieve", "status": "done", "count": len(retrieved), "ms": _ms(start)})
-
-        # 2. Guardrail filtering (with fallback to raw retrieval)
-        start = time.perf_counter()
-        with span("pipeline.guardrail", scrag__candidates=len(retrieved)) as current:
-            filtered = self.guardrail.filter(query, retrieved) if retrieved else []
-            set_attributes(current, scrag__kept=len(filtered))
-        emit(
-            {
-                "stage": "guardrail",
-                "status": "done",
-                "kept": len(filtered),
-                "of": len(retrieved),
-                "fallback": bool(retrieved) and not filtered,
-                "ms": _ms(start),
-            }
-        )
-        if not filtered:
-            logger.info("Guardrail dropped everything; falling back to raw retrieval")
-            filtered = retrieved
-
-        if not filtered:
-            return PipelineResult(
-                query=query,
-                answer=NO_CONTEXT_ANSWER,
-                evaluation_score=None,
-                evaluation_explanation="No context was retrieved, so no answer was evaluated.",
-                evaluation_status="skipped",
-                attempts=0,
-                best_attempt=0,
-                used_chunks=[],
+    def _run(self, evidence: _Evidence, emit: ProgressListener) -> PipelineResult:
+        sufficient, other_words = self._search(evidence, evidence.query, "question", emit)
+        if not evidence.seen:
+            return self._without_attempt(
+                evidence,
+                NO_CONTEXT_ANSWER,
+                "skipped",
+                "No context was retrieved, so no answer was evaluated.",
+            )
+        if sufficient is False or not evidence.kept:
+            self._correct_search(evidence, other_words, "insufficient", emit)
+        if not evidence.kept:
+            return self._without_attempt(
+                evidence,
+                NOT_COVERED_ANSWER,
+                "abstained",
+                "None of the passages found was relevant to the question.",
             )
 
-        # 3. Generate → evaluate → self-correct.
-        history = self._self_correct(query, filtered, emit)
-        best = self._select_best(history)
+        history = self._self_correct(evidence, emit)
+        best = self._select_best(history, evidence)
         return PipelineResult(
-            query=query,
+            query=evidence.query,
             answer=best.answer,
             evaluation_score=best.score,
             evaluation_explanation=best.explanation,
@@ -191,15 +203,122 @@ class SelfCorrectingRAGPipeline:
             attempts=len(history),
             best_attempt=best.number,
             attempt_history=history,
-            used_chunks=self._sort_by_relevance(filtered),
+            used_chunks=evidence.kept,
+            rejected_chunks=evidence.rejected,
+            searches=evidence.searches,
+            guardrail_failed=evidence.guardrail_failed,
         )
 
-    def _self_correct(
-        self,
-        query: str,
-        chunks: list[RetrievedChunk],
-        emit: ProgressListener = lambda event: None,
-    ) -> list[Attempt]:
+    @staticmethod
+    def _without_attempt(
+        evidence: _Evidence, answer: str, status: ResultStatus, explanation: str
+    ) -> PipelineResult:
+        return PipelineResult(
+            query=evidence.query,
+            answer=answer,
+            evaluation_score=None,
+            evaluation_explanation=explanation,
+            evaluation_status=status,
+            attempts=0,
+            best_attempt=0,
+            used_chunks=[],
+            rejected_chunks=evidence.rejected,
+            searches=evidence.searches,
+        )
+
+    def _search(
+        self, evidence: _Evidence, query: str, reason: SearchReason, emit: ProgressListener
+    ) -> tuple[bool | None, str]:
+        """Retrieve and filter chunks for ``query``, and add the new ones to the evidence.
+
+        Returns whether they are enough to answer the question (None: unknown), and what
+        to search for otherwise.
+        """
+        number = len(evidence.searches) + 1
+        start = time.perf_counter()
+        with span(
+            "pipeline.retrieve", scrag__top_k=evidence.top_k, scrag__reason=reason
+        ) as current:
+            retrieved = evidence.retriever.retrieve(query, evidence.top_k)
+            seen = evidence.seen
+            retrieved = [rc for rc in retrieved if rc.chunk.id not in seen]
+            set_attributes(current, scrag__chunks=len(retrieved))
+        emit(
+            {
+                "stage": "retrieve",
+                "status": "done",
+                "search": number,
+                "reason": reason,
+                "query": query,
+                "count": len(retrieved),
+                "ms": _ms(start),
+            }
+        )
+
+        start = time.perf_counter()
+        with span("pipeline.guardrail", scrag__candidates=len(retrieved)) as current:
+            # A search for what the answer lacks has to find just that: most chunks on the
+            # topic are relevant to the question, and would only cost another draft.
+            wanted = query if reason == "incomplete" else evidence.query
+            assessment = self.guardrail.assess(wanted, retrieved)
+            set_attributes(current, scrag__kept=len(assessment.kept))
+        evidence.kept += sorted(assessment.kept, key=lambda rc: rc.rank_key, reverse=True)
+        evidence.rejected += assessment.rejected
+        evidence.guardrail_failed = evidence.guardrail_failed or assessment.failed
+        evidence.searches.append(
+            Search(query=query, reason=reason, found=len(retrieved), kept=len(assessment.kept))
+        )
+        if retrieved:
+            emit(
+                {
+                    "stage": "guardrail",
+                    "status": "error" if assessment.failed else "done",
+                    "search": number,
+                    "kept": len(assessment.kept),
+                    "of": len(retrieved),
+                    "sufficient": assessment.sufficient,
+                    "ms": _ms(start),
+                }
+            )
+        return assessment.sufficient, assessment.search_query
+
+    def _correct_search(
+        self, evidence: _Evidence, query: str, reason: SearchReason, emit: ProgressListener
+    ) -> bool:
+        """Search again with ``query``, if that is allowed and not a repetition.
+        Returns whether it added anything to the evidence."""
+        done = {" ".join(search.query.lower().split()) for search in evidence.searches}
+        if (
+            len(evidence.searches) > self.max_corrective_searches
+            or not query
+            or " ".join(query.lower().split()) in done
+        ):
+            return False
+        before = len(evidence.kept)
+        try:
+            self._search(evidence, query, reason, emit)
+        except RunCancelledError:
+            raise
+        except ScragError as exc:
+            if not evidence.kept:
+                raise  # whether the documents cover the question is not known
+            # What was found, and maybe written and checked, before is still good.
+            logger.warning("The corrective search failed (%s); going on without it", exc.code)
+            number = len(evidence.searches) + 1
+            emit(
+                {
+                    "stage": "retrieve",
+                    "status": "error",
+                    "search": number,
+                    "reason": reason,
+                    "query": query,
+                    "count": 0,
+                }
+            )
+            return False
+        return len(evidence.kept) > before
+
+    def _self_correct(self, evidence: _Evidence, emit: ProgressListener) -> list[Attempt]:
         history: list[Attempt] = []
         previous_answer: str | None = None
         feedback: str | None = None
@@ -208,7 +327,9 @@ class SelfCorrectingRAGPipeline:
             start = time.perf_counter()
             try:
                 with span("pipeline.generate", scrag__attempt=step):
-                    answer = self.generator.generate(query, chunks, previous_answer, feedback)
+                    reply = self.generator.generate(
+                        evidence.query, evidence.kept, previous_answer, feedback
+                    )
             except LLMError:
                 emit({"stage": "generate", "status": "error", "attempt": step, "ms": _ms(start)})
                 if not history:
@@ -216,23 +337,27 @@ class SelfCorrectingRAGPipeline:
                 logger.warning("Generation failed on attempt %d; keeping earlier attempts", step)
                 break
             emit({"stage": "generate", "status": "done", "attempt": step, "ms": _ms(start)})
+            answer, citations = check_citations(reply, len(evidence.kept))
 
             start = time.perf_counter()
             with span("pipeline.evaluate", scrag__attempt=step) as current:
-                evaluation = self.evaluator.evaluate(query, answer, chunks)
+                evaluation = self.evaluator.evaluate(evidence.query, answer, evidence.kept)
                 set_attributes(current, scrag__score=evaluation.score)
+            passed = evaluation.passes(self.eval_threshold)
             emit(
                 {
                     "stage": "evaluate",
                     "status": evaluation.status,
                     "attempt": step,
                     "score": evaluation.score,
-                    "passed": evaluation.ok
-                    and evaluation.score is not None
-                    and evaluation.score >= self.eval_threshold,
+                    "passed": passed,
+                    "abstained": evaluation.abstained,
+                    "claims": len(evaluation.claims),
+                    "supported": sum(claim.supported for claim in evaluation.claims),
                     "ms": _ms(start),
                 }
             )
+            evidence.available.append(len(evidence.kept))
             history.append(
                 Attempt(
                     number=step,
@@ -240,29 +365,42 @@ class SelfCorrectingRAGPipeline:
                     score=evaluation.score,
                     explanation=evaluation.explanation,
                     evaluation_status=evaluation.status,
+                    abstained=evaluation.abstained,
+                    claims=evaluation.claims,
+                    missing=evaluation.missing,
+                    citations=citations,
+                    judge_model=evaluation.model,
+                    truncated=getattr(reply, "truncated", False),
                 )
             )
-            if not evaluation.ok or evaluation.score is None:
-                logger.info("Attempt %d could not be evaluated (%s)", step, evaluation.status)
+            logger.info("Attempt %d: %s, score %s", step, evaluation.status, evaluation.score)
+            if not evaluation.ok or step == self.max_self_correct_steps:
                 break
-            logger.info("Attempt %d scored %.2f", step, evaluation.score)
-            if evaluation.score >= self.eval_threshold:
+            # Something new to say, or something wrong to take back; otherwise the next
+            # attempt would only say the same again.
+            found_more = self._correct_search(evidence, evaluation.missing, "incomplete", emit)
+            unsupported = any(not claim.supported for claim in evaluation.claims)
+            if not found_more and not unsupported:
                 break
             previous_answer, feedback = answer, evaluation.explanation
         return history
 
-    @staticmethod
-    def _select_best(history: list[Attempt]) -> Attempt:
-        scored = [a for a in history if a.score is not None]
-        if scored:
-            return max(scored, key=lambda a: a.score or 0.0)  # max() keeps the earliest tie
-        return history[-1]
+    def _select_best(self, history: list[Attempt], evidence: _Evidence) -> Attempt:
+        def key(attempt: Attempt) -> tuple[tuple[int, float, bool], int]:
+            quality = rank(
+                score=attempt.score,
+                abstained=attempt.abstained,
+                missing=attempt.missing,
+                threshold=self.eval_threshold,
+            )
+            # Otherwise equal: the one written with more to go by, then the first.
+            return quality, evidence.available[attempt.number - 1]
+
+        return max(history, key=key)
 
     def _status(self, attempt: Attempt) -> ResultStatus:
+        if attempt.abstained:
+            return "abstained"
         if attempt.score is None:
             return "unavailable"
         return "passed" if attempt.score >= self.eval_threshold else "below_threshold"
-
-    @staticmethod
-    def _sort_by_relevance(chunks: list[RetrievedChunk]) -> list[RetrievedChunk]:
-        return sorted(chunks, key=lambda rc: rc.rank_key, reverse=True)

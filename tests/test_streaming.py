@@ -2,13 +2,20 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
+import threading
+import time
 
+import pytest
+
+from scrag.api import streaming
 from scrag.errors import LLMError
+from scrag.run_control import current_run
 
-from .conftest import FakeChatClient, make_client, make_container
+from .conftest import FakeChatClient, make_client, make_container, verdict
 
-PASS = '{"score": 0.9, "explanation": "supported"}'
+PASS = verdict(1.0)
 
 
 def parse_sse(text: str) -> list[tuple[str, dict]]:
@@ -35,7 +42,7 @@ def _app(settings, sample_chunks, chat, **overrides):
 
 # --- pipeline events ----------------------------------------------------------------
 def test_pipeline_reports_each_stage(settings, sample_chunks):
-    chat = FakeChatClient(generator=["first try", "better"], evaluator=['{"score": 0.2}', PASS])
+    chat = FakeChatClient(generator=["first try", "better"], evaluator=[verdict(0.2), PASS])
     _, container = _app(settings, sample_chunks, chat)
     events: list[dict] = []
     result = container.pipeline.run("what does a guardrail filter", on_event=events.append)
@@ -125,7 +132,7 @@ def test_query_stream_checks_fail_as_plain_http_errors(settings, sample_chunks):
 # --- /agent/run/stream ----------------------------------------------------------------
 def test_agent_stream_relays_the_trace_live(settings, sample_chunks):
     plan = json.dumps({"steps": [{"tool": "document_search", "input": {"query": "guardrail"}}]})
-    chat = FakeChatClient(generator=[plan, "A guardrail filters context [S1]."], evaluator=PASS)
+    chat = FakeChatClient(generator=[plan, "A guardrail filters context [1]."], evaluator=PASS)
     client, _ = _app(settings, sample_chunks, chat)
     with client:
         response = client.post("/api/v1/agent/run/stream", json={"task": "What is a guardrail?"})
@@ -142,3 +149,104 @@ def test_demo_info_advertises_features(settings, sample_chunks):
     with client:
         features = client.get("/api/v1/demo").json()["features"]
     assert features == {"sessions": False, "agent": True, "streaming": True}
+
+
+# --- stop ---------------------------------------------------------------------------------
+async def _read_until_disconnect(response, after: int, when=lambda: True) -> list[str]:
+    """Serve ``response`` to a client that hangs up after ``after`` chunks, once ``when``
+    returns."""
+    received: list[str] = []
+    gone = asyncio.Event()
+
+    async def receive():
+        await gone.wait()
+        assert await asyncio.to_thread(when)
+        return {"type": "http.disconnect"}
+
+    async def send(message):
+        if message["type"] == "http.response.body" and message["body"]:
+            received.append(message["body"].decode())
+            if len(received) == after:
+                gone.set()
+
+    scope = {"type": "http", "asgi": {"spec_version": "2.3"}}
+    await asyncio.wait_for(response(scope, receive, send), 10)
+    return received
+
+
+def test_closing_the_stream_stops_the_run_before_its_next_llm_call(settings, sample_chunks):
+    in_first_call, hung_up = threading.Event(), threading.Event()
+
+    class Client(FakeChatClient):
+        def complete(self, **kwargs):
+            current_run().check()  # as the real client does before every call
+            text = super().complete(**kwargs)
+            if len(self.calls) == 1:
+                in_first_call.set()
+                hung_up.wait(10)
+            return text
+
+    chat = Client()
+    _, container = _app(settings, sample_chunks, chat)
+    finished = threading.Event()
+
+    def work(emit):
+        try:
+            return container.pipeline.run("what is rag", on_event=emit).model_dump(mode="json")
+        finally:
+            finished.set()
+
+    async def visit():
+        received = await _read_until_disconnect(
+            streaming.sse_response(work), after=1, when=lambda: in_first_call.wait(10)
+        )
+        hung_up.set()
+        return received
+
+    received = asyncio.run(visit())
+    assert finished.wait(10)
+    assert len(chat.calls) == 1 and '"stage":"retrieve"' in received[0]
+
+
+def test_a_quiet_stream_is_kept_open_and_uses_no_pool_thread(monkeypatch):
+    monkeypatch.setattr(streaming, "_HEARTBEAT_S", 0.02)
+
+    async def visit():
+        def slow(emit):
+            time.sleep(0.2)
+            return {"ok": True}
+
+        streams = [streaming.sse_response(slow) for _ in range(60)]  # the pool has 40
+        start = time.perf_counter()
+        bodies = await asyncio.gather(*(_read_until_disconnect(s, after=10**6) for s in streams))
+        return bodies, time.perf_counter() - start
+
+    bodies, took = asyncio.run(visit())
+    assert {body[0] for body in bodies} == {": ping\n\n"}
+    result = 'event: result\ndata: {"ok":true}\n\n'
+    assert all(body.count(result) == 1 for body in bodies)
+    assert took < 5
+
+
+# --- agent --------------------------------------------------------------------------------
+@pytest.mark.parametrize("path", ["/api/v1/agent/run", "/api/v1/agent/run/stream"])
+def test_the_agent_works_on_what_a_follow_up_stands_for(settings, sample_chunks, path):
+    plan = {"steps": [{"tool": "document_search", "input": {"query": "rag"}, "purpose": "p"}]}
+    chat = FakeChatClient(
+        rewriter="What does the guardrail filter?", generator=[json.dumps(plan), "Chunks [1]."]
+    )
+    client, _ = _app(settings, sample_chunks, chat)
+    history = [{"question": "What is a guardrail?", "answer": "A filter."}]
+    with client:
+        response = client.post(path, json={"task": "What does it filter?", "history": history})
+    assert response.status_code == 200, response.text
+    if path.endswith("stream"):
+        events = parse_sse(response.text)
+        assert events[0][1]["stage"] == "rewrite"
+        body = events[-1][1]
+    else:
+        body = response.json()
+    assert body["task"] == "What does it filter?" and body["answer"] == "Chunks [1]."
+    assert body["standalone_question"] == "What does the guardrail filter?"
+    assert body["history_saved"] is None  # there is no session
+    assert "What does the guardrail filter?" in chat.prompts_for("generator")[0]

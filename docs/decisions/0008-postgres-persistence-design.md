@@ -1,6 +1,7 @@
 # 0008: Persistence design: one Postgres, anonymous sessions, no idle traffic
 
-**Status:** Accepted (2026-11-10). Implemented in Phase 4.
+**Status:** Accepted (2026-11-10). Implemented in Phase 4. Extended in 0.8.0
+(2026-12-28): search for identifiers, renewed leases, daily limits per client.
 
 **Context.** Phase 4 adds:
 - anonymous sessions;
@@ -78,6 +79,9 @@ alternative: use its transaction pooler URL on port 6543.
   - Retries use exponential backoff, and `PermanentJobError` skips them.
   - A job whose worker died is reclaimed once its lease expires: interrupted
     work resumes after a restart.
+  - The lease is extended while a job runs, so a job that takes longer than one
+    lease is not started a second time. If the process dies in the last attempt,
+    the job and its document are marked `failed` instead of staying `processing`.
   - Delivery is at-least-once, so handlers are idempotent: ingestion replaces
     a document's chunks.
 - **Vector search is an exact scan per session, not HNSW as first planned.**
@@ -92,6 +96,10 @@ alternative: use its transaction pooler URL on port 6543.
   injected. The dense and keyword rankings are fused with RRF. `scope=all`
   fuses the session's ranking with the sample corpus, so each counts as one
   list.
+  - Postgres stores `config.py`, `0.7.6` and `src/scrag/config.py` as one word
+    each, so a search for a part of them finds nothing. The chunks are therefore
+    also searched with a regular expression for up to 8 such identifiers in the
+    question. With an exact scan per session this stays cheap.
   - Postgres does not split text without spaces between words (Chinese,
     Japanese, Thai): there a term matches only a whole phrase between
     punctuation marks. Such questions rely on the dense ranking.
@@ -100,13 +108,18 @@ alternative: use its transaction pooler URL on port 6543.
     meant "30 per wake-up".
   - A conditional upsert enforces the limit atomically.
   - If the database is down, the budget falls back to the in-process one.
+  - A run that is refunded after midnight UTC is credited to the day it was
+    charged.
+- **New sessions and uploads have a daily limit per client too** (10 and 20 by
+  default). Without it one visitor could fill the global document cap from new
+  sessions, and keep it full.
+- **A deadlock is not an outage.** Postgres ends one of two transactions that
+  block each other, and that one is repeated, up to three attempts in all. Only a
+  connection that fails or breaks opens the circuit breaker.
 
 ## Consequences
 
-- Sessions are anonymous only, and the web UI for uploads and history arrives
-  in Phase 5.
-- Agent runs still search the sample corpus only. Session-aware tools are a
-  later increment.
+- Sessions are anonymous only.
 - A job is lost only if every attempt fails. Its document is then marked
   `failed` with a stable error code.
 - Database load is bounded by the document cap.

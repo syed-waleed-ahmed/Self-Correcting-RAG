@@ -123,6 +123,10 @@ def ingest(
         to_embed = documents
         added, updated, skipped = len(documents), 0, 0
     else:
+        # Upsert against the newest persisted index, not a stale copy (another process may
+        # have ingested since). One that can't be loaded, for example because another
+        # embedding model made it, fails the run instead of being overwritten.
+        store.refresh_if_stale()
         existing_vectors, existing_chunks = store.snapshot()
         known_hashes: dict[str, str | None] = {}
         for chunk in existing_chunks:

@@ -17,9 +17,9 @@ import time
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from .agents import EvaluatorAgent, GeneratorAgent, GuardrailAgent
+from .agents import EvaluatorAgent, GeneratorAgent, GuardrailAgent, RewriterAgent
 from .auth import JWTVerifier, build_verifier
-from .chunking import Chunker
+from .chunking import Chunker, TokenCounter
 from .config import Settings
 from .demo import (
     AnswerCache,
@@ -31,7 +31,11 @@ from .demo import (
     corpus_fingerprint,
 )
 from .embeddings import Embedder, create_embedder
-from .errors import IngestInProgressError
+from .errors import (
+    ClientSessionQuotaExceededError,
+    ClientUploadQuotaExceededError,
+    IngestInProgressError,
+)
 from .ingest import IngestStats, ingest
 from .llm.client import ChatClient, OpenAICompatibleClient
 from .logging_config import get_logger
@@ -49,7 +53,8 @@ from .orchestration import (
     web_fetch_tool,
 )
 from .pipeline import SelfCorrectingRAGPipeline
-from .retriever import HybridRetriever, Retriever
+from .reranker import FastEmbedReranker, Reranker, RerankingRetriever
+from .retriever import HybridRetriever, Retriever, SupportsRetrieve
 from .vectorstore import create_vector_store
 from .vectorstore.base import VectorStore
 
@@ -65,15 +70,20 @@ class Container:
     embedder: Embedder
     store: VectorStore
     chunker: Chunker
-    retriever: Retriever
+    retriever: SupportsRetrieve
     tools: ToolRegistry
     answers: AnswerCache
     pipeline: SelfCorrectingRAGPipeline | None  # None when no LLM key configured
     agent: AgentWorkflow | None = None  # None when no LLM key configured
+    rewriter: RewriterAgent | None = None  # None when no LLM key configured
+    reranker: Reranker | None = None  # None unless SCRAG_RERANK_MODEL is set
     rate_limiter: RateLimiter | None = None  # demo mode only
     # Demo mode only: each client's share of the budget (in Postgres when configured).
     client_quota: ClientShare | None = None
     budget: Budget | None = None  # demo mode only (persisted when a database is configured)
+    # Demo mode with a database only: each client's daily limits on new sessions and uploads.
+    session_quota: ClientShare | None = None
+    upload_quota: ClientShare | None = None
     persistence: Persistence | None = None  # None when no database is configured
     jwt_verifier: JWTVerifier | None = None  # None unless JWT admin auth is configured
     # One ingestion at a time per process; concurrent requests get a 409.
@@ -89,6 +99,12 @@ class Container:
         value = corpus_fingerprint(chunks)
         self._fingerprint = (revision, value)
         return value
+
+    def reranked(self, retriever: SupportsRetrieve) -> SupportsRetrieve:
+        """``retriever`` with the configured reranker on top, if there is one."""
+        if self.reranker is None:
+            return retriever
+        return RerankingRetriever(retriever, self.reranker, self.settings.rerank_candidates)
 
     def load_index(self) -> bool:
         """Load a persisted index into the store if one exists."""
@@ -133,10 +149,6 @@ class Container:
         if not self.ingest_lock.acquire(blocking=False):
             raise IngestInProgressError()
         try:
-            if not reset:
-                # Upsert against the newest persisted index, not a stale copy
-                # (another worker may have ingested since this one loaded).
-                self.refresh_index()
             return ingest(
                 embedder=self.embedder,
                 store=self.store,
@@ -162,18 +174,38 @@ def _client_key_secret(settings: Settings) -> bytes:
 
 
 def build_retriever(
-    settings: Settings, embedder: Embedder, store: VectorStore, mode: str | None = None
-) -> Retriever:
+    settings: Settings,
+    embedder: Embedder,
+    store: VectorStore,
+    mode: str | None = None,
+    reranker: Reranker | None = None,
+) -> SupportsRetrieve:
     """Build the retriever for ``mode`` (defaults to ``settings.retrieval_mode``)."""
+    retriever: Retriever
     if (mode or settings.retrieval_mode) == "hybrid":
-        return HybridRetriever(
+        retriever = HybridRetriever(
             embedder,
             store,
             default_top_k=settings.top_k,
             candidate_pool=settings.hybrid_candidate_pool,
             rrf_k=settings.rrf_k,
         )
-    return Retriever(embedder, store, default_top_k=settings.top_k)
+    else:
+        retriever = Retriever(embedder, store, default_top_k=settings.top_k)
+    reranker = reranker or build_reranker(settings)
+    if reranker is None:
+        return retriever
+    return RerankingRetriever(retriever, reranker, settings.rerank_candidates)
+
+
+def build_reranker(settings: Settings) -> Reranker | None:
+    if not settings.rerank_model:
+        return None
+    return FastEmbedReranker(
+        settings.rerank_model,
+        cache_dir=str(settings.embedding_cache_dir) if settings.embedding_cache_dir else None,
+        threads=settings.embedding_threads,
+    )
 
 
 def build_container(
@@ -191,8 +223,13 @@ def build_container(
     """
     embedder = embedder or create_embedder(settings)
     store = store or create_vector_store(settings)
-    chunker = Chunker(chunk_size=settings.chunk_size, overlap=settings.chunk_overlap)
-    retriever = build_retriever(settings, embedder, store)
+    chunker = Chunker(
+        chunk_size=settings.chunk_size,
+        overlap=settings.chunk_overlap,
+        tokens=embedder if isinstance(embedder, TokenCounter) else None,
+    )
+    reranker = build_reranker(settings)
+    retriever = build_retriever(settings, embedder, store, reranker=reranker)
     client = chat_client or _build_chat_client(settings)
 
     persistence: Persistence | None = None
@@ -209,6 +246,7 @@ def build_container(
         store=store,
         chunker=chunker,
         retriever=retriever,
+        reranker=reranker,
         tools=_build_tools(settings, retriever, store),
         answers=_build_answer_cache(settings),
         pipeline=None if client is None else _build_pipeline(settings, retriever, client),
@@ -219,7 +257,7 @@ def build_container(
         container.rate_limiter = RateLimiter(
             settings.demo_rate_limit_per_minute, settings.demo_rate_limit_burst
         )
-        container.budget, container.client_quota = _build_quotas(settings, persistence)
+        _add_quotas(container, persistence)
     # Sensitive, state-changing tool: registered everywhere (so the approval
     # flow is visible) but disabled on the public demo.
     container.tools.register(
@@ -239,6 +277,10 @@ def build_container(
                 timeout_s=settings.agent_timeout_s,
             ),
             eval_threshold=settings.eval_threshold,
+            max_tokens=settings.generator_max_tokens,
+        )
+        container.rewriter = RewriterAgent(
+            client, settings.rewriter_model or settings.guardrail_model
         )
     return container
 
@@ -253,11 +295,12 @@ def _build_chat_client(settings: Settings) -> ChatClient | None:
         timeout=settings.llm_timeout,
         max_retries=settings.llm_max_retries,
         fallback_models=settings.llm_fallback_models,
+        reasoning_effort=settings.llm_reasoning_effort,
     )
 
 
 def _build_pipeline(
-    settings: Settings, retriever: Retriever, client: ChatClient
+    settings: Settings, retriever: SupportsRetrieve, client: ChatClient
 ) -> SelfCorrectingRAGPipeline:
     return SelfCorrectingRAGPipeline(
         retriever=retriever,
@@ -269,15 +312,23 @@ def _build_pipeline(
             max_tokens=settings.guardrail_max_tokens,
             mode=settings.guardrail_mode,
         ),
-        generator=GeneratorAgent(client, settings.generator_model),
-        evaluator=EvaluatorAgent(client, settings.evaluator_model),
+        generator=GeneratorAgent(
+            client, settings.generator_model, max_tokens=settings.generator_max_tokens
+        ),
+        evaluator=EvaluatorAgent(
+            client, settings.evaluator_model, max_tokens=settings.evaluator_max_tokens
+        ),
         top_k=settings.top_k,
         eval_threshold=settings.eval_threshold,
         max_self_correct_steps=settings.max_self_correct_steps,
+        max_corrective_searches=settings.max_corrective_searches,
+        timeout_s=settings.query_timeout_s,
     )
 
 
-def _build_tools(settings: Settings, retriever: Retriever, store: VectorStore) -> ToolRegistry:
+def _build_tools(
+    settings: Settings, retriever: SupportsRetrieve, store: VectorStore
+) -> ToolRegistry:
     """The agent's read-only tools."""
 
     def catalog_snapshot() -> tuple[int, list[Chunk]]:
@@ -315,20 +366,33 @@ def _build_answer_cache(settings: Settings) -> AnswerCache:
     return answers
 
 
-def _build_quotas(
-    settings: Settings, persistence: Persistence | None
-) -> tuple[Budget, ClientShare]:
-    """The demo's daily budget and each client's share of it.
+def _add_quotas(container: Container, persistence: Persistence | None) -> None:
+    """The demo's daily budget, each client's share of it and, with a database, each
+    client's daily limits on new sessions and uploads.
 
     With a database, every instance shares them and they are kept across restarts.
     """
+    settings = container.settings
     budget, share = settings.demo_daily_query_budget, settings.demo_client_daily_runs
     if persistence is None:
-        return DailyBudget(budget), ClientQuota(share)
+        container.budget, container.client_quota = DailyBudget(budget), ClientQuota(share)
+        return
     from .persistence import PersistentClientQuota, PersistentDailyBudget
 
-    secret = _client_key_secret(settings)
-    return (
-        PersistentDailyBudget(persistence.db, budget),
-        PersistentClientQuota(persistence.db, share, secret=secret),
+    db, secret = persistence.db, _client_key_secret(settings)
+    container.budget = PersistentDailyBudget(db, budget)
+    container.client_quota = PersistentClientQuota(db, share, secret=secret)
+    container.session_quota = PersistentClientQuota(
+        db,
+        settings.demo_client_daily_sessions,
+        secret=secret,
+        purpose="sessions",
+        error=ClientSessionQuotaExceededError,
+    )
+    container.upload_quota = PersistentClientQuota(
+        db,
+        settings.demo_client_daily_uploads,
+        secret=secret,
+        purpose="uploads",
+        error=ClientUploadQuotaExceededError,
     )

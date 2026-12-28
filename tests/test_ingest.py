@@ -6,7 +6,12 @@ import numpy as np
 import pytest
 
 from scrag.chunking import Chunker
-from scrag.errors import DocumentsNotFoundError, EmbeddingDimensionError, NoDocumentsError
+from scrag.errors import (
+    DocumentsNotFoundError,
+    EmbeddingDimensionError,
+    IndexIncompatibleError,
+    NoDocumentsError,
+)
 from scrag.ingest import DOC_HASH_KEY, ingest
 from scrag.vectorstore.numpy_store import NumpyVectorStore
 
@@ -133,3 +138,26 @@ def test_non_finite_embeddings_rejected(store, docs):
 
     with pytest.raises(EmbeddingError):
         _run(store, docs, reset=True, embedder=NaNEmbedder())
+
+
+def test_an_upsert_into_an_index_of_another_model_is_refused(docs, tmp_path):
+    index = tmp_path / "index"
+    old = NumpyVectorStore(FAKE_DIM, index, "model-a")
+    _run(old, docs, reset=True)
+    (docs / "a.txt").unlink()  # an upsert keeps what it indexed
+
+    new = NumpyVectorStore(FAKE_DIM, index, "model-b")
+    with pytest.raises(IndexIncompatibleError, match="Re-ingest"):
+        _run(new, docs, reset=False)
+    assert old.refresh_if_stale() is False  # the index on disk is still the old one
+
+    assert _run(new, docs, reset=True).index_size == 1
+    assert NumpyVectorStore(FAKE_DIM, index, "model-b").load() is True
+
+
+def test_an_upsert_starts_from_the_newest_index_on_disk(docs, tmp_path):
+    index = tmp_path / "index"
+    _run(NumpyVectorStore(FAKE_DIM, index), docs, reset=True)
+    (docs / "a.txt").unlink()
+    stats = _run(NumpyVectorStore(FAKE_DIM, index), docs, reset=False)  # never loaded it
+    assert (stats.skipped_documents, stats.index_size) == (1, 2)

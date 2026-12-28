@@ -7,11 +7,13 @@ answer 404, exactly like resources that don't exist.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Request, Response, UploadFile
 
+from ..demo import ClientShare
 from ..errors import (
     DocumentTooLongError,
     NotFoundError,
@@ -31,13 +33,22 @@ from ..models import ErrorResponse
 from ..persistence.records import (
     ConversationDetail,
     ConversationRecord,
+    ConversationUpdate,
+    DocumentContent,
     DocumentRecord,
     DocumentUploadResponse,
     JobView,
     SessionCreated,
     SessionInfo,
 )
-from .deps import get_container, get_persistence, rate_limit, require_operator, require_session
+from .deps import (
+    client_key,
+    get_container,
+    get_persistence,
+    rate_limit,
+    require_operator,
+    require_session,
+)
 
 router = APIRouter()
 
@@ -56,6 +67,16 @@ def _limits(request: Request) -> dict[str, int]:
     }
 
 
+def _charge(request: Request, quota: ClientShare | None) -> Callable[[], None]:
+    """Count one more against the caller's daily limit, if there is one. Returns the
+    refund, for when nothing was stored after all."""
+    if quota is None:
+        return lambda: None
+    client = client_key(request)
+    day = quota.consume(client)
+    return lambda: quota.refund(client, day=day)
+
+
 # --- sessions -------------------------------------------------------------------------
 @router.post(
     "/sessions",
@@ -68,7 +89,12 @@ def create_session(request: Request) -> SessionCreated:
     """Start an anonymous session. Everything in it is deleted when it expires."""
     persistence = get_persistence(request)
     rate_limit(request)
-    record, token = persistence.sessions.create()
+    refund = _charge(request, get_container(request).session_quota)
+    try:
+        record, token = persistence.sessions.create()
+    except Exception:
+        refund()
+        raise
     persistence.worker.wake()  # a good moment to purge expired sessions, if due
     return SessionCreated(
         session_id=record.id, token=token, expires_at=record.expires_at, limits=_limits(request)
@@ -143,14 +169,20 @@ def upload_document(
     if len(get_container(request).chunker.split(text)) > settings.document_max_chunks:
         raise DocumentTooLongError(f"more than {settings.document_max_chunks} chunks")
 
-    document, job_id = persistence.documents.create(
-        session.id,
-        filename=filename,
-        content=text,
-        content_hash=content_hash(text),
-        size_bytes=len(data),
-    )
+    refund = _charge(request, get_container(request).upload_quota)
+    try:
+        document, job_id = persistence.documents.create(
+            session.id,
+            filename=filename,
+            content=text,
+            content_hash=content_hash(text),
+            size_bytes=len(data),
+        )
+    except Exception:
+        refund()
+        raise
     if job_id is None:
+        refund()
         response.status_code = 200  # duplicate: nothing new to process
     return DocumentUploadResponse(document=document, job_id=job_id, duplicate=job_id is None)
 
@@ -172,6 +204,18 @@ def list_documents(request: Request) -> list[DocumentRecord]:
 def get_document(request: Request, document_id: UUID) -> DocumentRecord:
     session = require_session(request)
     return get_persistence(request).documents.get(session.id, document_id)
+
+
+@router.get(
+    "/documents/{document_id}/content",
+    response_model=DocumentContent,
+    tags=["documents"],
+    responses=_ERRORS,
+)
+def get_document_content(request: Request, document_id: UUID) -> DocumentContent:
+    """The text of an uploaded document, to show a cited passage in its place."""
+    session = require_session(request)
+    return get_persistence(request).documents.content(session.id, document_id)
 
 
 @router.delete("/documents/{document_id}", status_code=204, tags=["documents"], responses=_ERRORS)
@@ -211,6 +255,19 @@ def list_conversations(request: Request) -> list[ConversationRecord]:
 def get_conversation(request: Request, conversation_id: UUID) -> ConversationDetail:
     session = require_session(request)
     return get_persistence(request).conversations.get(session.id, conversation_id)
+
+
+@router.patch(
+    "/conversations/{conversation_id}",
+    response_model=ConversationRecord,
+    tags=["conversations"],
+    responses=_ERRORS,
+)
+def rename_conversation(
+    request: Request, conversation_id: UUID, body: ConversationUpdate
+) -> ConversationRecord:
+    session = require_session(request)
+    return get_persistence(request).conversations.rename(session.id, conversation_id, body.title)
 
 
 @router.delete(

@@ -69,23 +69,25 @@ class RequestContextMiddleware:
             request_id_var.reset(token)
 
 
+_METHODS = frozenset({"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"})
+
+
 def route_template(scope: Scope) -> str:
     """The matched route as a template, e.g. ``/api/v1/documents/{document_id}``.
 
-    Rebuilt from the request path and the matched path parameters, because an
-    included router's route object doesn't carry its mount prefix. Requests that
-    matched no route share the label ``unmatched``; middleware that answers
-    before routing can name itself in ``scope["scrag.route"]``.
+    An included router's route object doesn't carry its mount prefix, so that is taken
+    from the request path: what stands before the part the route itself matched.
+    Requests that matched no route share the label ``unmatched``; middleware that
+    answers before routing can name itself in ``scope["scrag.route"]``.
     """
     if (label := scope.get("scrag.route")) is not None:
         return str(label)
-    if scope.get("route") is None:
+    template: str | None = getattr(scope.get("route"), "path_format", None)
+    if template is None:
         return "unmatched"
     path: str = scope.get("path", "")
-    params = {str(value): name for name, value in (scope.get("path_params") or {}).items()}
-    if not params:
-        return path
-    return "/".join("{" + params[seg] + "}" if seg in params else seg for seg in path.split("/"))
+    matched = template.format(**(scope.get("path_params") or {}))
+    return (path[: -len(matched)] if path.endswith(matched) else "") + template
 
 
 class MetricsMiddleware:
@@ -93,8 +95,8 @@ class MetricsMiddleware:
 
     Sits outside RequestContextMiddleware, so it records the final status code
     (including sanitized 500s) and can tag the span with the request ID. Routes
-    are FastAPI path templates; unmatched paths share one ``unmatched`` label, so
-    scanners can't inflate the metric cardinality.
+    are FastAPI path templates; unmatched paths share one ``unmatched`` label, and
+    unusual methods one ``other``, so scanners can't inflate the metric cardinality.
     """
 
     def __init__(self, app: ASGIApp) -> None:
@@ -104,7 +106,8 @@ class MetricsMiddleware:
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
-        method = scope["method"]
+        # A client can make up methods, and each one would be a new time series.
+        method = scope["method"] if scope["method"] in _METHODS else "other"
         start = time.perf_counter()
         status = 500
         request_id: str | None = None
