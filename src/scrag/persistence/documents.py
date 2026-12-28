@@ -28,6 +28,10 @@ _DOC_COLUMNS = (
     "id, filename, content_hash, size_bytes, status, error, chunk_count, created_at, updated_at"
 )
 _MAX_QUERY_TERMS = 32
+_MAX_IDENTIFIERS = 8
+# What each identifier of the question adds to the rank of a chunk that contains it.
+# ts_rank_cd gives 0.1 per matching word, so this outweighs a few common words.
+_IDENTIFIER_RANK = 1.0
 
 
 def vector_literal(vector: Sequence[float] | np.ndarray) -> str:
@@ -48,10 +52,38 @@ def keyword_query(text: str) -> str | None:
     It also keeps text without spaces between words (Chinese, Japanese, Thai) in one
     piece up to the next punctuation mark: such a term matches only the same piece.
     """
-    spellings = [text, unicodedata.normalize("NFC", text), unicodedata.normalize("NFD", text)]
-    words = [word for spelling in spellings for word in split_words(spelling)]
+    words = _words(text)
     terms = list(dict.fromkeys(part for word in words for part in re.split(r"[._-]", word)))
     return " | ".join(terms[:_MAX_QUERY_TERMS]) or None
+
+
+def identifier_patterns(text: str) -> list[str]:
+    """Regular expressions for the file names, versions, dates and setting names in ``text``.
+
+    Postgres stores ``config.py``, ``0.7.6`` and ``src/scrag/config.py`` as one word each. A
+    ``tsquery`` with their parts doesn't match those, and one with ``config.py`` doesn't match
+    the path, so the text of the chunks is searched for them instead. Plain words with a
+    hyphen ("well-known") and abbreviations ("e.g.") are left to :func:`keyword_query`.
+
+    A word consists of letters, digits, their marks and ``._-``: only the dot needs escaping.
+    """
+    patterns: dict[str, None] = {}
+    for word in _words(text):
+        parts = re.split(r"[._-]", word)
+        if (
+            len(parts) > 1
+            and re.search(r"[._\d]", word)
+            and any(len(part) > 1 or part.isdigit() for part in parts)
+        ):
+            bare = re.sub(r"^v(?=\d)", "", word)  # "v0.7.6" and "0.7.6" are the same version
+            patterns[r"\mv?" + bare.replace(".", r"\.") + r"\M"] = None
+    return list(patterns)[:_MAX_IDENTIFIERS]
+
+
+def _words(text: str) -> list[str]:
+    """The words of ``text`` as typed, then in both spellings of letters with an accent."""
+    spellings = [text, unicodedata.normalize("NFC", text), unicodedata.normalize("NFD", text)]
+    return [word for spelling in spellings for word in split_words(spelling)]
 
 
 @dataclass(frozen=True)
@@ -273,19 +305,29 @@ class DocumentStore:
         ]
 
     def search_keyword(self, session_id: uuid.UUID, query: str, k: int) -> list[ChunkHit]:
-        """Full-text matches (OR of query terms) ranked by ``ts_rank_cd``."""
+        """Full-text matches (OR of query terms) ranked by ``ts_rank_cd``, plus
+        :data:`_IDENTIFIER_RANK` for each identifier of the query that a chunk contains."""
         terms = keyword_query(query)
         if terms is None:
             return []
+        patterns = identifier_patterns(query)
         with self.db.connection() as conn:
             rows = conn.execute(
                 "SELECT c.id AS chunk_id, c.document_id, d.filename, c.position, c.text,"
-                " ts_rank_cd(c.tsv, q.query) AS score"
+                " ts_rank_cd(c.tsv, q.query) + %(r)s * (SELECT count(*)"
+                "   FROM unnest(%(i)s::text[]) AS i(pattern) WHERE c.text ~* i.pattern) AS score"
                 " FROM scrag.chunks c JOIN scrag.documents d ON d.id = c.document_id,"
                 " to_tsquery('english', %(t)s) AS q(query)"
                 " WHERE c.session_id = %(s)s AND d.session_id = %(s)s"
-                "   AND d.status = 'ready' AND c.tsv @@ q.query"
+                "   AND d.status = 'ready'"
+                "   AND (c.tsv @@ q.query OR c.text ~* ANY(%(i)s::text[]))"
                 " ORDER BY score DESC, c.id LIMIT %(k)s",
-                {"t": terms, "s": session_id, "k": k},
+                {
+                    "t": terms,
+                    "i": patterns,
+                    "r": _IDENTIFIER_RANK,
+                    "s": session_id,
+                    "k": k,
+                },
             ).fetchall()
         return [ChunkHit(**row) for row in rows]

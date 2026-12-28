@@ -184,6 +184,35 @@ def test_keyword_search_finds_words_outside_a_to_z(settings, database, text, que
     assert [hit.document_id for hit in hits] == [document.id]
 
 
+@pytest.mark.parametrize(
+    ("text", "question"),
+    [
+        ("The limits are in config.py.", "What is in config.py?"),
+        ("The limits are in src/scrag/config.py:12.", "What is in config.py?"),
+        ("Version 0.7.6 reads large files.", "What changed in version 0.7.6?"),
+        ("Tagged v0.7.6 in December.", "0.7.6"),
+        ("Release 0.7.6 reads large files.", "v0.7.6"),
+        ("The deadline is 2026-11-10.", "What happens on 2026-11-10?"),
+        ("Set SCRAG_EVAL_THRESHOLD to 0.8.", "What does SCRAG_EVAL_THRESHOLD do?"),
+        ("The parser is written in C++.", "C++"),
+    ],
+)
+def test_keyword_search_finds_file_names_versions_and_settings(settings, database, text, question):
+    p = _persistence(settings, database)
+    session, _ = p.sessions.create()
+    # Has the parts of all of them, and words that only look like them.
+    _upload(
+        p,
+        session.id,
+        "Version 10.7.65 has 0 changes on 7 of 6 pages. The config of the eval, my_config.pyx,"
+        " sets a threshold for py files: threshold 7, threshold 6, threshold 0.",
+    )
+    document, _ = _upload(p, session.id, text)
+    p.worker.run_until_idle()
+    hits = p.documents.search_keyword(session.id, question, 5)
+    assert hits and hits[0].document_id == document.id
+
+
 def test_duplicate_upload_returns_the_existing_document(settings, database):
     p = _persistence(settings, database)
     session, _ = p.sessions.create()

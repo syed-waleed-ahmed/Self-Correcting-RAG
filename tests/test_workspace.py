@@ -11,7 +11,7 @@ from scrag.errors import DatabaseUnavailableError
 from scrag.ingest import content_hash
 from scrag.loaders import LoaderError, extract_upload, safe_filename
 from scrag.persistence import Database
-from scrag.persistence.documents import keyword_query, vector_literal
+from scrag.persistence.documents import identifier_patterns, keyword_query, vector_literal
 
 from .conftest import make_client, make_container
 
@@ -175,6 +175,20 @@ def test_keyword_query_tries_both_spellings_of_a_letter_with_an_accent():
 def test_keyword_query_cannot_inject_operators_next_to_other_scripts():
     query = "maße':* & !(слово) <-> \\背包\\ |\u2028 में:A\u00a0<2> ’x’"
     assert keyword_query(query) == "maße | слово | 背包 | में | 2 | x"
+
+
+def test_identifiers_are_told_from_ordinary_words():
+    question = "Is SCRAG_TOP_K in src/scrag/config.py since v0.7.6, or GPT-4?"
+    assert identifier_patterns(question) == [
+        r"\mv?scrag_top_k\M",
+        r"\mv?config\.py\M",
+        r"\mv?0\.7\.6\M",
+        r"\mv?gpt-4\M",
+    ]
+    ordinary = "Does a rate-limited client, e.g. a well-known bot in the U.S., wait? It's 5 p.m."
+    assert identifier_patterns(ordinary) == []
+    assert identifier_patterns("a.*b (c|d)+ x_[y] \\m1.2\\") == [r"\mv?m1\.2\M"]
+    assert len(identifier_patterns(" ".join(f"file{n}.py" for n in range(50)))) == 8
 
 
 def test_vector_literal():
