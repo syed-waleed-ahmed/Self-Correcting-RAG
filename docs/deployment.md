@@ -181,8 +181,10 @@ The demo is built to run without anyone watching it. This happens on its own:
   and security fixes as soon as an advisory is published. CI (including the
   container's memory check at 512 MB) and CodeQL run on each one, and the load
   test runs too when the Docker base image changes.
-- **Clean-up.** While the API is awake, its worker deletes expired sessions
-  with their uploads and history, and per-visitor counters from earlier days.
+- **Clean-up.** When the API starts, and then at most once an hour whenever the
+  database is used anyway, its worker deletes expired sessions with their
+  uploads and history, and per-visitor counters from earlier days. No timer
+  wakes the database for it.
 - **Model changes.** A retired or rate-limited model falls back to the next
   one (see "Model availability" above).
 

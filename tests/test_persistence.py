@@ -253,6 +253,14 @@ def test_per_session_and_global_document_quotas(settings, database):
         _upload(p, c.id, GUARDRAIL_DOC)
 
 
+def test_an_upload_to_a_deleted_session_is_not_found(settings, database):
+    p = _persistence(settings, database)
+    session, _ = p.sessions.create()
+    p.sessions.delete(session.id)
+    with pytest.raises(NotFoundError):
+        _upload(p, session.id, GUARDRAIL_DOC)
+
+
 def test_too_long_document_fails_its_job_permanently(settings, database):
     p = _persistence(settings, database, document_max_chunks=1)
     session, _ = p.sessions.create()
@@ -304,7 +312,7 @@ def test_failed_job_is_retried_then_succeeds(database):
 def test_job_fails_after_max_attempts_and_runs_its_failure_hook(database):
     failures = []
     handler = JobHandler(
-        run=lambda job: 1 / 0, on_failure=lambda job, exc: failures.append(type(exc))
+        run=lambda job: 1 / 0, on_failure=lambda job, exc, conn: failures.append(type(exc))
     )
     queue, worker = _queue_with(database, handler, max_attempts=2)
     job_id = queue.enqueue("test", {})

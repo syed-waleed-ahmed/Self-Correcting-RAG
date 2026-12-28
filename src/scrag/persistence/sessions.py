@@ -16,7 +16,7 @@ from datetime import timedelta
 from typing import Any
 
 from ..errors import SessionCapacityError
-from .database import Database
+from .database import Database, retry_conflicts
 from .records import SessionRecord
 
 TOKEN_PREFIX = "scs_"
@@ -80,12 +80,14 @@ class SessionStore:
             ).fetchone()
         return dict(row)
 
+    @retry_conflicts
     def delete(self, session_id: uuid.UUID) -> bool:
         """Delete a session and, by cascade, all of its documents, chunks, history and jobs."""
         with self.db.connection() as conn:
             cur = conn.execute("DELETE FROM scrag.sessions WHERE id = %s", (session_id,))
             return bool(cur.rowcount)
 
+    @retry_conflicts
     def purge_expired(self) -> int:
         """Delete expired sessions (and their data). Returns how many were removed."""
         with self.db.connection() as conn:

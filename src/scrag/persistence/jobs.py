@@ -7,12 +7,15 @@ Semantics:
   any worker claims the job again, so work interrupted by a restart resumes.
   Handlers must therefore be idempotent (document ingestion replaces a
   document's chunks rather than appending).
+* **Renewed leases.** While a handler runs, its lease is extended, so a job that
+  takes longer than one lease isn't started a second time by another process.
 * **Fenced completion.** Completing or failing a job checks ``locked_by``, so a
   worker whose lease expired can't overwrite the result of the worker that
   took over.
 * **Retries.** A failure requeues the job with exponential backoff until
   ``max_attempts``. :class:`PermanentJobError` fails it at once. A handler's
-  ``on_failure`` hook runs when a job finally fails.
+  ``on_failure`` hook runs when a job finally fails, in the same transaction: a
+  crash can't leave a failed job whose document still says "processing".
 * **No idle polling.** When the queue is empty the worker sleeps until an
   enqueue in this process wakes it, so it never pings the database by itself.
   It polls on an interval only while jobs are pending (retries scheduled for
@@ -26,14 +29,15 @@ import socket
 import threading
 import time
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Any
 
 from ..errors import DatabaseUnavailableError
 from ..logging_config import get_logger
 from ..observability import metrics
-from .database import Database
+from .database import Database, retry_conflicts
 from .records import JobRecord
 
 logger = get_logger(__name__)
@@ -55,7 +59,9 @@ class PermanentJobError(Exception):
 @dataclass(frozen=True)
 class JobHandler:
     run: Callable[[JobRecord], dict[str, Any] | None]
-    on_failure: Callable[[JobRecord, BaseException], None] | None = None
+    # Called with the job, the error and the connection of the transaction that fails the
+    # job. It must write through that connection only, and may be called again.
+    on_failure: Callable[[JobRecord, BaseException, Any], None] | None = None
 
 
 def _worker_id() -> str:
@@ -133,12 +139,39 @@ class JobQueue:
             )
             return bool(cur.rowcount)
 
+    def renew(self, job: JobRecord, worker_id: str, lease_s: float) -> bool:
+        """Extend the lease of a running job. False if this worker no longer holds it."""
+        with self.db.connection() as conn:
+            cur = conn.execute(
+                "UPDATE scrag.jobs SET locked_until = now() + make_interval(secs => %s)"
+                " WHERE id = %s AND locked_by = %s AND status = 'running'",
+                (float(lease_s), job.id, worker_id),
+            )
+            return bool(cur.rowcount)
+
+    @retry_conflicts
     def fail(
-        self, job: JobRecord, worker_id: str, error: str, *, permanent: bool = False
+        self,
+        job: JobRecord,
+        worker_id: str,
+        error: str,
+        *,
+        permanent: bool = False,
+        on_failed: Callable[[Any], None] | None = None,
     ) -> str | None:
-        """Requeue with backoff, or mark failed. Returns the new status (None if fenced out)."""
+        """Requeue with backoff, or mark failed. Returns the new status (None if fenced out).
+
+        ``on_failed`` is called with the connection when the job has finally failed, before
+        the commit: what it writes and the job's status are saved together or not at all.
+        """
         delay = min(300.0, self.backoff_base_s * (2 ** max(0, job.attempts - 1)))
         with self.db.connection() as conn:
+            if job.session_id is not None:
+                # Locked before the job and its document, in the order in which the
+                # deletion of a session locks them.
+                conn.execute(
+                    "SELECT 1 FROM scrag.sessions WHERE id = %s FOR KEY SHARE", (job.session_id,)
+                )
             row = conn.execute(
                 "UPDATE scrag.jobs SET"
                 " status = CASE WHEN %(permanent)s OR attempts >= max_attempts"
@@ -156,7 +189,10 @@ class JobQueue:
                     "worker": worker_id,
                 },
             ).fetchone()
-        return row["status"] if row else None
+            status = row["status"] if row else None
+            if status == "failed" and on_failed is not None:
+                on_failed(conn)
+        return status
 
     def get(self, job_id: uuid.UUID, *, session_id: uuid.UUID | None = None) -> JobRecord | None:
         """A job by id; with ``session_id``, only if it belongs to that session."""
@@ -176,6 +212,13 @@ class JobQueue:
                 " AS pending"
             ).fetchone()
         return bool(row["pending"])
+
+
+def _failure_hook(
+    handler: JobHandler | None, job: JobRecord, exc: BaseException
+) -> Callable[[Any], None] | None:
+    hook = None if handler is None else handler.on_failure
+    return None if hook is None else lambda conn: hook(job, exc, conn)
 
 
 class JobWorker:
@@ -240,17 +283,21 @@ class JobWorker:
             return True
         started = time.perf_counter()
         try:
-            result = handler.run(job)
+            with self._lease_renewed(job):
+                result = handler.run(job)
         except PermanentJobError as exc:
             self._finish_failed(job, exc, handler)
         except DatabaseUnavailableError:
             raise  # the lease expires and the job is retried once the database is back
         except Exception as exc:  # noqa: BLE001 - any handler failure is retried
             logger.warning("Job %s (%s) attempt %d failed: %r", job.id, job.kind, job.attempts, exc)
-            status = self.queue.fail(job, self.worker_id, f"{type(exc).__name__}: {exc}")
+            status = self.queue.fail(
+                job,
+                self.worker_id,
+                f"{type(exc).__name__}: {exc}",
+                on_failed=_failure_hook(handler, job, exc),
+            )
             metrics.JOBS.labels(job.kind, "failed" if status == "failed" else "retried").inc()
-            if status == "failed" and handler.on_failure is not None:
-                handler.on_failure(job, exc)
         else:
             if self.queue.complete(job, self.worker_id, result):
                 metrics.JOBS.labels(job.kind, "succeeded").inc()
@@ -270,25 +317,56 @@ class JobWorker:
         return count
 
     def run_maintenance(self, *, force: bool = False) -> None:
-        if self.maintenance is None:
-            return
-        now = self._clock()
-        due = self._last_maintenance is None or (
-            now - self._last_maintenance >= self.maintenance_interval_s
-        )
-        if force or due:
-            self._last_maintenance = now
+        if self.maintenance is not None and (force or self._maintenance_due()):
+            self._last_maintenance = self._clock()
             self.maintenance()
+
+    def _maintenance_due(self) -> bool:
+        if self.maintenance is None:
+            return False
+        last = self._last_maintenance
+        return last is None or self._clock() - last >= self.maintenance_interval_s
+
+    def wake_for_maintenance(self) -> None:
+        """Called whenever the database was used: it is awake then, so overdue maintenance
+        can run without a timer that would wake it."""
+        if self._thread is not None and self._maintenance_due():
+            self.wake()
 
     def _finish_failed(
         self, job: JobRecord, exc: PermanentJobError, handler: JobHandler | None
     ) -> None:
         logger.warning("Job %s (%s) failed permanently: %s", job.id, job.kind, exc.code)
-        status = self.queue.fail(job, self.worker_id, exc.code, permanent=True)
+        self.queue.fail(
+            job,
+            self.worker_id,
+            exc.code,
+            permanent=True,
+            on_failed=_failure_hook(handler, job, exc),
+        )
         kind = job.kind if job.kind in self.handlers else "unknown"
         metrics.JOBS.labels(kind, "failed").inc()
-        if status == "failed" and handler is not None and handler.on_failure is not None:
-            handler.on_failure(job, exc)
+
+    @contextmanager
+    def _lease_renewed(self, job: JobRecord) -> Iterator[None]:
+        """Keep the job's lease alive on a side thread while its handler runs."""
+        done = threading.Event()
+
+        def renew() -> None:
+            while not done.wait(self.lease_s / 3):
+                try:
+                    if not self.queue.renew(job, self.worker_id, self.lease_s):
+                        return  # another worker took over, or the job is gone
+                except Exception as exc:  # noqa: BLE001 - the next renewal may succeed
+                    logger.warning("Could not renew the lease of job %s: %s", job.id, exc)
+
+        thread = threading.Thread(target=renew, name="scrag-job-lease", daemon=True)
+        thread.start()
+        try:
+            yield
+        finally:
+            done.set()
+            thread.join()
 
     def _loop(self) -> None:
         backoff = 1.0

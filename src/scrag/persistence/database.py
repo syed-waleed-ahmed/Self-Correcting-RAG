@@ -8,7 +8,8 @@ Design constraints of the free tier:
   (HTTP 503) on the endpoints that need persistence.
 * **Fail fast while the database is down.** After a connection failure, calls
   fail immediately for ``retry_interval_s`` instead of each waiting for a
-  connect timeout (a simple circuit breaker).
+  connect timeout (a simple circuit breaker). Errors on a connection that still
+  works, such as a deadlock, concern one transaction and don't trip it.
 * **No idle traffic.** The pool keeps no minimum connections and closes idle
   ones, so the server never pings the database on its own. That would be
   keep-alive traffic, which the free-tier rules forbid.
@@ -18,11 +19,13 @@ Design constraints of the free tier:
 
 from __future__ import annotations
 
+import functools
+import random
 import threading
 import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from typing import Any, Literal
+from typing import Any, Literal, TypeVar
 
 from ..errors import DatabaseUnavailableError
 from ..logging_config import get_logger
@@ -30,6 +33,34 @@ from ..logging_config import get_logger
 logger = get_logger(__name__)
 
 DatabaseStatus = Literal["unknown", "ok", "unavailable"]
+F = TypeVar("F", bound=Callable[..., Any])
+
+_ATTEMPTS = 3
+_CONFLICTS = {"40001", "40P01"}  # serialization_failure, deadlock_detected
+
+
+class TransactionConflictError(DatabaseUnavailableError):
+    """Postgres rolled a transaction back because of a concurrent one: repeating it helps."""
+
+
+def retry_conflicts(method: F) -> F:
+    """Repeat a store method that Postgres rolled back in favour of a concurrent transaction.
+
+    Only for methods that are one self-contained transaction, because the whole method runs
+    again. Inside a caller's transaction the error passes through, for the caller to repeat.
+    """
+
+    @functools.wraps(method)
+    def wrapper(*args: Any, **kwargs: Any) -> Any:
+        for attempt in range(1, _ATTEMPTS):
+            try:
+                return method(*args, **kwargs)
+            except TransactionConflictError as exc:
+                logger.info("Repeating %s (attempt %d): %s", method.__qualname__, attempt, exc)
+                time.sleep(random.uniform(0.02, 0.1) * attempt)
+        return method(*args, **kwargs)
+
+    return wrapper  # type: ignore[return-value]
 
 
 def _driver() -> tuple[Any, Any, Any, Any]:
@@ -88,6 +119,11 @@ class Database:
         self._ready = False
         self._unavailable_until = float("-inf")
         self.status: DatabaseStatus = "unknown"
+        self._listeners: list[Callable[[], None]] = []
+
+    def on_use(self, listener: Callable[[], None]) -> None:
+        """Call ``listener`` after every successful transaction (it must be quick)."""
+        self._listeners.append(listener)
 
     # --- lifecycle -----------------------------------------------------------------
     def open(self) -> None:
@@ -136,13 +172,23 @@ class Database:
         """A pooled connection inside one transaction (commit on success, else rollback)."""
         self.ensure_ready()
         self._check_breaker()
+        conn = None
         try:
             with self._pool.connection() as conn:
                 yield conn
         except self._unavailable_errors as exc:
-            self._trip(exc)
+            if getattr(exc, "sqlstate", None) in _CONFLICTS:
+                raise TransactionConflictError(f"transaction rolled back: {exc}") from exc
+            # No connection within the timeout, or one that broke: the database is down.
+            # (A full pool times out too, but only if every connection is stuck for seconds.)
+            if conn is None or conn.closed:
+                self._trip(exc)
+            else:
+                logger.warning("Database error (%s): %s", type(exc).__name__, exc)
             raise DatabaseUnavailableError(f"database error: {exc}") from exc
         self.status = "ok"
+        for listener in self._listeners:
+            listener()
 
     # --- circuit breaker -----------------------------------------------------------
     def _check_breaker(self) -> None:

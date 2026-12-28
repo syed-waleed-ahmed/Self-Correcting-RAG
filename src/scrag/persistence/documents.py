@@ -19,7 +19,7 @@ import numpy as np
 
 from ..errors import NotFoundError, SessionQuotaExceededError, StorageFullError
 from ..sparse import split_words
-from .database import Database
+from .database import Database, retry_conflicts
 from .jobs import JobQueue
 from .records import DocumentContent, DocumentRecord
 
@@ -111,6 +111,7 @@ class DocumentStore:
         self.max_total = max_total
 
     # --- visitor-facing -------------------------------------------------------------
+    @retry_conflicts
     def create(
         self,
         session_id: uuid.UUID,
@@ -124,11 +125,16 @@ class DocumentStore:
 
         Returns ``(document, job_id)``. Uploading the same content twice in a
         session returns the existing document and ``job_id=None``, unless its
-        ingestion had failed: then it is tried again.
+        ingestion had failed: then it is tried again. Raises :class:`NotFoundError`
+        if the session was deleted in the meantime.
         """
         with self.db.connection() as conn:
             # Serialize uploads per session so the quota check can't be raced.
-            conn.execute("SELECT 1 FROM scrag.sessions WHERE id = %s FOR UPDATE", (session_id,))
+            session = conn.execute(
+                "SELECT 1 FROM scrag.sessions WHERE id = %s FOR UPDATE", (session_id,)
+            ).fetchone()
+            if session is None:  # deleted while the file was being read
+                raise NotFoundError("the session no longer exists")
             existing = conn.execute(
                 f"SELECT {_DOC_COLUMNS} FROM scrag.documents"
                 " WHERE session_id = %s AND content_hash = %s",
@@ -203,6 +209,7 @@ class DocumentStore:
             raise NotFoundError("document not found in this session")
         return DocumentContent(**row)
 
+    @retry_conflicts
     def delete(self, session_id: uuid.UUID, document_id: uuid.UUID) -> None:
         with self.db.connection() as conn:
             cur = conn.execute(
@@ -223,6 +230,7 @@ class DocumentStore:
             ).fetchone()
         return (row["session_id"], row["content"]) if row else None
 
+    @retry_conflicts
     def store_chunks(
         self,
         document_id: uuid.UUID,
@@ -238,10 +246,18 @@ class DocumentStore:
         if len(texts) != len(vectors):
             raise ValueError("texts and vectors must have the same length")
         with self.db.connection() as conn:
+            # The session's row first, like every other writer. The chunks refer to it, so
+            # their INSERT locks it anyway: after the document, that could deadlock with the
+            # deletion of the session.
+            session = conn.execute(
+                "SELECT s.id FROM scrag.sessions s JOIN scrag.documents d ON d.session_id = s.id"
+                " WHERE d.id = %s FOR KEY SHARE OF s",
+                (document_id,),
+            ).fetchone()
             doc = conn.execute(
                 "SELECT session_id FROM scrag.documents WHERE id = %s FOR UPDATE", (document_id,)
             ).fetchone()
-            if doc is None:
+            if session is None or doc is None:
                 return None
             conn.execute("DELETE FROM scrag.chunks WHERE document_id = %s", (document_id,))
             with conn.cursor() as cur:
@@ -268,13 +284,18 @@ class DocumentStore:
             )
         return len(texts)
 
-    def mark_failed(self, document_id: uuid.UUID, code: str) -> None:
-        with self.db.connection() as conn:
-            conn.execute(
-                "UPDATE scrag.documents SET status = 'failed', error = %s, updated_at = now()"
-                " WHERE id = %s",
-                (code[:64], document_id),
-            )
+    def mark_failed(self, document_id: uuid.UUID, code: str, *, conn: Any = None) -> None:
+        """Mark a document as failed, unless its chunks are already published. Pass ``conn``
+        to do it inside the caller's transaction."""
+        if conn is None:
+            with self.db.connection() as own:
+                self.mark_failed(document_id, code, conn=own)
+            return
+        conn.execute(
+            "UPDATE scrag.documents SET status = 'failed', error = %s, updated_at = now()"
+            " WHERE id = %s AND status <> 'ready'",
+            (code[:64], document_id),
+        )
 
     # --- search ------------------------------------------------------------------------
     def search_dense(
