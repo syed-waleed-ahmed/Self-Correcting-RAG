@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-28
+
 ### Security
 
 - **The session routes of a private server were open.** With operator auth
@@ -854,7 +856,8 @@ deployable package with a REST API and CLI over a shared core.
 - Removed an f-string backslash that raised `SyntaxError` on Python < 3.12; the
   package now runs on Python 3.10+.
 
-[Unreleased]: https://github.com/syed-waleed-ahmed/Self-Correcting-RAG/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/syed-waleed-ahmed/Self-Correcting-RAG/compare/v0.8.1...HEAD
+[0.8.1]: https://github.com/syed-waleed-ahmed/Self-Correcting-RAG/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/syed-waleed-ahmed/Self-Correcting-RAG/compare/v0.7.7...v0.8.0
 [0.7.7]: https://github.com/syed-waleed-ahmed/Self-Correcting-RAG/compare/v0.7.6...v0.7.7
 [0.7.6]: https://github.com/syed-waleed-ahmed/Self-Correcting-RAG/compare/v0.7.5...v0.7.6

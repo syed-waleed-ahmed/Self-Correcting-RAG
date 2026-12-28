@@ -178,7 +178,7 @@ function SourceLine({ answer, names, onOpen }: { answer: Answer; names: string[]
           <button
             type="button"
             onClick={() => onOpen(passages[0]!.number)}
-            className="inline-flex max-w-full items-baseline gap-1.5 hover:text-ink max-md:min-h-11 pointer-coarse:min-h-11 max-md:items-center pointer-coarse:min-h-11 pointer-coarse:items-center"
+            className="inline-flex max-w-full items-baseline gap-1.5 hover:text-ink max-md:min-h-11 max-md:items-center pointer-coarse:min-h-11 pointer-coarse:items-center"
           >
             <span className="text-note font-semibold tabular-nums">{passages.map((p) => `[${p.number}]`).join("")}</span>
             <span className="truncate underline decoration-line underline-offset-[3px]">{name}</span>

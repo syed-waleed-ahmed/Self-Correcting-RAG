@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "self-correcting-rag"
-version = "0.8.0"
+version = "0.8.1"
 description = "Self-correcting RAG: checks every claim of an answer against the documents and searches again when something is missing. REST API, CLI and web UI."
 readme = "README.md"
 requires-python = ">=3.10"
