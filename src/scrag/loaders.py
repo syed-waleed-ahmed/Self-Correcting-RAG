@@ -138,6 +138,17 @@ def storable_text(text: str) -> str:
     return text.replace("\x00", "").encode("utf-8", "replace").decode("utf-8")
 
 
+def storable_json(value: Any) -> Any:
+    """:func:`storable_text` for every text in a JSON value."""
+    if isinstance(value, str):
+        return storable_text(value)
+    if isinstance(value, dict):
+        return {storable_json(key): storable_json(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [storable_json(item) for item in value]
+    return value
+
+
 class _TextExtractor(HTMLParser):
     _SKIP = {"script", "style", "noscript", "template", "svg"}
     # What a browser puts on lines of its own, and the options of a list.

@@ -10,7 +10,7 @@ import uuid
 from typing import Any
 
 from ..errors import NotFoundError
-from ..loaders import storable_text
+from ..loaders import storable_json, storable_text
 from .database import Database
 from .records import ConversationDetail, ConversationRecord, MessageRecord
 
@@ -20,17 +20,6 @@ _TITLE_CHARS = 80
 def make_title(question: str) -> str:
     title = " ".join(question.split())
     return title if len(title) <= _TITLE_CHARS else title[: _TITLE_CHARS - 1].rstrip() + "…"
-
-
-def _storable(value: Any) -> Any:
-    """:func:`storable_text` for every text in a JSON value."""
-    if isinstance(value, str):
-        return storable_text(value)
-    if isinstance(value, dict):
-        return {_storable(key): _storable(item) for key, item in value.items()}
-    if isinstance(value, list):
-        return [_storable(item) for item in value]
-    return value
 
 
 class ConversationStore:
@@ -131,7 +120,7 @@ class ConversationStore:
         from psycopg.types.json import Jsonb
 
         question, answer = storable_text(question), storable_text(answer)
-        metadata = _storable(metadata)
+        metadata = storable_json(metadata)
         with self.db.connection() as conn:
             # Serialize turns per session so the quota check can't be raced.
             session = conn.execute(
