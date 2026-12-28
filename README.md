@@ -110,7 +110,7 @@ without touching orchestration logic.
     search, the self-correcting pipeline and the agent, paced to provider
     limits.
 - Formats: TXT, Markdown, HTML, CSV (separated by commas, semicolons, tabs or
-  `|`), JSON, and PDF/DOCX with the `docs` extra, with size and page limits;
+  `|`), JSON, DOCX, and PDF with the `docs` extra, with size and page limits;
   uploads are content-sniffed and zip-bomb checked.
 - Bounded agent workflow (`POST /agent/run`, `scrag agent`):
   - a planner chooses tools from a typed, permissioned registry: document
@@ -191,7 +191,7 @@ cd Self-Correcting-RAG
 python -m venv .venv
 source .venv/bin/activate            # Windows (PowerShell): .venv\Scripts\Activate.ps1
 
-# 2. Install with the lightweight ONNX embedder (no torch) and PDF/DOCX support
+# 2. Install with the lightweight ONNX embedder (no torch) and PDF support
 pip install -e ".[onnx,docs]"        # add ,dev for tests + lint: ".[onnx,docs,dev]"
 
 # 3. Configure your key
@@ -512,8 +512,9 @@ that, and what needs a maintainer, is in
 - No arbitrary file access: ingestion only reads the server-configured
   `docs_dir`. Uploads are size-checked before the body is parsed, their bytes
   must match their extension, DOCX containers are checked for zip bombs before
-  inflating, their names are reduced to a safe base name, and only extracted
-  text is stored. Every other request body is capped too.
+  inflating, the text is measured while it is extracted, their names are reduced
+  to a safe base name, and only extracted text is stored. Every other request
+  body is capped too.
 - Agent tools are read-only by construction:
   - SQL runs on a private in-memory catalog under an authorizer that allows
     only SELECT over two tables, with a time budget;

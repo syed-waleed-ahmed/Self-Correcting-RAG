@@ -490,6 +490,21 @@ def test_api_scope_all_fuses_uploads_with_the_sample_corpus(settings, database, 
     assert "mine.md" in sources and any(s.startswith("doc") for s in sources)
 
 
+def test_api_refuses_an_upload_that_its_loader_cannot_finish(settings, database):
+    client, _ = _app(settings)
+    wide = b"h" * 20_000 + b",k\n" + b"x,1\n" * 500  # 22 KB, 10 million characters as text
+    number = b'{"a": ' + b"9" * 5_000 + b"}"  # more digits than Python converts
+    with client:
+        me = _session(client)
+        for name, data, status, error in [
+            ("wide.csv", wide, 413, "document_too_long"),
+            ("number.json", number, 422, "unreadable_document"),
+        ]:
+            refused = client.post("/api/v1/documents", headers=me, files={"file": (name, data)})
+            assert (refused.status_code, refused.json()["error"]) == (status, error)
+        assert client.get("/api/v1/documents", headers=me).json() == []
+
+
 def test_api_upload_validation(settings, database):
     client, container = _app(settings, upload_max_bytes=200, session_max_documents=1)
     with client:
