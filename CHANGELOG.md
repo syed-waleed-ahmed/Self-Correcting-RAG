@@ -25,8 +25,27 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   round) and no other protection doesn't start any more, and says what is missing. Before, it
   started and was open.
 
+### Added
+
+- The browser tests also run in Firefox, in WebKit (Safari's engine) and as an Android phone and an
+  iPhone. New ones cover the keyboard, touch, focus, announcements and contrast themes.
+
 ### Fixed
 
+- In the web UI on phones, the Undo after a deletion lay under the open menu, out of reach until
+  its time was up. The menu now has its own.
+- In Safari, closing a panel or dialog of the web UI lost the place on the page for the keyboard
+  and screen readers. It goes back to the button that opened it.
+- Closing the sources on a phone no longer opens the keyboard.
+- With the keyboard, Undo could hardly be reached in its 8 seconds. It now gets the focus and
+  waits, and afterwards the focus goes back.
+- Screen readers hear what happens while a menu or dialog is open, for example that a document is
+  ready, and what "Delete all my data" removes.
+- Links and lists in the web UI are large enough for a finger on tablets, not only on phones.
+- Windows contrast themes show which mode, theme and tab is chosen. With reduced motion, passages
+  no longer scroll smoothly into view.
+- In Safari, the Enter that accepts a suggestion while typing Japanese or Chinese no longer sends
+  the question, and an export no longer depends on how fast the download is allowed.
 - A question that lacked evidence for two or more things was searched again for only one of them,
   and the answer then said that the documents don't cover the rest. Now each missing thing gets its
   own search in the same round. The number of model calls stays the same.
