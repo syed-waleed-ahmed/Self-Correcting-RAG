@@ -103,8 +103,8 @@ middle of a word, join a heading to the text before it, and be longer than the
 - The gain is mostly two questions, q35 ("What relevance threshold does the
   guardrail use by default?") and q36 ("Which language model does SCRAG use by
   default?"). Both modes missed them at k = 3; both now find them at rank 3.
-- Three sample documents (architecture, API, chunking) were rewritten at the
-  same time, because they described the old behaviour. Part of the change can
+- Four sample documents (architecture, API, chunking, `doc3.txt`) were rewritten
+  at the same time, because they described the old behaviour. Part of the change can
   come from that.
 - It isn't better everywhere: at k = 5, hybrid now misses one of the two
   documents of q10, and ranks the document of q26 second instead of first.
