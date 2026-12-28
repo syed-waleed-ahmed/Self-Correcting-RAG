@@ -28,7 +28,7 @@ export function TurnView({ turn, last }: { turn: Turn; last: boolean }) {
     <article aria-labelledby={`q-${turn.id}`} data-turn={turn.id}>
       <h2
         id={`q-${turn.id}`}
-        className="whitespace-pre-wrap text-[1.0625rem] font-semibold leading-snug tracking-[-0.005em] wrap-anywhere"
+        className="whitespace-pre-wrap text-[1.0625rem] font-semibold leading-snug tracking-[-0.005em] text-pretty wrap-anywhere"
       >
         {turn.question}
       </h2>
