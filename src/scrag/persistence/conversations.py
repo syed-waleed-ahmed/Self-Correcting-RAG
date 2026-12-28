@@ -22,6 +22,17 @@ def make_title(question: str) -> str:
     return title if len(title) <= _TITLE_CHARS else title[: _TITLE_CHARS - 1].rstrip() + "…"
 
 
+def _storable(value: Any) -> Any:
+    """:func:`storable_text` for every text in a JSON value."""
+    if isinstance(value, str):
+        return storable_text(value)
+    if isinstance(value, dict):
+        return {_storable(key): _storable(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_storable(item) for item in value]
+    return value
+
+
 class ConversationStore:
     def __init__(self, db: Database, *, max_messages_per_session: int = 400) -> None:
         self.db = db
@@ -120,6 +131,7 @@ class ConversationStore:
         from psycopg.types.json import Jsonb
 
         question, answer = storable_text(question), storable_text(answer)
+        metadata = _storable(metadata)
         with self.db.connection() as conn:
             # Serialize turns per session so the quota check can't be raced.
             session = conn.execute(
