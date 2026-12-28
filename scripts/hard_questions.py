@@ -29,6 +29,7 @@ import argparse
 import re
 import string
 import sys
+import time
 from functools import partial
 from pathlib import Path
 from statistics import fmean
@@ -62,6 +63,8 @@ from scrag.evaluation_runs import (
     work_through,
 )
 from scrag.models import RetrievedChunk
+from scrag.reranker import without_reranking
+from scrag.retriever import SupportsRetrieve
 from scrag.usage import UsageLedger, track_usage
 
 CONFIGS = ("hybrid", "no_search", "self_correcting", "agent")
@@ -263,17 +266,44 @@ def show(report: dict[str, Any]) -> None:
 
 # --- retrieval alone -----------------------------------------------------------------------
 def retrieval_report(container: Container, questions: list[Question], top_k: int) -> dict[str, Any]:
-    """Evidence recall of the first search. Without a model, so on as many as you like."""
+    """Evidence recall of the first search. Without a model, so on as many as you like.
+    With SCRAG_RERANK_MODEL set, hybrid retrieval is measured with and without it."""
     questions = [question for question in questions if question.answerable]
     recall: dict[str, list[float]] = {}
-    for mode in ("dense", "hybrid"):
-        retriever = build_retriever(
-            container.settings, container.embedder, container.store, mode, container.reranker
-        )
-        recall[mode] = [
+    seconds: dict[str, float] = {}
+
+    def run(name: str, retriever: SupportsRetrieve) -> None:
+        start = time.perf_counter()
+        recall[name] = [
             evidence_recall(retriever.retrieve(q.question, top_k), q) or 0.0 for q in questions
         ]
-    deltas = [h - d for d, h in zip(recall["dense"], recall["hybrid"], strict=True)]
+        seconds[name] = (time.perf_counter() - start) / max(1, len(questions))
+
+    def gain(name: str, other: str) -> Row:
+        deltas = [a - b for a, b in zip(recall[name], recall[other], strict=True)]
+        return {
+            "difference": round(fmean(deltas), 4),
+            "interval_95": [round(bound, 4) for bound in interval(deltas)],
+        }
+
+    for mode in ("dense", "hybrid"):
+        found = build_retriever(
+            container.settings, container.embedder, container.store, mode, container.reranker
+        )
+        run(mode, without_reranking(found))
+        if mode == "hybrid" and container.reranker is not None:
+            run("reranked", found)
+    reranked: Row = {}
+    if "reranked" in recall:
+        reranked = {
+            "rerank_model": container.settings.rerank_model,
+            "rerank_candidates": container.settings.rerank_candidates,
+            "all_evidence_found_by_reranked": share(
+                sum(value == 1 for value in recall["reranked"]), len(questions)
+            ),
+            "reranked_minus_hybrid": gain("reranked", "hybrid"),
+            "seconds_per_question": {name: round(value, 3) for name, value in seconds.items()},
+        }
     return {
         "questions": len(questions),
         "chunks": len(container.store),
@@ -281,10 +311,8 @@ def retrieval_report(container: Container, questions: list[Question], top_k: int
         "all_evidence_found_by_hybrid": share(
             sum(value == 1 for value in recall["hybrid"]), len(questions)
         ),
-        "hybrid_minus_dense": {
-            "difference": round(fmean(deltas), 4),
-            "interval_95": [round(bound, 4) for bound in interval(deltas)],
-        },
+        "hybrid_minus_dense": gain("hybrid", "dense"),
+        **reranked,
     }
 
 
@@ -297,6 +325,14 @@ def show_retrieval(report: dict[str, Any]) -> None:
         f"(all of it: {text(report['all_evidence_found_by_hybrid'], '.3f')}), "
         f"hybrid - dense {difference(report['hybrid_minus_dense'])}"
     )
+    if "reranked_minus_hybrid" in report:
+        print(
+            f"hybrid reranked by {report['rerank_model']} "
+            f"{text(report['reranked_evidence_recall'], '.3f')} "
+            f"(all of it: {text(report['all_evidence_found_by_reranked'], '.3f')}), "
+            f"reranked - hybrid {difference(report['reranked_minus_hybrid'])}, "
+            f"seconds per question {report['seconds_per_question']}"
+        )
 
 
 def main() -> int:
