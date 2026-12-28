@@ -18,10 +18,18 @@ import json
 import math
 import time
 from dataclasses import dataclass, field
+from functools import partial
 from pathlib import Path
 from statistics import mean
 from typing import Any
 
+from .evaluation_runs import (
+    Checkpoint,
+    EvaluationStopped,
+    PacedClient,
+    asking_through,
+    work_through,
+)
 from .pipeline import SelfCorrectingRAGPipeline
 from .retriever import SupportsRetrieve
 
@@ -176,33 +184,47 @@ class AnswerReport:
     mean_latency_ms: float
     errors: int
     per_question: list[dict[str, Any]] = field(default_factory=list)
+    planned: int = 0
+    stopped: str | None = None  # why, if fewer questions than planned were answered
 
 
-def evaluate_answers(pipeline: SelfCorrectingRAGPipeline, items: list[GoldenItem]) -> AnswerReport:
-    """Run the full pipeline per question (spends LLM quota)."""
-    rows: list[dict[str, Any]] = []
-    for item in items:
-        start = time.perf_counter()
+def evaluate_answers(
+    pipeline: SelfCorrectingRAGPipeline,
+    items: list[GoldenItem],
+    *,
+    client: PacedClient | None = None,
+    checkpoint: Checkpoint | None = None,
+) -> AnswerReport:
+    """Run the full pipeline per question (spends LLM quota).
+
+    With a ``checkpoint``, which identifies a result by its ``id``, a rerun continues
+    where this one stopped.
+    """
+    paced = client or PacedClient(pipeline.generator.client)
+
+    def measure(item: GoldenItem) -> dict[str, Any]:
+        start, waited = time.perf_counter(), paced.waited_s
         try:
             result = pipeline.run(item.question)
+        except EvaluationStopped:
+            raise
         except Exception as exc:  # noqa: BLE001 - record and continue the run
-            rows.append({"id": item.id, "error": type(exc).__name__})
-            continue
-        latency_ms = (time.perf_counter() - start) * 1000
+            return {"error": type(exc).__name__}
+        latency_ms = (time.perf_counter() - start - (paced.waited_s - waited)) * 1000
         first = result.attempt_history[0].score if result.attempt_history else None
-        rows.append(
-            {
-                "id": item.id,
-                "status": result.evaluation_status,
-                "score": result.evaluation_score,
-                "first_attempt_score": first,
-                "attempts": result.attempts,
-                "best_attempt": result.best_attempt,
-                "keyword_coverage": keyword_coverage(result.answer, item),
-                "latency_ms": round(latency_ms, 1),
-            }
-        )
+        return {
+            "status": result.evaluation_status,
+            "score": result.evaluation_score,
+            "first_attempt_score": first,
+            "attempts": result.attempts,
+            "best_attempt": result.best_attempt,
+            "keyword_coverage": keyword_coverage(result.answer, item),
+            "latency_ms": round(latency_ms, 1),
+        }
 
+    with asking_through(paced, pipeline):
+        progress = work_through((({"id": i.id}, partial(measure, i)) for i in items), checkpoint)
+    rows = progress.rows
     ok = [r for r in rows if "error" not in r]
     scores = [r["score"] for r in ok if r["score"] is not None]
     coverages = [r["keyword_coverage"] for r in ok if r["keyword_coverage"] is not None]
@@ -219,4 +241,6 @@ def evaluate_answers(pipeline: SelfCorrectingRAGPipeline, items: list[GoldenItem
         mean_latency_ms=round(mean(r["latency_ms"] for r in ok), 1) if ok else 0.0,
         errors=len(rows) - len(ok),
         per_question=rows,
+        planned=progress.planned,
+        stopped=progress.stopped,
     )
