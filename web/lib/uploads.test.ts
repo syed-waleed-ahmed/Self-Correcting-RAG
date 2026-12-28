@@ -100,6 +100,21 @@ for (const code of ["client_session_quota_exceeded", "client_upload_quota_exceed
   });
 }
 
+test("a private server refuses the batch once, says why and offers no retry", async () => {
+  let calls = 0;
+  const { uploads, idle } = queue(async () => {
+    calls += 1;
+    throw new ApiError(401, "unauthorized", "Invalid or missing API token.", "545417ee-0000");
+  });
+  uploads.add(["1.txt", "2.txt"].map(file), { maxBytes: 100 });
+  await idle();
+  assert.equal(calls, 1);
+  for (const item of uploads.get()) {
+    assert.deepEqual([item.state, item.retryable], ["failed", false]);
+    assert.match(item.message!, /^This server is private/);
+  }
+});
+
 test("problems that need no request", () => {
   assert.equal(fileProblem({ name: "a.TXT", size: 10 }, { maxBytes: 100 }), null);
   assert.equal(fileProblem({ name: "a.txt", size: 0 }, { maxBytes: 100 }), "The file is empty.");

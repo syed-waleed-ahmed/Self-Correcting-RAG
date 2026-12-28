@@ -307,25 +307,29 @@ docker compose up --build                      # API on http://localhost:8000
 ## API reference
 
 Auth is enforced only when `SCRAG_API_AUTH_TOKEN` (or JWT admins) is set (see
-[Security](#security)). All routes are served under `/api/v1`; the original
-unversioned paths still work for the routes that predate it.
+[Security](#security)). "yes" means that the route needs the operator's
+credential unless demo mode opens it to visitors; "operator", that the demo needs
+it too. All routes are served under `/api/v1`; the original unversioned paths
+still work for the routes that predate it.
 
 | Method | Path      | Auth | Description                                       |
 | ------ | --------- | :--: | ------------------------------------------------- |
 | GET    | `/health` |  no  | Liveness, index size, model + backend info        |
-| GET    | `/metrics` | operator on the demo | Prometheus metrics                  |
+| GET    | `/metrics` | operator | Prometheus metrics                              |
 | GET    | `/demo`   |  no  | Sample questions, demo limits, today's budget     |
 | POST   | `/search` | yes  | Retrieval only (no LLM): ranked chunks with scores |
 | POST   | `/query`  | yes  | Run the full self-correcting pipeline for a query |
 | POST   | `/agent/run` | yes | Bounded agent: plan, tools, write, verify       |
 | POST   | `/query/stream`, `/agent/run/stream` | yes | The same, streamed as Server-Sent Events; closing the stream stops the run |
 | GET    | `/samples`, `/samples/{name}` | yes | The indexed documents and the text of one |
-| GET    | `/agent/tools` | no | Tool catalog with permissions and input schemas |
-| POST   | `/ingest` | yes  | (Re)build the index from the configured docs dir  |
+| GET    | `/agent/tools` | yes | Tool catalog with permissions and input schemas |
+| POST   | `/ingest` | operator | (Re)build the index from the configured docs dir |
 | GET    | `/docs`   |  no  | Interactive OpenAPI (Swagger) UI                  |
 
 With a database configured (`SCRAG_DATABASE_URL`), these session routes exist
-under `/api/v1` (send the token as `X-Session-Token`):
+under `/api/v1`. Send the session's token as `X-Session-Token`. Their auth is
+"yes": on a private server they also need the operator's credential, as
+`Authorization: Bearer ...` or `X-API-Key: ...` next to it.
 
 | Method | Path | Description |
 | ------ | ---- | ----------- |
@@ -418,7 +422,7 @@ Highlights:
 | `SCRAG_MAX_SELF_CORRECT_STEPS` | `2`                              | Max generate/evaluate attempts (1-10)   |
 | `SCRAG_MAX_CORRECTIVE_SEARCHES`| `1`                              | Extra rounds of search when passages or answer lack something (0 = never) |
 | `SCRAG_RERANK_MODEL`           | (unset)                          | Cross-encoder that reorders `SCRAG_RERANK_CANDIDATES` (`20`) chunks per search |
-| `SCRAG_API_AUTH_TOKEN`         | (unset)                          | If set, `/search`, `/query`, `/agent/run` (and their `/stream` variants), `/ingest`, `/metrics` and `/admin/stats` require it; demo mode opens search, query and agent runs |
+| `SCRAG_API_AUTH_TOKEN`         | (unset)                          | If set, every route except `/health`, `/demo` and the API docs requires it; in demo mode only `/ingest`, `/metrics` and `/admin/stats` do |
 | `SCRAG_MAX_REQUEST_BYTES`      | `65536`                          | Largest request body outside uploads    |
 | `SCRAG_HTTP_TOOL_ALLOWED_HOSTS`| `[]`                             | Hosts the agent's `web_fetch` may GET over HTTPS (empty = tool off) |
 | `SCRAG_DATABASE_URL`           | (unset)                          | Postgres + pgvector for sessions, uploads, history (also `DATABASE_URL`) |
@@ -549,11 +553,14 @@ that, and what needs a maintainer, is in
   never logged. `.env` is git-ignored; commit `.env.example` instead.
 - Optional API auth: set `SCRAG_API_AUTH_TOKEN` to require a shared secret
   (`Authorization: Bearer ...` or `X-API-Key: ...`), compared in constant time.
-  Outside demo mode it protects `/search`, `/query`, `/agent/run` and their
-  `/stream` variants, `/ingest`, and the operator routes `/metrics` and
-  `/admin/stats`. In demo mode, search, query and agent runs are open to
-  visitors (behind the rate limits and budget), and the rest still need it.
-  `/health` stays open for probes.
+  - Outside demo mode the server is then private: every route needs it, sessions
+    and uploads included. Only `/health` (for probes), `/demo` (features and
+    sample questions) and the API docs stay open. A test checks every route.
+  - In demo mode, visitors may search, ask, run the agent and use sessions
+    (behind the rate limits and budgets); `/ingest`, `/metrics` and
+    `/admin/stats` still need it.
+  - The web UI has no login and can't send it, so it doesn't work with a private
+    server; use the API.
 - Found a vulnerability? Report it privately, as described in
   [SECURITY.md](SECURITY.md), not in a public issue. The
   [threat model](docs/threat-model.md) lists every control and its residual

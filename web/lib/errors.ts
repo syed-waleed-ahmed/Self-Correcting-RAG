@@ -43,6 +43,8 @@ export function wait(seconds: number): string {
 const TEXT: Record<string, string> = {
   network_error: "The server could not be reached. Check your connection and try again.",
   offline: "You are offline. Try again when you are connected.",
+  unauthorized:
+    "This server is private: it answers only to its operator's key, which this page can't send. Use the API instead.",
   stream_silent: "The server went silent for 45 seconds, so the run was given up. Try again.",
   stream_interrupted: "The connection broke off before the answer was complete. Try again.",
   stream_incomplete: "The server ended the run without an answer. Try again.",

@@ -43,12 +43,14 @@ flowchart LR
 ## Actors
 
 - **Anonymous visitor:** untrusted, possibly automated or malicious. Can call
-  every public endpoint and steers the planner through the task text.
+  every public endpoint and steers the planner through the task text. On a
+  private server (operator auth, demo mode off) only `/health`, `/demo` and the
+  API docs are public.
 - **Document author:** anyone whose text ends up in an upload or a fetched
   page, and so in a prompt (indirect prompt injection).
 - **The LLM:** its output is untrusted input to the parsers and the tools.
 - **Operator:** holds the operator token; can ingest and read `/metrics` and
-  `/admin/stats`.
+  `/admin/stats`. On a private server, the only one who can use the service.
 - **Dependency or action author:** code that runs in CI or in the image.
 
 ## Threats and mitigations
@@ -60,6 +62,7 @@ flowchart LR
 | S1 | Impersonating the operator to ingest, read metrics or stats | Constant-time token comparison; JWT algorithms fixed by configuration (a token can't downgrade itself), `exp`/`sub`/`aud` required; on the demo, operator endpoints refuse anyone unproven (`require_operator`). Tests: `test_auth.py`, `test_observability.py` | A leaked operator token: rotate it in Render |
 | S2 | Guessing or stealing a session token | 256 random bits, stored only as a SHA-256 hash; sent in a header, never a URL; 24 h fixed TTL; responses are `Cache-Control: no-store`. Tests: `test_persistence.py` | A token copied off the visitor's own device |
 | S3 | Faking a client address to escape rate limits | The address comes from a header the trusted edge sets: on Render, `CF-Connecting-IP`, which Cloudflare overwrites; elsewhere, the hop the trusted proxy appended to `X-Forwarded-For` (`SCRAG_FORWARDED_IP_HOPS` from the right, over all lines of the header). IPv6 clients are counted by /64 network, and a value that is no address counts for the connecting proxy. Verified live: until 2026-11-11 the demo keyed on Render's internal proxy, so all visitors shared two buckets (see deployment.md). Tests: `test_security.py` | Attackers with many real addresses (see D1, D2) |
+| S4 | Using a private server without its operator's credential: starting sessions, uploading, asking, reading documents | Every route asks for the credential (`require_auth_unless_demo`, set on the whole router of the session routes) and answers 401 before it does any work. A session token is a header of its own and never counts as the credential. A test calls every route of the app and compares those that answer with a short list, so a new route can't be open unless someone lists it. Tests: `test_auth.py`, `test_api_a_private_server_keeps_its_sessions_for_the_operator` | `/health`, `/demo` and the API docs tell anyone the version, the models, the size of the index and the sample questions. A request body is read, within its limit (D3), before the credential is checked. The rate limits belong to demo mode, so put a proxy with limits in front of a private server on the internet. A server without operator auth and demo mode is open: keep it on a network you trust |
 
 ### Tampering and elevation of privilege
 

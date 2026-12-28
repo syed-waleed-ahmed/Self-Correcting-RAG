@@ -6,6 +6,20 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Security
+
+- **The session routes of a private server were open.** With operator auth
+  (`SCRAG_API_AUTH_TOKEN` or JWT admins) and demo mode off, anyone who could reach the server
+  could start sessions and upload files, although `/query` and `/search` refused them. Nobody
+  could reach the data of another session. `/sessions`, `/documents`, `/jobs` and `/conversations`
+  now need the operator's credential too, and so does `/agent/tools`, which names the hosts that
+  `web_fetch` may read.
+  - **What to change on such a server:** a client that uses sessions must send
+    `Authorization: Bearer <token>` or `X-API-Key: <token>` on these routes, next to
+    `X-Session-Token`. Nothing changes on the demo or on a server without operator auth.
+  - The web UI can't send the credential. Its uploads worked on such a server, and its questions
+    failed; now both are refused, and the page says that the server is private.
+
 ### Fixed
 
 - A question that lacked evidence for two or more things was searched again for only one of them,
