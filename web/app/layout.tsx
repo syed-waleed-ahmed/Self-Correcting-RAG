@@ -1,6 +1,5 @@
 import type { Metadata, Viewport } from "next";
 import { Newsreader, Schibsted_Grotesk, Spline_Sans_Mono } from "next/font/google";
-import { Shell } from "@/components/shell";
 import { Providers } from "./providers";
 import "./globals.css";
 
@@ -16,7 +15,7 @@ const serif = Newsreader({
 const mono = Spline_Sans_Mono({ subsets: ["latin"], variable: "--font-spline-mono", display: "swap" });
 
 const description =
-  "Self-Correcting RAG: hybrid retrieval, an LLM guardrail, and a generator that is graded and corrected by an evaluator. Live demo.";
+  "Ask documents and see what each answer rests on: every claim is checked against the passages it came from. Self-correcting RAG, open source.";
 
 // The canonical copy of the demo. The GitHub Pages mirror points here too, so
 // search engines don't index two copies. Relative metadata URLs resolve against it.
@@ -55,13 +54,17 @@ export const viewport: Viewport = {
   ],
 };
 
+const basePath = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
+
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${sans.variable} ${serif.variable} ${mono.variable}`}>
-      <body className="min-h-screen font-sans">
-        <Providers>
-          <Shell>{children}</Shell>
-        </Providers>
+    // theme.js sets data-theme before React starts, hence suppressHydrationWarning.
+    <html lang="en" className={`${sans.variable} ${serif.variable} ${mono.variable}`} suppressHydrationWarning>
+      <head>
+        <script src={`${basePath}/theme.js`} />
+      </head>
+      <body className="font-sans">
+        <Providers>{children}</Providers>
       </body>
     </html>
   );

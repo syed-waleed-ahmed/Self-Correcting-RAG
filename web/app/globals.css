@@ -1,50 +1,38 @@
 @import "tailwindcss";
 
-@custom-variant dark (@media (prefers-color-scheme: dark));
-
 /*
- * Colour roles. The page is a desk and an answer is a proof sheet on it, set in blue-black
- * ink. Vermilion is the evaluator's pencil and marks only what the self-check did: the
- * margin rule, grades, a draft it sent back, a retrieval it fell back from. Links, tabs and
+ * Colour roles. The panels are a desk and the conversation is a proof sheet on it, set in
+ * blue-black ink. Vermilion is the evaluator's pencil and marks only what the self-check did or
+ * found: a claim without support, a draft it sent back, a search it repeated. Links, tabs and
  * focus stay in ink so the pencil keeps that one meaning. A real failure is never drawn in
- * pencil: it gets its own crimson, in a filled panel. Every text role holds 4.5:1 on desk,
- * sheet and its tint in both themes; `line` and `mark` hold 3:1 for borders and strokes.
+ * pencil: it has its own crimson. `notice` is for waiting and for the passage someone opened.
+ * Every text role holds 4.5:1 on desk, sheet and its tint in both themes; `line` and `mark` hold
+ * 3:1 for borders and strokes. public/theme.js sets data-theme when the reader chose one.
  */
 :root {
   color-scheme: light dark;
-  --desk: #edf0f3;
-  --sheet: #ffffff;
-  --ink: #1b2330;
-  --muted: #4d5868;
-  --rule: #d5dbe2;
-  --line: #7b8796;
-  --pencil: #b5370f;
-  --mark: #d9481f;
-  --pencil-tint: #fbe7df;
-  --error: #9e1145;
-  --error-tint: #fbe6ee;
-  --notice: #5a4300;
-  --notice-tint: #faefcb;
-  --on-ink: #ffffff;
+  --desk: light-dark(#edf0f3, #162030);
+  --sheet: light-dark(#ffffff, #1f2a3b);
+  --ink: light-dark(#1b2330, #e6eaf0);
+  --muted: light-dark(#4d5868, #a9b4c3);
+  --rule: light-dark(#d5dbe2, #33415a);
+  --line: light-dark(#7b8796, #73839a);
+  --pencil: light-dark(#b5370f, #ff8c66);
+  --mark: light-dark(#d9481f, #ff7a4d);
+  --pencil-tint: light-dark(#fbe7df, #3d2620);
+  --error: light-dark(#9e1145, #ffa3c2);
+  --error-tint: light-dark(#fbe6ee, #3d1a2c);
+  --notice: light-dark(#5a4300, #f2d488);
+  --notice-tint: light-dark(#faefcb, #40371a);
+  --on-ink: light-dark(#ffffff, #162030);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --desk: #162030;
-    --sheet: #1f2a3b;
-    --ink: #e6eaf0;
-    --muted: #a9b4c3;
-    --rule: #33415a;
-    --line: #73839a;
-    --pencil: #ff8c66;
-    --mark: #ff7a4d;
-    --pencil-tint: #3d2620;
-    --error: #ffa3c2;
-    --error-tint: #3d1a2c;
-    --notice: #f2d488;
-    --notice-tint: #352c14;
-    --on-ink: #162030;
-  }
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
 }
 
 @theme inline {
@@ -67,18 +55,35 @@
   --color-on-ink: var(--on-ink);
 }
 
+/* The interface is set at 14 px, its asides at 13 px, and what a model wrote at 18 px. */
+@theme {
+  --text-note: 0.8125rem;
+  --text-note--line-height: 1.25rem;
+  --text-answer: 1.125rem;
+  --text-answer--line-height: 1.6;
+}
+
 body {
-  @apply bg-desk text-ink antialiased;
+  @apply bg-desk text-sm text-ink antialiased;
   font-feature-settings: "kern";
 }
 
 ::selection {
-  @apply bg-pencil-tint text-ink;
+  background: var(--notice-tint);
+  color: var(--ink);
 }
 
-:focus-visible {
-  outline: 2px solid var(--ink);
-  outline-offset: 2px;
+/* In a layer, so that the composer can draw the ring around its whole frame instead. */
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
+  }
+
+  /* A heading or passage that focus is moved to, for people who can't see it scroll into view. */
+  [tabindex="-1"]:focus-visible {
+    outline: none;
+  }
 }
 
 /* Disclosure triangles are replaced by the summary's own wording. */
@@ -91,7 +96,18 @@ summary::-webkit-details-marker {
   display: none;
 }
 
-/* The caret the pipeline log shows while a stage is still running. */
+/* Drawer, sheet and confirmation: the browser's own modal dialogs, without its frame. */
+dialog {
+  max-width: none;
+  max-height: none;
+  color: inherit;
+}
+
+dialog::backdrop {
+  background: rgb(10 16 26 / 0.45);
+}
+
+/* The caret at the step of a run that is under way. */
 @keyframes caret {
   50% {
     opacity: 0;
@@ -108,5 +124,6 @@ summary::-webkit-details-marker {
   ::after {
     animation: none !important;
     transition: none !important;
+    scroll-behavior: auto !important;
   }
 }

@@ -1,11 +1,8 @@
 import type { Metadata } from "next";
-import { DocumentsView } from "@/components/documents-view";
+import { Moved } from "@/components/moved";
 
-export const metadata: Metadata = {
-  title: "My documents",
-  description: "Upload your own documents to a private 24-hour session and ask questions about them.",
-};
+export const metadata: Metadata = { title: "My documents", alternates: { canonical: "/" }, robots: { index: false } };
 
 export default function DocumentsPage() {
-  return <DocumentsView />;
+  return <Moved />;
 }
