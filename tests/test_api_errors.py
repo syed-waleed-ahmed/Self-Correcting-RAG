@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import pytest
 from fastapi.testclient import TestClient
 
 from scrag.api import create_app
@@ -53,6 +54,49 @@ def test_whitespace_query_is_a_400_not_a_500(settings, sample_chunks):
     with TestClient(app) as client:
         resp = client.post("/query", json={"query": "   "})
     _assert_error(resp, 400, "invalid_query")
+
+
+@pytest.mark.parametrize("path", ["/query", "/query/stream", "/search", "/agent/run"])
+@pytest.mark.parametrize(
+    "value",
+    [r'"\ud800"', "NaN", "-Infinity", "1e999"],
+    ids=["lone surrogate", "NaN", "Infinity", "huge number"],
+)
+def test_input_that_no_answer_can_quote_is_a_422(settings, sample_chunks, path, value):
+    app, _ = _app(settings, chunks=sample_chunks)
+    field = "task" if path.startswith("/agent") else "query"
+    bodies = [f'{{"{field}": {value}}}', f'{{"{field}": "rag", "scope": {value}}}']
+    with TestClient(app) as client:
+        for body in bodies:
+            resp = client.post(path, content=body, headers={"Content-Type": "application/json"})
+            assert resp.status_code == 422, resp.text
+            (error,) = resp.json()["detail"]
+            assert error["loc"][0] == "body" and error["type"] and error["msg"]
+
+
+@pytest.mark.parametrize("depth", [500, 900, 1_500, 5_000, 20_000])
+def test_deeply_nested_input_is_refused(settings, sample_chunks, depth):
+    app, _ = _app(settings, chunks=sample_chunks)
+    body = f'{{"query": {"[" * depth}{"]" * depth}}}'
+    with TestClient(app) as client:
+        resp = client.post("/query", content=body, headers={"Content-Type": "application/json"})
+    assert resp.status_code in {400, 422}  # how deep JSON may go depends on the Python version
+
+
+def test_validation_errors_keep_their_usual_shape(settings, sample_chunks):
+    app, _ = _app(settings, chunks=sample_chunks)
+    with TestClient(app) as client:
+        resp = client.post("/query", json={"query": "rag", "top_k": 0})
+    assert resp.status_code == 422
+    assert resp.json()["detail"] == [
+        {
+            "type": "greater_than_equal",
+            "loc": ["body", "top_k"],
+            "msg": "Input should be greater than or equal to 1",
+            "input": 0,
+            "ctx": {"ge": 1},
+        }
+    ]
 
 
 def test_missing_docs_dir_is_a_clean_409_without_paths(settings):
