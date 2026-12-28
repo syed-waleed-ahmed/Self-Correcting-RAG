@@ -13,7 +13,7 @@ from .container import Container, build_container
 from .models import Chunk, PipelineResult, RetrievedChunk
 from .pipeline import SelfCorrectingRAGPipeline
 
-__version__ = "0.8.2"
+__version__ = "0.8.3"
 
 __all__ = [
     "__version__",
