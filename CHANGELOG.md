@@ -8,6 +8,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- A new web UI: one workspace instead of four pages. Conversations and documents are on the left,
+  questions and answers in the middle, sources and checks on the right. On a phone the side panels
+  open over the page.
+- Each number in an answer previews its passage and opens it highlighted in the whole document.
+  Unsupported claims are underlined, and the checks show every claim, search and draft.
+- In the web UI: Stop, retry with the same settings, export as Markdown, and conversations that can
+  be searched, renamed and deleted with undo.
 - A run can search again. If the passages are not enough, or the answer lacks something, SCRAG
   searches once more with other words and adds what it finds (`SCRAG_MAX_CORRECTIVE_SEARCHES`).
   Until now it could only write the same evidence up again.
@@ -28,6 +35,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A benchmark of the evaluator on answers that people labelled (RAGTruth), question sets from
   SQuAD 2.0 and MultiHop-RAG, and runs with planted faults (`scripts/`). `scrag eval --checkpoint`
   continues after a daily limit, and `--configs` accepts `no_search`.
+- Browser tests of the web UI in CI, with its layout at three widths and its accessibility.
 
 ### Changed
 
@@ -71,6 +79,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   half a character written by a model no longer breaks the response.
 - Clients can no longer create metric labels with invented methods.
 - The web UI can read `Retry-After` from another origin.
+- The web UI kept waiting on a dead connection, lost a running answer when the page changed, and
+  showed the previous answer under a new question.
+- Uploading several files at once skipped some of them and showed only the last error. The queue
+  now waits for the rate limit, and each file has its own result.
+- An expired session no longer blocks the sample questions, and an old tab no longer ends the
+  session of a newer one.
 - An answer is no longer lost with an internal error when its session was deleted meanwhile.
 
 ## [0.7.7] - 2026-12-28

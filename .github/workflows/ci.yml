@@ -198,14 +198,21 @@ jobs:
         run: npm ci
 
       # The build generates next-env.d.ts, which the standalone type check needs.
+      # The API address is that of the fake API in the browser tests: nothing here is deployed.
       - name: Build (static export)
         run: npm run build
+        env:
+          NEXT_PUBLIC_API_BASE_URL: http://127.0.0.1:8101
 
       - name: Type check
         run: npm run lint
 
       - name: Unit tests
         run: npm test
+
+      # In the Chrome that the runner image has: flows, layout at three widths, accessibility.
+      - name: Browser tests
+        run: npm run e2e
 
   # Known-vulnerability audit of what actually ships: the deployment image's
   # Python dependencies (fresh resolve, same extras as the Dockerfile) and the

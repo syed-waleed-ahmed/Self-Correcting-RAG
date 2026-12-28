@@ -18,13 +18,13 @@ CLI and a web UI.
 [Changelog](CHANGELOG.md) |
 [Contributing](CONTRIBUTING.md)
 
-![The live SCRAG demo after a live run: the pipeline lists retrieval, the
-guardrail keeping 5 of 5 chunks, the written answer and its grade of 1.00, above
-the answer, the evaluator's note and the run's usage](docs/images/live-demo.jpg)
+![The SCRAG workspace: conversations and documents on the left, an answer with
+numbered citations and the line "5 of 5 claims supported" in the middle, and the
+cited passage highlighted in its document on the right](docs/images/live-demo.jpg)
 
-*The deployed demo, captured 2026-12-22 during a live run: each pipeline stage
-streams in as it completes, and this run took 3 LLM calls and 3,345 tokens. The
-My documents and Agent tabs add private uploads and a tool-using agent.*
+*One of the demo's recorded answers. Each number opens the passage behind the
+statement. The Checks tab lists every claim, what was searched, which passages were
+left out and what changed between drafts.*
 
 ## Contents
 
@@ -164,15 +164,17 @@ without touching orchestration logic.
 - Load tests (`loadtests/`, Locust with an LLM stand-in) with recorded results,
   run in CI against the real image at the free plan's CPU and memory
   ([docs/load-testing.md](docs/load-testing.md)).
-- Web UI (`web/`, static export), with four pages:
-  - **Ask:** answers stream live stage by stage (retrieval, guardrail, each
-    attempt and its grade), with search over the sample docs, your uploads, or
-    both, plus a conversation thread and saved history;
-  - **My documents:** a private 24-hour session, drag-and-drop uploads with
-    live ingestion status, per-document delete and "delete all my data";
-  - **Agent:** the plan, tool calls, cited evidence, verification and token
-    usage, streamed as the agent works;
-  - **How it works:** the pipeline and the measured retrieval results.
+- Web UI (`web/`, static export): a workspace with three panels.
+  - **Conversations and documents:** search, rename, and delete with undo; private
+    uploads by drag and drop, each with its own status; "Delete all my data".
+  - **Questions and answers:** one input for a checked answer, a search without a
+    language model, or an agent run, over the sample documents, your uploads or
+    both. The steps appear as they happen, and Stop ends a run before its next LLM
+    call. Unsupported claims are marked in the text, and a question that the
+    documents don't cover gets that as its answer.
+  - **Sources and checks:** each cited passage, highlighted in its whole document;
+    every claim with its passages, the searches, a comparison of the drafts, the
+    time and the tokens.
 - Self-correction with new evidence: a second search when the passages or the
   answer lack something, and a bounded generate/evaluate loop that feeds the
   evaluator's critique back to the generator. It never returns a worse answer than
@@ -466,7 +468,7 @@ scripts/smoke.py       smoke test for a running API (local or deployed)
 scripts/record_samples.py  record real runs for the demo's sample questions
 scripts/paired_bootstrap.py  confidence intervals for hybrid vs dense retrieval
 loadtests/             Locust profiles, an LLM stand-in and a results summarizer
-web/                   Next.js + Tailwind UI (static export): ask, documents, agent, about
+web/                   Next.js + Tailwind UI (static export): the workspace and an about page
 data/docs/             the sample documents that `scrag ingest` indexes
 data/eval/             golden dataset for `scrag eval`
 data/demo/             recorded sample answers served by the demo

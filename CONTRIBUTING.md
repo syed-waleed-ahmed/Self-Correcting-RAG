@@ -69,7 +69,9 @@ For the web UI (`web/`, Next.js static export):
 cd web
 npm ci
 NEXT_PUBLIC_API_BASE_URL=http://localhost:8000 npm run dev   # with `scrag serve` running
-npm run build && npm run lint && npm test                    # what CI runs
+npm run build && npm run lint && npm test                    # what CI runs first
+# Browser tests against a fake API, in the Chrome (on Windows: Edge) you have installed:
+NEXT_PUBLIC_API_BASE_URL=http://127.0.0.1:8101 npm run build && npm run e2e
 ```
 
 ## What a good change looks like
