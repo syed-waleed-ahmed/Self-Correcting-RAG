@@ -35,6 +35,16 @@ class DocumentRecord(BaseModel):
     updated_at: datetime
 
 
+class DocumentContent(BaseModel):
+    id: UUID
+    filename: str
+    content: str
+
+
+class ConversationUpdate(BaseModel):
+    title: str = Field(min_length=1, max_length=120, pattern=r"\S")
+
+
 class MessageRecord(BaseModel):
     id: int
     role: Literal["user", "assistant"]

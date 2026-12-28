@@ -4,6 +4,7 @@ from fastapi.testclient import TestClient
 
 from scrag.api import create_app
 from scrag.container import build_container
+from scrag.models import Chunk
 from scrag.vectorstore.numpy_store import NumpyVectorStore
 
 from .conftest import FAKE_DIM, FakeChatClient, FakeEmbedder, make_client, make_container, verdict
@@ -137,3 +138,23 @@ def test_warm_up_loads_the_model_and_index_at_startup(settings, sample_chunks):
                 thread.join(5)
     assert ["warm up"] in queries  # the startup search ran, off the request path
     assert container.warm_up() is not None
+
+
+def test_sample_documents_can_be_read_but_nothing_else(settings, tmp_path):
+    docs = tmp_path / "docs"
+    (docs / "sub").mkdir(parents=True)
+    (docs / "sub" / "a b.md").write_text("# RAG\n\nRAG retrieves.", encoding="utf-8")
+    (docs / "later.md").write_text("not indexed", encoding="utf-8")
+    (tmp_path / "secret.md").write_text("secret", encoding="utf-8")
+    settings.docs_dir = docs
+    chunks = [
+        Chunk(id="1", source="sub/a b.md", text="RAG retrieves."),
+        Chunk(id="2", source="removed.md", text="gone"),
+    ]
+    with make_client(make_container(settings, chunks, FakeChatClient())) as client:
+        names = client.get("/api/v1/samples").json()
+        assert names == [{"name": "removed.md"}, {"name": "sub/a b.md"}]
+        body = client.get("/api/v1/samples/sub/a%20b.md").json()
+        assert body == {"name": "sub/a b.md", "content": "# RAG\n\nRAG retrieves."}
+        for name in ("removed.md", "later.md", "..%2Fsecret.md", "sub/..%2F..%2Fsecret.md"):
+            assert client.get(f"/api/v1/samples/{name}").status_code == 404, name

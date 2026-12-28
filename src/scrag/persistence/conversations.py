@@ -81,6 +81,22 @@ class ConversationStore:
             ).fetchall()
         return ConversationDetail(**head, messages=[MessageRecord(**row) for row in rows])
 
+    def rename(
+        self, session_id: uuid.UUID, conversation_id: uuid.UUID, title: str
+    ) -> ConversationRecord:
+        """Set the title. The conversation keeps its place in the list."""
+        with self.db.connection() as conn:
+            row = conn.execute(
+                "UPDATE scrag.conversations c SET title = %s WHERE c.id = %s AND c.session_id = %s"
+                " RETURNING c.id, c.title, c.created_at, c.updated_at,"
+                " (SELECT count(*) FROM scrag.messages m WHERE m.conversation_id = c.id)"
+                "   AS message_count",
+                (" ".join(storable_text(title).split()), conversation_id, session_id),
+            ).fetchone()
+        if row is None:
+            raise NotFoundError("conversation not found in this session")
+        return ConversationRecord(**row)
+
     def delete(self, session_id: uuid.UUID, conversation_id: uuid.UUID) -> None:
         with self.db.connection() as conn:
             cur = conn.execute(

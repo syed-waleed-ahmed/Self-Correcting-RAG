@@ -21,7 +21,7 @@ from ..errors import NotFoundError, SessionQuotaExceededError, StorageFullError
 from ..sparse import split_words
 from .database import Database
 from .jobs import JobQueue
-from .records import DocumentRecord
+from .records import DocumentContent, DocumentRecord
 
 INGEST_JOB = "ingest_document"
 _DOC_COLUMNS = (
@@ -158,6 +158,18 @@ class DocumentStore:
         if row is None:
             raise NotFoundError("document not found in this session")
         return DocumentRecord(**row)
+
+    def content(self, session_id: uuid.UUID, document_id: uuid.UUID) -> DocumentContent:
+        """The document's whole text, which its chunks are contiguous pieces of."""
+        with self.db.connection() as conn:
+            row = conn.execute(
+                "SELECT id, filename, content FROM scrag.documents"
+                " WHERE id = %s AND session_id = %s",
+                (document_id, session_id),
+            ).fetchone()
+        if row is None:
+            raise NotFoundError("document not found in this session")
+        return DocumentContent(**row)
 
     def delete(self, session_id: uuid.UUID, document_id: uuid.UUID) -> None:
         with self.db.connection() as conn:

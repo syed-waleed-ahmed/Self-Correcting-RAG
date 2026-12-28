@@ -11,9 +11,11 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request, Response
 from fastapi.responses import StreamingResponse
+from pydantic import Field
 
 from .. import __version__
 from ..agents.rewriter import MAX_TURNS
@@ -24,12 +26,14 @@ from ..errors import (
     ForbiddenError,
     IndexEmptyError,
     LLMNotConfiguredError,
+    NotFoundError,
     PersistenceDisabledError,
     QueryTooLongError,
     RunCancelledError,
     ScragError,
     SessionRequiredError,
 )
+from ..loaders import LoaderError, extract_text
 from ..logging_config import get_logger
 from ..models import (
     AgentRunRequest,
@@ -43,6 +47,8 @@ from ..models import (
     QueryRequest,
     QueryResponse,
     RetrievedChunk,
+    SampleContent,
+    SampleRecord,
     Scope,
     SearchRequest,
     SearchResponse,
@@ -70,6 +76,17 @@ if TYPE_CHECKING:
 
 logger = get_logger(__name__)
 router = APIRouter()
+
+
+class AgentRunResponse(AgentRunResult):
+    standalone_question: str | None = Field(
+        default=None, description="What a follow-up was understood as; the agent worked on this."
+    )
+    conversation_id: UUID | None = None
+    history_saved: bool | None = Field(
+        default=None, description="Session requests: whether the turn was saved."
+    )
+
 
 _ERRORS: dict[int | str, dict[str, Any]] = {
     status: {"model": ErrorResponse} for status in (400, 401, 403, 404, 409, 429, 500, 502, 503)
@@ -219,8 +236,8 @@ def _record_turn(
     c: Container, session: SessionRecord, body: QueryRequest, response: QueryResponse
 ) -> QueryResponse:
     """Save the question and answer to the session's history (best effort)."""
-    assert c.persistence is not None
     metadata = {
+        "kind": "query",
         "scope": response.scope,
         "evaluation_status": response.evaluation_status,
         "evaluation_score": response.evaluation_score,
@@ -232,18 +249,29 @@ def _record_turn(
             mode="json", exclude={"query", "answer", "conversation_id", "history_saved"}
         ),
     }
+    return response.model_copy(
+        update=_save_turn(c, session, body.conversation_id, body.query, response.answer, metadata)
+    )
+
+
+def _save_turn(
+    c: Container,
+    session: SessionRecord,
+    conversation_id: UUID | None,
+    question: str,
+    answer: str,
+    metadata: dict[str, Any],
+) -> dict[str, Any]:
+    """Save a turn, and return what the response says about that."""
+    assert c.persistence is not None
     try:
-        conversation_id = c.persistence.conversations.append_turn(
-            session.id, body.conversation_id, body.query, response.answer, metadata
+        saved = c.persistence.conversations.append_turn(
+            session.id, conversation_id, question, answer, metadata
         )
     except ScragError as exc:  # the answer is already paid for: still return it
         logger.warning("Could not save conversation turn: %s", exc)
-        return response.model_copy(
-            update={"conversation_id": body.conversation_id, "history_saved": False}
-        )
-    return response.model_copy(
-        update={"conversation_id": conversation_id, "history_saved": conversation_id is not None}
-    )
+        return {"conversation_id": conversation_id, "history_saved": False}
+    return {"conversation_id": saved, "history_saved": saved is not None}
 
 
 @router.get("/health", response_model=HealthResponse, tags=["ops"])
@@ -354,13 +382,6 @@ def _prepare_query(request: Request, body: QueryRequest) -> _QueryPlan:
     _demo_limits(request, body.query.strip())
     session, history_degraded = _session_for(request, body.scope)
     retriever = _resolve_retriever(request, body.scope, session)
-    turns = [(turn.question, turn.answer) for turn in body.history]
-    if body.conversation_id is not None and not history_degraded:
-        if session is None or c.persistence is None:
-            raise SessionRequiredError("conversation_id needs a session")
-        turns = c.persistence.conversations.recent_turns(
-            session.id, body.conversation_id, limit=MAX_TURNS
-        )
     return _QueryPlan(
         body=body,
         session=session,
@@ -370,7 +391,23 @@ def _prepare_query(request: Request, body: QueryRequest) -> _QueryPlan:
         # Cached answers exist only for the shared sample corpus.
         fingerprint=c.corpus_fingerprint() if body.scope == "samples" else None,
         client=_quota_client(request),
-        turns=turns,
+        turns=_earlier_turns(c, body, session, history_degraded),
+    )
+
+
+def _earlier_turns(
+    c: Container,
+    body: QueryRequest | AgentRunRequest,
+    session: SessionRecord | None,
+    history_degraded: bool,
+) -> list[tuple[str, str]]:
+    """What a follow-up refers to: the saved conversation, or else what the client sent."""
+    if body.conversation_id is None or history_degraded:
+        return [(turn.question, turn.answer) for turn in body.history]
+    if session is None or c.persistence is None:
+        raise SessionRequiredError("conversation_id needs a session")
+    return c.persistence.conversations.recent_turns(
+        session.id, body.conversation_id, limit=MAX_TURNS
     )
 
 
@@ -488,6 +525,49 @@ def query_stream(request: Request, body: QueryRequest) -> StreamingResponse:
     return sse_response(lambda emit: _answer(c, plan, emit).model_dump(mode="json"))
 
 
+# --- sample documents -----------------------------------------------------------------
+@router.get(
+    "/samples",
+    response_model=list[SampleRecord],
+    tags=["rag"],
+    dependencies=[Depends(require_auth_unless_demo)],
+    responses=_ERRORS,
+)
+def list_samples(request: Request) -> list[SampleRecord]:
+    """The documents that every visitor can ask about (scope ``samples``)."""
+    return [SampleRecord(name=name) for name in sorted(_sample_names(get_container(request)))]
+
+
+@router.get(
+    "/samples/{name:path}",
+    response_model=SampleContent,
+    tags=["rag"],
+    dependencies=[Depends(require_auth_unless_demo)],
+    responses=_ERRORS,
+)
+def get_sample(request: Request, name: str) -> SampleContent:
+    """The text of one of them, to show a cited passage in its place."""
+    c = get_container(request)
+    # Only what was indexed: the name comes from the visitor and becomes a path.
+    if name not in _sample_names(c):
+        raise NotFoundError(f"no sample document {name!r}")
+    try:
+        text = extract_text(
+            c.settings.docs_dir / name,
+            max_bytes=c.settings.max_document_bytes,
+            max_pdf_pages=c.settings.max_pdf_pages,
+        )
+    except (LoaderError, OSError) as exc:  # removed or damaged since it was indexed
+        raise NotFoundError(f"sample document {name!r} is unreadable: {exc}") from exc
+    return SampleContent(name=name, content=text)
+
+
+def _sample_names(c: Container) -> set[str]:
+    _, _, chunks = c.store.versioned_snapshot()
+    return {chunk.source for chunk in chunks}
+
+
+# --- agent ----------------------------------------------------------------------------
 @router.get("/agent/tools", tags=["agent"])
 def agent_tools(request: Request) -> list[dict[str, Any]]:
     """The tool catalog: names, descriptions, permission levels and input schemas."""
@@ -496,7 +576,10 @@ def agent_tools(request: Request) -> list[dict[str, Any]]:
 
 @dataclass
 class _AgentPlan:
-    task: str
+    body: AgentRunRequest
+    session: SessionRecord | None
+    history_degraded: bool
+    turns: list[tuple[str, str]]
     approved: frozenset[str]
     registry: ToolRegistry | None
     client: str | None = None
@@ -508,7 +591,7 @@ def _prepare_agent(request: Request, body: AgentRunRequest) -> _AgentPlan:
         raise LLMNotConfiguredError()
     task = body.task.strip()
     _demo_limits(request, task)
-    session, _ = _session_for(request, body.scope)
+    session, history_degraded = _session_for(request, body.scope)
     retriever = _resolve_retriever(request, body.scope, session)  # refreshes the index
     # On the public demo only the operator may approve sensitive tools.
     approved = frozenset(body.approved_tools)
@@ -521,17 +604,29 @@ def _prepare_agent(request: Request, body: AgentRunRequest) -> _AgentPlan:
         registry.register(document_search_tool(retriever.retrieve))
         registry.register(calculator_tool())
     return _AgentPlan(
-        task=task, approved=approved, registry=registry, client=_quota_client(request)
+        body=body,
+        session=session,
+        history_degraded=history_degraded,
+        turns=_earlier_turns(c, body, session, history_degraded),
+        approved=approved,
+        registry=registry,
+        client=_quota_client(request),
     )
 
 
-def _run_agent(c: Container, plan: _AgentPlan, emit: Emit | None = None) -> AgentRunResult:
-    assert c.agent is not None
+def _run_agent(c: Container, plan: _AgentPlan, emit: Emit | None = None) -> AgentRunResponse:
+    assert c.agent is not None and c.rewriter is not None
+    task = plan.body.task.strip()
+    ledger = UsageLedger()
     refund = _charge(c, plan.client, c.settings.agent_budget_cost)
     try:
-        result = c.agent.run(
-            plan.task, approved=plan.approved, registry=plan.registry, on_event=emit
-        )
+        with control_run(c.settings.agent_timeout_s), track_usage(ledger):
+            standalone = c.rewriter.rewrite(task, plan.turns)
+            if standalone != task and emit is not None:
+                emit({"stage": "rewrite", "status": "done", "query": standalone})
+            result = c.agent.run(
+                standalone, approved=plan.approved, registry=plan.registry, on_event=emit
+            )
     except RunCancelledError:
         raise
     except Exception:
@@ -539,20 +634,43 @@ def _run_agent(c: Container, plan: _AgentPlan, emit: Emit | None = None) -> Agen
         raise
     if result.status == "failed":
         refund()  # nothing was answered; a plan that waits for approval was still made
-    result.usage["estimated_cost_usd"] = estimate_cost(
-        result.usage.get("by_model", {}), c.settings.llm_prices
+    usage: dict[str, Any] = {**result.usage, **ledger.summary()}
+    usage["estimated_cost_usd"] = estimate_cost(usage["by_model"], c.settings.llm_prices)
+    response = AgentRunResponse(
+        **result.model_dump(exclude={"task", "usage"}),
+        task=task,
+        usage=usage,
+        standalone_question=standalone if standalone != task else None,
     )
-    return result
+    if plan.session is not None and response.answer:
+        metadata = {
+            "kind": "agent",
+            "scope": plan.body.scope,
+            "agent": response.model_dump(
+                mode="json", exclude={"task", "answer", "conversation_id", "history_saved"}
+            ),
+        }
+        saved = _save_turn(
+            c, plan.session, plan.body.conversation_id, task, response.answer, metadata
+        )
+    elif plan.history_degraded or plan.session is not None:
+        saved = {
+            "conversation_id": plan.body.conversation_id,
+            "history_saved": False if plan.history_degraded else None,
+        }
+    else:
+        return response
+    return response.model_copy(update=saved)
 
 
 @router.post(
     "/agent/run",
-    response_model=AgentRunResult,
+    response_model=AgentRunResponse,
     tags=["agent"],
     dependencies=[Depends(require_auth_unless_demo)],
     responses=_ERRORS,
 )
-def agent_run(request: Request, body: AgentRunRequest) -> AgentRunResult:
+def agent_run(request: Request, body: AgentRunRequest) -> AgentRunResponse:
     """Plan -> run tools -> write -> verify, within hard step/LLM/time limits."""
     return _run_agent(get_container(request), _prepare_agent(request, body))
 

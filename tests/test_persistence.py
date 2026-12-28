@@ -449,6 +449,71 @@ def test_api_a_follow_up_is_understood_from_the_saved_conversation(settings, dat
         assert shown["standalone_question"] == second["standalone_question"]
 
 
+def test_api_a_cited_passage_can_be_shown_in_its_document(settings, database):
+    client, container = _app(settings)
+    with client:
+        me, other = _session(client), _session(client)
+        text = "# Rules\n\n" + "\n\n".join(f"Rule {i}: the guardrail filters." for i in range(90))
+        doc = _upload_via_api(client, container, me, text, "rules.md")["document"]["id"]
+        path = f"/api/v1/documents/{doc}/content"
+        body = client.get(path, headers=me).json()
+        assert body == {"id": doc, "filename": "rules.md", "content": text}
+        ask = {"query": "What does rule 80 say?", "scope": "session"}
+        chunks = client.post("/api/v1/search", headers=me, json=ask).json()["chunks"]
+        assert chunks and all(chunk["text"] in text for chunk in chunks)
+        assert client.get(path, headers=other).status_code == 404
+
+
+def test_api_a_conversation_can_be_renamed(settings, database):
+    client, container = _app(settings)
+    with client:
+        me, other = _session(client), _session(client)
+        _upload_via_api(client, container, me)
+        ask = {"query": "What is RAG?", "scope": "session"}
+        turn = client.post("/api/v1/query", headers=me, json=ask).json()
+        path = f"/api/v1/conversations/{turn['conversation_id']}"
+        renamed = client.patch(path, headers=me, json={"title": "  My \n notes "})
+        assert renamed.status_code == 200, renamed.text
+        assert (renamed.json()["title"], renamed.json()["message_count"]) == ("My notes", 2)
+        assert client.get(path, headers=me).json()["title"] == "My notes"
+        assert client.patch(path, headers=other, json={"title": "Mine"}).status_code == 404
+        for title in ("", "   ", "x" * 121):
+            assert client.patch(path, headers=me, json={"title": title}).status_code == 422
+
+
+def test_api_an_agent_run_is_part_of_the_conversation(settings, database):
+    plan = {"steps": [{"tool": "document_search", "input": {"query": "rag"}, "purpose": "p"}]}
+    chat = FakeChatClient(
+        rewriter="What does the guardrail filter?",
+        generator=["A filter [1].", json.dumps(plan), "Chunks [1]."],
+    )
+    client, container = _app(settings, chat)
+    with client:
+        me = _session(client)
+        _upload_via_api(client, container, me)
+        ask = {"query": "What is a guardrail?", "scope": "session"}
+        first = client.post("/api/v1/query", headers=me, json=ask)
+        conversation = first.json()["conversation_id"]
+        run = client.post(
+            "/api/v1/agent/run",
+            headers=me,
+            json={
+                "task": "What does it filter?",
+                "scope": "session",
+                "conversation_id": conversation,
+            },
+        ).json()
+        assert run["conversation_id"] == conversation and run["history_saved"] is True
+        path = f"/api/v1/conversations/{conversation}"
+        messages = client.get(path, headers=me).json()["messages"]
+    assert [m["content"] for m in messages[2:]] == ["What does it filter?", "Chunks [1]."]
+    assert messages[1]["metadata"]["kind"] == "query"
+    assert messages[3]["metadata"]["kind"] == "agent"
+    shown = messages[3]["metadata"]["agent"]
+    assert shown["evidence"] == run["evidence"] and shown["verification"] == run["verification"]
+    assert shown["standalone_question"] == "What does the guardrail filter?"
+
+
 def test_api_an_answer_survives_the_deletion_of_its_session(settings, database):
     client, container = _app(settings)
     with client:
