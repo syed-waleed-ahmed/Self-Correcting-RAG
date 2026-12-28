@@ -182,6 +182,22 @@ function flagSentences(lines: Token[][], claims: string[]): void {
   }
 }
 
+/**
+ * The tokens of a line, each with the punctuation that has to stay on its line. A citation is
+ * shown as a button, and a browser may break a line behind one: a full stop would start the next.
+ */
+export function withPunctuation(line: Token[]): { token: Token; after: string }[] {
+  let taken = 0;
+  return line.flatMap((token, i) => {
+    const text = token.text.slice(taken);
+    taken = 0;
+    const next = line[i + 1];
+    const after = token.kind === "cite" && next?.kind === "text" ? (/^[.,;:!?)\]]+/.exec(next.text)?.[0] ?? "") : "";
+    taken = after.length;
+    return text ? [{ token: { ...token, text }, after }] : [];
+  });
+}
+
 /** The same tokens, cut at `start` and `end`, with those in between flagged. */
 function flagRange(line: Token[], start: number, end: number): Token[] {
   let offset = 0;

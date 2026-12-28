@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { markdownBlocks, richBlocks, type Token } from "./markdown.ts";
+import { markdownBlocks, richBlocks, withPunctuation, type Token } from "./markdown.ts";
 
 test("a list right after its lead-in line is still a list", () => {
   assert.deepEqual(markdownBlocks("It returns:\n* The answer\n* The evaluation score"), [
@@ -85,6 +85,16 @@ test("only the sentence that makes an unsupported claim is flagged, across bold 
     tokens.map((token) => token.text).join(""),
     "The answer is based on the context [1]. The provider was founded in 1850 [2]. It works.",
   );
+});
+
+test("the punctuation behind a citation stays with it, and no text is lost", () => {
+  const text = "It is 60 [1]. Then (see [2]), or [3][4]: **done** [5]";
+  const parts = withPunctuation(line(text));
+  assert.deepEqual(
+    parts.filter(({ token }) => token.kind === "cite").map(({ token, after }) => token.text + after),
+    ["[1].", "[2]),", "[3]", "[4]:", "[5]"],
+  );
+  assert.equal(parts.map(({ token, after }) => token.text + after).join(""), text.replaceAll("*", ""));
 });
 
 test("a claim that no sentence makes flags nothing", () => {

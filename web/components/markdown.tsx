@@ -1,12 +1,19 @@
 import { Fragment, type ReactNode } from "react";
-import { richBlocks, type Token } from "@/lib/markdown";
+import { richBlocks, withPunctuation, type Token } from "@/lib/markdown";
 
 /** How "[2]" is shown. Without it, or for a number it returns null for, the text stays as it is. */
 export type CitationRenderer = (number: number) => ReactNode;
 
 function inline(tokens: Token[], cite?: CitationRenderer): ReactNode[] {
-  return tokens.map((token, i) => {
-    const node = render(token, cite);
+  return withPunctuation(tokens).map(({ token, after }, i) => {
+    const node = after ? (
+      <span className="whitespace-nowrap">
+        {render(token, cite)}
+        {after}
+      </span>
+    ) : (
+      render(token, cite)
+    );
     // The sentence keeps its own words and gets the evaluator's underline.
     return token.flagged && token.kind !== "cite" ? (
       <span key={i} data-flagged="" className="underline decoration-mark decoration-2 underline-offset-4">

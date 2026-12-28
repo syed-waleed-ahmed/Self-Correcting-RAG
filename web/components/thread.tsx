@@ -11,7 +11,7 @@ const TASKS = [
   "What RRF constant does hybrid retrieval use, and what is that constant multiplied by 3?",
   "What does the guardrail agent check, and what does the evaluator agent check?",
   "How is a sanitized API error response structured, and why is the request ID included?",
-  "Which three sample documents have the most chunks, and how many chunks does each have?",
+  "Which sample document has the most passages, and how many passages are there in total?",
 ];
 
 /** The questions and answers of a conversation, or the start of a new one. */
