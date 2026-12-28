@@ -313,7 +313,8 @@ and returns `conversation_id`; pass it back to continue the conversation.
 
 `POST /ingest` takes `{"reset": true}` (default) to rebuild the index from the
 docs directory, or `{"reset": false}` to upsert: unchanged documents are skipped,
-changed ones re-embedded, new ones added, and nothing is deleted. The response
+changed ones re-embedded, new ones added, and nothing is deleted. The index records
+its embedding model: after changing `SCRAG_EMBEDDING_MODEL`, rebuild it. The response
 reports `added_documents`, `updated_documents` and `skipped_documents`. One
 ingestion runs at a time per process; a concurrent request gets `409`.
 

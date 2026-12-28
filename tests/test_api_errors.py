@@ -5,9 +5,10 @@ from __future__ import annotations
 from fastapi.testclient import TestClient
 
 from scrag.api import create_app
+from scrag.container import build_container
 from scrag.errors import LLMError
 
-from .conftest import FakeChatClient, make_container, verdict
+from .conftest import FakeChatClient, FakeEmbedder, make_container, verdict
 
 
 def _app(settings, chat_client=None, chunks=None):
@@ -152,3 +153,22 @@ def test_worker_sees_index_ingested_by_another_worker(settings):
         resp = b.post("/query", json={"query": "what does a guardrail agent do"})
     assert resp.status_code == 200
     assert resp.json()["used_chunks"][0]["source"] == "a.txt"
+
+
+def test_a_server_with_another_embedding_model_needs_a_full_ingest(settings):
+    settings.docs_dir.mkdir(parents=True)
+    (settings.docs_dir / "a.txt").write_text("a guardrail agent filters context", encoding="utf-8")
+
+    def client_for(model: str) -> TestClient:
+        other = settings.model_copy(update={"embedding_model": model})
+        container = build_container(other, embedder=FakeEmbedder(), chat_client=FakeChatClient())
+        return TestClient(create_app(other, container=container))
+
+    with client_for("all-MiniLM-L6-v2") as before:
+        assert before.post("/ingest", json={"reset": True}).status_code == 200
+    with client_for("BAAI/bge-small-en-v1.5") as after:
+        assert after.get("/health").json()["index_size"] == 0  # not searched with other vectors
+        upsert = after.post("/ingest", json={"reset": False})
+        assert _assert_error(upsert, 500, "index_incompatible")
+        assert after.post("/ingest", json={"reset": True}).status_code == 200
+        assert after.get("/health").json()["index_size"] == 1
