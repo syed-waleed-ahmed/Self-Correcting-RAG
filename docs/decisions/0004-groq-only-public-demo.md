@@ -1,6 +1,7 @@
 # 0004: The public demo uses Groq only
 
-**Status:** Accepted (2026-11-10).
+**Status:** Accepted (2026-11-10). Since 0.8.0 the evaluator is another Groq model,
+`openai/gpt-oss-120b` ([ADR 0014](0014-claim-level-evaluation.md)).
 
 **Context.** The Gemini API terms (effective 2026-03-23) require Paid Services
 when an API client is made available to users in the EEA, Switzerland or the

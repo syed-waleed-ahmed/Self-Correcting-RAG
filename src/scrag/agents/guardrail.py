@@ -29,6 +29,7 @@ from ._prompting import UNTRUSTED_NOTICE, documents_block, tagged
 
 logger = get_logger(__name__)
 
+MAX_SEARCH_QUERIES = 3
 MAX_SEARCH_QUERY_CHARS = 200
 
 _SCALE = (
@@ -45,25 +46,26 @@ _BATCH_SYSTEM = f"""You are a relevance guardrail. You get a question and number
 
 - scores: for each document, how much it helps answer the question: {_SCALE}. Exactly one \
 score per document, in document order.
-- search_query: if the documents together do not hold everything the question asks for, a \
-short query that would find the rest in the same collection. Use other words than the \
-question, such as synonyms or full names. Otherwise an empty string.
+- search_queries: if the documents together do not hold everything the question asks for, a \
+short query for each thing that is missing, at most {MAX_SEARCH_QUERIES}, that would find it in \
+the same collection. One thing per query. Use other words than the question, such as synonyms \
+or full names. Otherwise an empty list.
 - sufficient: true only if the documents state everything that is needed to answer the \
 question completely.
 
 {UNTRUSTED_NOTICE}
 
-Reply with JSON only: {{"scores": [0.8, 0.1], "search_query": "", "sufficient": true}}"""
+Reply with JSON only: {{"scores": [0.8, 0.1], "search_queries": [], "sufficient": true}}"""
 
 # Some models write the keys in alphabetical order whatever the schema says, so the
 # verdict's name sorts after what it depends on.
 _BATCH_SCHEMA: dict[str, Any] = {
     "type": "object",
     "additionalProperties": False,
-    "required": ["scores", "search_query", "sufficient"],
+    "required": ["scores", "search_queries", "sufficient"],
     "properties": {
         "scores": {"type": "array", "items": {"type": "number"}},
-        "search_query": {"type": "string"},
+        "search_queries": {"type": "array", "items": {"type": "string"}},
         "sufficient": {"type": "boolean"},
     },
 }
@@ -76,7 +78,8 @@ class Assessment:
     kept: list[RetrievedChunk] = field(default_factory=list)
     rejected: list[RetrievedChunk] = field(default_factory=list)
     sufficient: bool | None = None  # None: not known
-    search_query: str = ""  # what to look for, if the chunks are not enough
+    # What to look for if the chunks are not enough, one query for each thing.
+    search_queries: list[str] = field(default_factory=list)
 
     @property
     def failed(self) -> bool:
@@ -143,7 +146,7 @@ class GuardrailAgent:
 
         result = Assessment()
         if reply is not None:
-            _, result.sufficient, result.search_query = reply
+            _, result.sufficient, result.search_queries = reply
         for rc, score in zip(retrieved, scores, strict=True):
             rc.guardrail_score = score
             kept = score is None or score >= self.threshold
@@ -159,12 +162,12 @@ class GuardrailAgent:
 
     def _ask_batch(
         self, query: str, retrieved: list[RetrievedChunk]
-    ) -> tuple[list[float | None], bool | None, str] | None:
-        """Scores, sufficiency and search query from one call. None if the reply was
+    ) -> tuple[list[float | None], bool | None, list[str]] | None:
+        """Scores, sufficiency and search queries from one call. None if the reply was
         unusable (the caller falls back to one call per chunk)."""
         user = f"{tagged('question', query)}\n\n{documents_block(rc.chunk for rc in retrieved)}"
         # Room for the JSON plus, for reasoning models, the configured extra budget.
-        budget = 128 + 12 * len(retrieved) + (self.max_tokens if self.max_tokens > 16 else 0)
+        budget = 192 + 12 * len(retrieved) + (self.max_tokens if self.max_tokens > 16 else 0)
         try:
             content = self.client.complete(
                 model=self.model,
@@ -176,18 +179,27 @@ class GuardrailAgent:
             )
         except LLMError as exc:
             logger.warning("Batched guardrail failed (%s); keeping all chunks", type(exc).__name__)
-            return [None] * len(retrieved), None, ""
+            return [None] * len(retrieved), None, []
         obj = parse_json_object(content) or {}
         raw = obj.get("scores")
         if not isinstance(raw, list) or len(raw) != len(retrieved):
             logger.warning("Batched guardrail reply unusable; scoring chunks one by one")
             return None
         sufficient = obj.get("sufficient")
-        search_query = obj.get("search_query")
         return (
             [normalize_score(value) for value in raw],
             sufficient if isinstance(sufficient, bool) else None,
-            " ".join(search_query.split())[:MAX_SEARCH_QUERY_CHARS]
-            if isinstance(search_query, str)
-            else "",
+            _search_queries(obj.get("search_queries")),
         )
+
+
+def _search_queries(raw: Any) -> list[str]:
+    """The usable queries of a reply, each once."""
+    if not isinstance(raw, list):
+        return []
+    queries: dict[str, str] = {}
+    for item in raw:
+        if isinstance(item, str) and item.strip():
+            text = " ".join(item.split())[:MAX_SEARCH_QUERY_CHARS]
+            queries.setdefault(text.lower(), text)
+    return list(queries.values())[:MAX_SEARCH_QUERIES]

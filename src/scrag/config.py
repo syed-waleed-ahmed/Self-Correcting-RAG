@@ -94,7 +94,8 @@ class Settings(BaseSettings):
     warm_up_on_start: bool = True
 
     # A cross-encoder that reorders the best candidates of each search, for example
-    # "Xenova/ms-marco-MiniLM-L-6-v2" (80 MB, English; needs fastembed). Unset: off.
+    # "Xenova/ms-marco-MiniLM-L-6-v2" (80 MB, English; needs fastembed). Unset: off, because
+    # it finds less for questions that need several passages (docs/evaluation.md).
     rerank_model: str | None = None
     rerank_candidates: int = Field(default=20, ge=2, le=100)
 
@@ -135,8 +136,9 @@ class Settings(BaseSettings):
     eval_threshold: float = Field(default=1.0, ge=0.0, le=1.0)
     # Bounded on purpose: each step costs two LLM calls.
     max_self_correct_steps: int = Field(default=2, ge=1, le=10)
-    # Searches with other words when the first results don't answer the question, or when
-    # the answer lacks something. Each costs one guardrail call; 0 turns them off.
+    # How often to search again when the first results don't answer the question, or when
+    # the answer lacks something. One round looks for everything that is missing, with a
+    # query for each thing, and costs one guardrail call. 0 turns it off.
     max_corrective_searches: int = Field(default=1, ge=0, le=3)
     # For a whole question, retries and fallback models included. What is finished by then
     # is returned; without any answer the request fails with 504 `run_timeout`.
@@ -161,10 +163,10 @@ class Settings(BaseSettings):
     api_host: str = "0.0.0.0"
     api_port: int = Field(default=8000, gt=0, lt=65536)
     cors_allow_origins: list[str] = Field(default_factory=lambda: ["*"])
-    # Optional shared-secret auth. When set, /search, /query, /agent/run (and their
-    # /stream variants), /ingest, /metrics and /admin/stats require it via
-    # `Authorization: Bearer <token>` or the `X-API-Key` header; in demo mode,
-    # /search, /query and /agent/run stay open. Unset (default) leaves the API open.
+    # Optional shared-secret auth. When set, every route except /health, /demo and the
+    # API docs requires it via `Authorization: Bearer <token>` or the `X-API-Key`
+    # header; in demo mode, only /ingest, /metrics and /admin/stats do. Unset
+    # (default) leaves the API open.
     api_auth_token: str | None = Field(default=None, repr=False)
     # Largest accepted request body outside uploads (JSON requests are tiny; this
     # stops a client from making the server buffer megabytes before validation).

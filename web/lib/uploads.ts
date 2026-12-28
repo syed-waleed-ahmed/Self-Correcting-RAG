@@ -34,6 +34,7 @@ const DAILY_LIMITS = ["client_session_quota_exceeded", "client_upload_quota_exce
 /** Errors that the rest of the queue would run into as well. */
 const FINAL = [
   ...DAILY_LIMITS,
+  "unauthorized",
   "session_quota_exceeded",
   "storage_full",
   "session_capacity",
@@ -44,7 +45,7 @@ const FINAL = [
 /** Whether the same file can succeed later. What the server says about the file itself is final. */
 function worthRetrying(err: unknown): boolean {
   if (err instanceof ApiError && [400, 413, 415, 422].includes(err.status)) return false;
-  return !hasCode(err, ...DAILY_LIMITS);
+  return !hasCode(err, "unauthorized", ...DAILY_LIMITS); // a private server refuses this page every time
 }
 
 export interface FileLimits {

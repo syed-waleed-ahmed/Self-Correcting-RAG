@@ -12,83 +12,83 @@
     "homepage": "https://github.com/ParticleMedia/RAGTruth"
   },
   "planned_answers": 100,
-  "stopped": "openai/gpt-oss-20b: its 1 requests for 24 hours are used up",
-  "answers": 39,
-  "with_hallucination": 20,
+  "stopped": "openai/gpt-oss-20b: its 96 requests for 24 hours are used up",
+  "answers": 48,
+  "with_hallucination": 24,
   "judges": {
     "old": {
       "precision": 0.75,
       "precision_interval_95": [
-        0.4444,
+        0.4286,
         1.0
       ],
-      "recall": 0.3,
+      "recall": 0.25,
       "recall_interval_95": [
-        0.1,
-        0.5
+        0.0833,
+        0.4167
       ],
-      "f1": 0.4286,
+      "f1": 0.375,
       "f1_interval_95": [
-        0.1739,
-        0.6452
+        0.1429,
+        0.5714
       ],
-      "balanced_accuracy": 0.5974,
+      "balanced_accuracy": 0.5833,
       "balanced_accuracy_interval_95": [
-        0.4711,
-        0.7237
+        0.4792,
+        0.6875
       ],
       "unusable_replies": 0,
-      "requests": 39,
-      "tokens_per_answer": 701,
-      "output_tokens_per_answer": 89
+      "requests": 48,
+      "tokens_per_answer": 712,
+      "output_tokens_per_answer": 92
     },
     "new": {
-      "precision": 0.8462,
+      "precision": 0.8235,
       "precision_interval_95": [
         0.6667,
         1.0
       ],
-      "recall": 0.55,
+      "recall": 0.5833,
       "recall_interval_95": [
-        0.35,
-        0.75
+        0.375,
+        0.7917
       ],
-      "f1": 0.6667,
+      "f1": 0.6829,
       "f1_interval_95": [
-        0.4516,
+        0.5,
+        0.8293
+      ],
+      "balanced_accuracy": 0.7292,
+      "balanced_accuracy_interval_95": [
+        0.6042,
         0.8333
       ],
-      "balanced_accuracy": 0.7224,
-      "balanced_accuracy_interval_95": [
-        0.5947,
-        0.8487
-      ],
       "unusable_replies": 0,
-      "requests": 39,
-      "tokens_per_answer": 1279,
-      "output_tokens_per_answer": 331
+      "requests": 48,
+      "tokens_per_answer": 1299,
+      "output_tokens_per_answer": 343
     },
     "old_best_threshold_in_hindsight": {
-      "threshold": 0.8,
-      "precision": 0.7273,
+      "threshold": 0.9,
+      "precision": 0.6923,
       "precision_interval_95": [
-        0.5,
-        1.0
+        0.4615,
+        0.9167
       ],
-      "recall": 0.4,
+      "recall": 0.375,
       "recall_interval_95": [
-        0.2,
-        0.6
+        0.1667,
+        0.5833
       ],
-      "f1": 0.5161,
+      "f1": 0.4865,
       "f1_interval_95": [
-        0.2857,
-        0.7097
+        0.2667,
+        0.6667
       ],
-      "balanced_accuracy": 0.6211,
+      "balanced_accuracy": 0.6042,
       "balanced_accuracy_interval_95": [
-        0.4908,
-        0.7487
+        0.4792,
+        0.7292
       ]
     },
     "new_below_old_threshold": {
@@ -97,100 +97,100 @@
         1.0,
         1.0
       ],
-      "recall": 0.15,
+      "recall": 0.1667,
       "recall_interval_95": [
-        0.0,
-        0.3
+        0.0417,
+        0.3333
       ],
-      "f1": 0.2609,
+      "f1": 0.2857,
       "f1_interval_95": [
-        0.0,
-        0.4615
+        0.08,
+        0.5
       ],
-      "balanced_accuracy": 0.575,
+      "balanced_accuracy": 0.5833,
       "balanced_accuracy_interval_95": [
-        0.5,
-        0.65
+        0.5208,
+        0.6667
       ]
     }
   },
   "new_minus_old": {
     "precision": {
-      "difference": 0.0962,
+      "difference": 0.0735,
       "interval_95": [
-        -0.1667,
-        0.3889
+        -0.2101,
+        0.3819
       ]
     },
     "recall": {
-      "difference": 0.25,
+      "difference": 0.3333,
       "interval_95": [
-        0.0,
-        0.5
+        0.125,
+        0.5417
       ]
     },
     "f1": {
-      "difference": 0.2381,
+      "difference": 0.3079,
       "interval_95": [
-        0.0171,
-        0.4822
+        0.0866,
+        0.5407
       ]
     },
     "balanced_accuracy": {
-      "difference": 0.125,
+      "difference": 0.1458,
       "interval_95": [
-        -0.0039,
-        0.2539
+        0.0208,
+        0.2708
       ]
     }
   },
   "new_minus_old_best_threshold": {
     "precision": {
-      "difference": 0.1189,
+      "difference": 0.1312,
       "interval_95": [
         -0.125,
-        0.375
+        0.3889
       ]
     },
     "recall": {
-      "difference": 0.15,
+      "difference": 0.2083,
       "interval_95": [
-        -0.1,
-        0.4
+        -0.0417,
+        0.4167
       ]
     },
     "f1": {
-      "difference": 0.1505,
+      "difference": 0.1964,
       "interval_95": [
-        -0.0806,
-        0.3905
+        -0.0159,
+        0.4167
       ]
     },
     "balanced_accuracy": {
-      "difference": 0.1013,
+      "difference": 0.125,
       "interval_95": [
-        -0.0513,
-        0.2539
+        -0.0208,
+        0.2708
       ]
     }
   },
-  "only_new_right": 7,
-  "only_old_right": 2,
+  "only_new_right": 10,
+  "only_old_right": 3,
   "found_by_label": {
     "Evident Baseless Info": {
-      "answers": 12,
-      "old": 0.25,
-      "new": 0.5833
+      "answers": 14,
+      "old": 0.2143,
+      "new": 0.6429
     },
     "Evident Conflict": {
-      "answers": 5,
-      "old": 0.4,
-      "new": 0.6
+      "answers": 6,
+      "old": 0.3333,
+      "new": 0.6667
     },
     "Subtle Baseless Info": {
-      "answers": 5,
-      "old": 0.4,
-      "new": 0.6
+      "answers": 6,
+      "old": 0.3333,
+      "new": 0.5
     }
   }
 }

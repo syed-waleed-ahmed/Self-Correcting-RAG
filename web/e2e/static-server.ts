@@ -18,7 +18,10 @@ if (!scripts.some((name) => readFileSync(join(root, name), "utf8").includes(api)
 
 const policy = /name: Content-Security-Policy\s+value: "([^"]+)"/.exec(blueprint)?.[1];
 if (!policy) throw new Error("render.yaml has no Content-Security-Policy");
-const headers = { "content-security-policy": policy.replace("https://scrag-api.onrender.com", api), "x-frame-options": "DENY" };
+// Any port, because each test sends the page's requests on to a server of its own (fixtures.ts),
+// and Playwright's Firefox checks the policy again for the address they really go to.
+const served = policy.replace("https://scrag-api.onrender.com", api.replace(/\d+$/, "*"));
+const headers = { "content-security-policy": served, "x-frame-options": "DENY" };
 
 const TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8",

@@ -15,9 +15,10 @@ export const test = base.extend<{ api: FakeApi }>({
       context.on("weberror", (error) => problems.push(error.error().message));
       context.on("console", (message) => {
         // A refused request is part of some tests; a violated policy or a React error never is.
-        if (message.type() === "error" && !message.text().startsWith("Failed to load resource")) {
-          problems.push(message.text());
-        }
+        // The second is what WebKit says of a request that was cut off by leaving the page.
+        const text = message.text();
+        const expected = text.startsWith("Failed to load resource") || text.endsWith("due to access control checks.");
+        if (message.type() === "error" && !expected) problems.push(text);
       });
       await use(api);
       await api.stop();

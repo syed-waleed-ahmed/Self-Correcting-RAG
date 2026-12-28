@@ -72,7 +72,12 @@ NEXT_PUBLIC_API_BASE_URL=http://localhost:8000 npm run dev   # with `scrag serve
 npm run build && npm run lint && npm test                    # what CI runs first
 # Browser tests against a fake API, in the Chrome (on Windows: Edge) you have installed:
 NEXT_PUBLIC_API_BASE_URL=http://127.0.0.1:8101 npm run build && npm run e2e
+# The same in Firefox and WebKit (Safari's engine) too. Playwright downloads both once:
+npx playwright install firefox webkit && npm run e2e:all
 ```
+
+CI runs all of them. Firefox and WebKit have a job of their own. `web/playwright.config.ts` says which
+browser runs what.
 
 ## What a good change looks like
 

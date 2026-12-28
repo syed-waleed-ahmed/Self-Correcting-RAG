@@ -6,6 +6,56 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-28
+
+### Security
+
+- **The session routes of a private server were open.** With operator auth
+  (`SCRAG_API_AUTH_TOKEN` or JWT admins) and demo mode off, anyone who could reach the server
+  could start sessions and upload files, although `/query` and `/search` refused them. Nobody
+  could reach the data of another session. `/sessions`, `/documents`, `/jobs` and `/conversations`
+  now need the operator's credential too, and so does `/agent/tools`, which names the hosts that
+  `web_fetch` may read.
+  - **What to change on such a server:** a client that uses sessions must send
+    `Authorization: Bearer <token>` or `X-API-Key: <token>` on these routes, next to
+    `X-Session-Token`. Nothing changes on the demo or on a server without operator auth.
+  - The web UI can't send the credential. Its uploads worked on such a server, and its questions
+    failed; now both are refused, and the page says that the server is private.
+- `docker-compose.yml` passes `SCRAG_API_AUTH_TOKEN` to the server. Before, a token in `.env` was
+  ignored there without a word, and the server stayed open.
+- A server with only half of the JWT settings (keys without `SCRAG_ADMIN_SUBJECTS`, or the other way
+  round) and no other protection doesn't start any more, and says what is missing. Before, it
+  started and was open.
+
+### Added
+
+- The browser tests also run in Firefox, in WebKit (Safari's engine) and as an Android phone and an
+  iPhone. New ones cover the keyboard, touch, focus, announcements and contrast themes.
+- The reranker is measured. It finds slightly more for questions with one fact and clearly less for
+  questions that need several passages, so it stays off by default (`docs/evaluation.md`).
+
+### Fixed
+
+- In the web UI on phones, the Undo after a deletion lay under the open menu, out of reach until
+  its time was up. The menu now has its own.
+- In Safari, closing a panel or dialog of the web UI lost the place on the page for the keyboard
+  and screen readers. It goes back to the button that opened it.
+- Closing the sources on a phone no longer opens the keyboard.
+- With the keyboard, Undo could hardly be reached in its 8 seconds. It now gets the focus and
+  waits, and afterwards the focus goes back.
+- Screen readers hear what happens while a menu or dialog is open, for example that a document is
+  ready, and what "Delete all my data" removes.
+- Links and lists in the web UI are large enough for a finger on tablets, not only on phones.
+- Windows contrast themes show which mode, theme and tab is chosen. With reduced motion, passages
+  no longer scroll smoothly into view.
+- In Safari, the Enter that accepts a suggestion while typing Japanese or Chinese no longer sends
+  the question, and an export no longer depends on how fast the download is allowed.
+- A question that lacked evidence for two or more things was searched again for only one of them,
+  and the answer then said that the documents don't cover the rest. Now each missing thing gets its
+  own search in the same round. The number of model calls stays the same.
+- The test that guards against slow parsing of a hostile table now measures how the cost grows, not
+  the seconds it takes, so it no longer fails on a slow machine.
+
 ## [0.8.0] - 2026-12-28
 
 ### Added
@@ -806,7 +856,8 @@ deployable package with a REST API and CLI over a shared core.
 - Removed an f-string backslash that raised `SyntaxError` on Python < 3.12; the
   package now runs on Python 3.10+.
 
-[Unreleased]: https://github.com/syed-waleed-ahmed/Self-Correcting-RAG/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/syed-waleed-ahmed/Self-Correcting-RAG/compare/v0.8.1...HEAD
+[0.8.1]: https://github.com/syed-waleed-ahmed/Self-Correcting-RAG/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/syed-waleed-ahmed/Self-Correcting-RAG/compare/v0.7.7...v0.8.0
 [0.7.7]: https://github.com/syed-waleed-ahmed/Self-Correcting-RAG/compare/v0.7.6...v0.7.7
 [0.7.6]: https://github.com/syed-waleed-ahmed/Self-Correcting-RAG/compare/v0.7.5...v0.7.6

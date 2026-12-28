@@ -5,5 +5,6 @@ export function downloadText(filename: string, text: string): void {
   link.href = url;
   link.download = filename;
   link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1_000);
+  // Safari asks first whether this site may download, and reads the text only after the answer.
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }

@@ -5,7 +5,7 @@ instead of this server), so they point ``SCRAG_LLM_BASE_URL`` here. Every chat
 completion waits ``--latency-ms`` (a typical hosted-model response time) and
 answers in the shape each agent expects:
 
-* batched guardrail: ``{"scores": [...], "search_query": "", "sufficient": true}``;
+* batched guardrail: ``{"scores": [...], "search_queries": [], "sufficient": true}``;
 * per-chunk guardrail: a bare number;
 * evaluator: each sentence of the answer as a supported claim;
 * planner: a one-step ``document_search`` plan;
@@ -44,13 +44,13 @@ def reply_for(system: str, user: str) -> str:
     if '"scores"' in system:
         if "mock:none" in user:
             return json.dumps(
-                {"scores": [0.0] * documents, "search_query": "", "sufficient": False}
+                {"scores": [0.0] * documents, "search_queries": [], "sufficient": False}
             )
         search = "mock:search" in user
         return json.dumps(
             {
                 "scores": [0.9] * documents,
-                "search_query": "evaluation threshold" if search else "",
+                "search_queries": ["evaluation threshold"] if search else [],
                 "sufficient": not search,
             }
         )

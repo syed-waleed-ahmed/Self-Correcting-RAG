@@ -1,7 +1,8 @@
 "use client";
 
-import { useId, useLayoutEffect, useRef, type ReactNode } from "react";
+import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ErrorText, buttonClass } from "./ui";
+import { useWorkspace } from "./workspace-state";
 
 const SHAPE = {
   drawer: "m-0 h-dvh w-[min(20rem,calc(100vw-3rem))] border-r border-rule bg-desk",
@@ -16,11 +17,13 @@ const SHAPE = {
 export function Modal({
   kind,
   label,
+  describedBy,
   onClose,
   children,
 }: {
   kind: keyof typeof SHAPE;
   label: string;
+  describedBy?: string;
   onClose: () => void;
   children: ReactNode;
 }) {
@@ -36,6 +39,7 @@ export function Modal({
     <dialog
       ref={ref}
       aria-label={label}
+      aria-describedby={describedBy}
       className={`overflow-hidden p-0 text-ink ${SHAPE[kind]}`}
       onCancel={(event) => {
         event.preventDefault(); // the parent takes it away
@@ -46,7 +50,24 @@ export function Modal({
       }}
     >
       {children}
+      <Announcement />
     </dialog>
+  );
+}
+
+/**
+ * What happens while a dialog is open, for screen readers: everything outside it is silent, also
+ * the page's own announcements. What was said before it opened is not repeated.
+ */
+function Announcement() {
+  const { announcement } = useWorkspace();
+  const [before] = useState(announcement);
+  const [news, setNews] = useState(false);
+  if (!news && announcement !== before) setNews(true);
+  return (
+    <p role="status" className="sr-only">
+      {news && announcement}
+    </p>
   );
 }
 
@@ -70,12 +91,12 @@ export function Confirm({
 }) {
   const id = useId();
   return (
-    <Modal kind="question" label={title} onClose={onClose}>
+    <Modal kind="question" label={title} describedBy={id} onClose={onClose}>
       <div className="p-5">
-        <h2 id={id} className="text-base font-semibold">
-          {title}
-        </h2>
-        <div className="mt-2 leading-relaxed text-muted">{children}</div>
+        <h2 className="text-base font-semibold">{title}</h2>
+        <div id={id} className="mt-2 leading-relaxed text-muted">
+          {children}
+        </div>
         {error && (
           <p role="alert" className="mt-3 text-error">
             <ErrorText>{error}</ErrorText>

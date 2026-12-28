@@ -118,6 +118,30 @@ dialog::backdrop {
   animation: caret 1.1s steps(1) infinite;
 }
 
+/* Contrast themes put their own colours in the place of every background, and would hide what only
+   a background says: which option is chosen, which tab is open, that a run is under way. */
+@media (forced-colors: active) {
+  label:has(input[type="radio"]:checked) {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+
+  [role="tab"][aria-selected="true"] {
+    border-color: Highlight;
+  }
+
+  [role="tab"][aria-selected="false"] {
+    forced-color-adjust: none;
+    border-color: transparent;
+    color: CanvasText;
+  }
+
+  .caret {
+    background: CanvasText;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   ::before,

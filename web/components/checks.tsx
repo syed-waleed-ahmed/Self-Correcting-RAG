@@ -212,7 +212,7 @@ function Relevance({ turn, run }: { turn: Turn; run: QueryResponse }) {
             <button
               type="button"
               onClick={() => inspector.showPassage(turn.id, passage.number)}
-              className="group flex w-full items-baseline gap-2 py-1.5 text-left max-md:min-h-11"
+              className="group flex w-full items-baseline gap-2 py-1.5 text-left max-md:min-h-11 pointer-coarse:min-h-11"
             >
               <span className="w-4 shrink-0 tabular-nums text-muted">{passage.number}</span>
               <span className="min-w-0 flex-1 truncate underline-offset-[3px] group-hover:underline">{passage.source}</span>
@@ -223,7 +223,7 @@ function Relevance({ turn, run }: { turn: Turn; run: QueryResponse }) {
         {rejected.map((passage, i) => (
           <li key={`r${i}`} className="border-t border-rule">
             <details className="group">
-              <summary className="flex items-baseline gap-2 py-1.5 text-muted max-md:min-h-11">
+              <summary className="flex items-baseline gap-2 py-1.5 text-muted max-md:min-h-11 pointer-coarse:min-h-11">
                 <span className="w-4 shrink-0">
                   <CrossIcon className="inline h-3 w-3" />
                 </span>

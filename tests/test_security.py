@@ -67,12 +67,27 @@ def test_deeply_nested_json_and_huge_csv_fields_are_loader_errors():
         extract_upload(big_field, "big.csv", max_bytes=1_000_000)
 
 
-def test_a_hostile_table_does_not_take_long():
-    start = time.perf_counter()
-    digits = b"1" * 100_000 + b"x,b\n1,2\n"
-    assert extract_upload(digits, "digits.csv", max_bytes=1_000_000)
-    assert Chunker().split("a\n" * 500_000)
-    assert time.perf_counter() - start < 5  # the cost must not grow with the square of the size
+def _read_long_header(size: int) -> None:
+    assert extract_upload(b"1" * size + b"x,b\n1,2\n", "digits.csv", max_bytes=1_000_000)
+
+
+def _split_short_lines(size: int) -> None:
+    assert Chunker().split("a\n" * size)
+
+
+@pytest.mark.parametrize(
+    ("work", "size"), [(_read_long_header, 100_000), (_split_short_lines, 500_000)]
+)
+def test_the_cost_of_a_hostile_table_does_not_grow_with_the_square_of_its_size(work, size):
+    def cpu_seconds(n: int) -> float:
+        start = time.process_time()
+        work(n)
+        return time.process_time() - start
+
+    # 8 times the input: about 8 times the cost when it is linear, 64 times when it is quadratic.
+    # A limit in seconds would fail on a slow machine or under coverage instead.
+    small = max(cpu_seconds(size // 8), 0.05)
+    assert cpu_seconds(size) < 24 * small
 
 
 def test_docx_zip_bombs_are_refused_before_inflating(monkeypatch):

@@ -59,7 +59,7 @@ test("a follow-up without a session sends the history and shows how it was under
   const release = api.holdAt("evaluate");
   await ui.send(WHICH_CONSTANT);
   const turn = ui.turn(WHICH_CONSTANT);
-  await expect(turn).toContainText("Searched again because the first results were not enough: 2 passages more");
+  await expect(turn).toContainText("Searched again for “RRF constant k value SCRAG”: 2 passages more");
   // The answer before it keeps its own place and verdict, and the new one has none yet.
   await expect(turn).not.toContainText("claims supported");
   await expect(ui.turn(HYBRID)).toContainText("4 of 4 claims supported");
@@ -520,8 +520,17 @@ test("without a database there are no uploads, and questions work", async ({ pag
   await expect(await ui.ask(HYBRID)).toContainText("4 of 4 claims supported");
 });
 
-test("an answer can be copied and exported", async ({ page, context }) => {
-  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+test("an answer can be copied and exported", async ({ page, context, browserName }) => {
+  // Only Chromium lets a test read the clipboard. The others get one of the test's own: WebKit
+  // would use the real one of the person who runs this.
+  const own = browserName !== "chromium";
+  if (!own) await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.addInitScript((replace) => {
+    if (!replace) return;
+    let copied = "";
+    const clipboard = { writeText: async (text: string) => void (copied = text), readText: async () => copied };
+    Object.defineProperty(navigator, "clipboard", { value: clipboard });
+  }, own);
   const ui = new Workspace(page);
   await ui.open();
   const turn = await ui.ask(HYBRID);

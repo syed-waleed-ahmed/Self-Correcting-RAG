@@ -89,12 +89,12 @@ function PassageItem({
       )}
       <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
         {document && (
-          <button type="button" onClick={() => inspector.showDocument(document)} className={`${buttonClass.link} max-md:min-h-11`}>
+          <button type="button" onClick={() => inspector.showDocument(document)} className={`${buttonClass.link} max-md:min-h-11 pointer-coarse:min-h-11`}>
             Open document
           </button>
         )}
         {long && !passage.tool && !open && (
-          <button type="button" onClick={() => setOpen(true)} className={`${buttonClass.link} max-md:min-h-11`}>
+          <button type="button" onClick={() => setOpen(true)} className={`${buttonClass.link} max-md:min-h-11 pointer-coarse:min-h-11`}>
             Show all of it
           </button>
         )}
