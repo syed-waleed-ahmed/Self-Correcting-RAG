@@ -220,7 +220,8 @@ def test_a_quiet_stream_is_kept_open_and_uses_no_pool_thread(monkeypatch):
 
     bodies, took = asyncio.run(visit())
     assert {body[0] for body in bodies} == {": ping\n\n"}
-    assert {body[-1] for body in bodies} == {'event: result\ndata: {"ok":true}\n\n'}
+    result = 'event: result\ndata: {"ok":true}\n\n'
+    assert all(body.count(result) == 1 for body in bodies)
     assert took < 5
 
 

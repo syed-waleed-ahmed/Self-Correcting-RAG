@@ -89,6 +89,13 @@ def query(
         f"Attempts: {result.attempts} (returned #{result.best_attempt})"
     )
     typer.echo(f"Explanation: {result.evaluation_explanation}")
+    best = next((a for a in result.attempt_history if a.number == result.best_attempt), None)
+    for claim in best.claims if best else []:
+        where = "".join(f"[{n}]" for n in claim.documents) or "no document"
+        typer.echo(f"  {'supported' if claim.supported else 'UNSUPPORTED'} ({where}) {claim.text}")
+    typer.secho("\n=== Searches ===", fg=typer.colors.CYAN, bold=True)
+    for search in result.searches:
+        typer.echo(f"{search.query}  ({search.reason}: found {search.found}, kept {search.kept})")
     typer.secho("\n=== Context used ===", fg=typer.colors.CYAN, bold=True)
     for i, rc in enumerate(result.used_chunks, start=1):
         guard = _number(rc.guardrail_score, ".2f")
@@ -126,6 +133,7 @@ def info() -> None:
     typer.echo(f"Index size      : {len(container.store)} chunks")
     typer.echo(f"LLM configured  : {settings.has_llm} ({settings.llm_base_url})")
     typer.echo(f"Generator model : {settings.generator_model}")
+    typer.echo(f"Evaluator model : {settings.evaluator_model}")
     typer.echo(f"Docs dir        : {settings.docs_dir}")
     typer.echo(f"Index dir       : {settings.index_dir}")
 
@@ -159,9 +167,9 @@ def agent(
     typer.echo(result.answer or result.error or "")
     if result.verification:
         v = result.verification
+        verdict = "passed" if v.passed else "abstained" if v.abstained else v.status
         typer.echo(
-            f"\nVerification: {_number(v.score, '.2f')} ({'passed' if v.passed else v.status})  |  "
-            f"attempts: {result.attempts}"
+            f"\nVerification: {_number(v.score, '.2f')} ({verdict})  |  attempts: {result.attempts}"
         )
     typer.echo(f"Usage: {result.usage}")
 

@@ -93,6 +93,11 @@ class Settings(BaseSettings):
     # startup, so the first visitor after a deploy or wake-up doesn't wait for it.
     warm_up_on_start: bool = True
 
+    # A cross-encoder that reorders the best candidates of each search, for example
+    # "Xenova/ms-marco-MiniLM-L-6-v2" (80 MB, English; needs fastembed). Unset: off.
+    rerank_model: str | None = None
+    rerank_candidates: int = Field(default=20, ge=2, le=100)
+
     # --- Chunking ---------------------------------------------------------
     chunk_size: int = Field(default=1000, gt=0, description="Chunk size in characters.")
     chunk_overlap: int = Field(default=150, ge=0, description="Overlap in characters.")

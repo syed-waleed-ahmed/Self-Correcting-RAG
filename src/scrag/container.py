@@ -49,7 +49,8 @@ from .orchestration import (
     web_fetch_tool,
 )
 from .pipeline import SelfCorrectingRAGPipeline
-from .retriever import HybridRetriever, Retriever
+from .reranker import FastEmbedReranker, Reranker, RerankingRetriever
+from .retriever import HybridRetriever, Retriever, SupportsRetrieve
 from .vectorstore import create_vector_store
 from .vectorstore.base import VectorStore
 
@@ -65,12 +66,13 @@ class Container:
     embedder: Embedder
     store: VectorStore
     chunker: Chunker
-    retriever: Retriever
+    retriever: SupportsRetrieve
     tools: ToolRegistry
     answers: AnswerCache
     pipeline: SelfCorrectingRAGPipeline | None  # None when no LLM key configured
     agent: AgentWorkflow | None = None  # None when no LLM key configured
     rewriter: RewriterAgent | None = None  # None when no LLM key configured
+    reranker: Reranker | None = None  # None unless SCRAG_RERANK_MODEL is set
     rate_limiter: RateLimiter | None = None  # demo mode only
     # Demo mode only: each client's share of the budget (in Postgres when configured).
     client_quota: ClientShare | None = None
@@ -90,6 +92,12 @@ class Container:
         value = corpus_fingerprint(chunks)
         self._fingerprint = (revision, value)
         return value
+
+    def reranked(self, retriever: SupportsRetrieve) -> SupportsRetrieve:
+        """``retriever`` with the configured reranker on top, if there is one."""
+        if self.reranker is None:
+            return retriever
+        return RerankingRetriever(retriever, self.reranker, self.settings.rerank_candidates)
 
     def load_index(self) -> bool:
         """Load a persisted index into the store if one exists."""
@@ -159,18 +167,38 @@ def _client_key_secret(settings: Settings) -> bytes:
 
 
 def build_retriever(
-    settings: Settings, embedder: Embedder, store: VectorStore, mode: str | None = None
-) -> Retriever:
+    settings: Settings,
+    embedder: Embedder,
+    store: VectorStore,
+    mode: str | None = None,
+    reranker: Reranker | None = None,
+) -> SupportsRetrieve:
     """Build the retriever for ``mode`` (defaults to ``settings.retrieval_mode``)."""
+    retriever: Retriever
     if (mode or settings.retrieval_mode) == "hybrid":
-        return HybridRetriever(
+        retriever = HybridRetriever(
             embedder,
             store,
             default_top_k=settings.top_k,
             candidate_pool=settings.hybrid_candidate_pool,
             rrf_k=settings.rrf_k,
         )
-    return Retriever(embedder, store, default_top_k=settings.top_k)
+    else:
+        retriever = Retriever(embedder, store, default_top_k=settings.top_k)
+    reranker = reranker or build_reranker(settings)
+    if reranker is None:
+        return retriever
+    return RerankingRetriever(retriever, reranker, settings.rerank_candidates)
+
+
+def build_reranker(settings: Settings) -> Reranker | None:
+    if not settings.rerank_model:
+        return None
+    return FastEmbedReranker(
+        settings.rerank_model,
+        cache_dir=str(settings.embedding_cache_dir) if settings.embedding_cache_dir else None,
+        threads=settings.embedding_threads,
+    )
 
 
 def build_container(
@@ -193,7 +221,8 @@ def build_container(
         overlap=settings.chunk_overlap,
         tokens=embedder if isinstance(embedder, TokenCounter) else None,
     )
-    retriever = build_retriever(settings, embedder, store)
+    reranker = build_reranker(settings)
+    retriever = build_retriever(settings, embedder, store, reranker=reranker)
     client = chat_client or _build_chat_client(settings)
 
     persistence: Persistence | None = None
@@ -210,6 +239,7 @@ def build_container(
         store=store,
         chunker=chunker,
         retriever=retriever,
+        reranker=reranker,
         tools=_build_tools(settings, retriever, store),
         answers=_build_answer_cache(settings),
         pipeline=None if client is None else _build_pipeline(settings, retriever, client),
@@ -263,7 +293,7 @@ def _build_chat_client(settings: Settings) -> ChatClient | None:
 
 
 def _build_pipeline(
-    settings: Settings, retriever: Retriever, client: ChatClient
+    settings: Settings, retriever: SupportsRetrieve, client: ChatClient
 ) -> SelfCorrectingRAGPipeline:
     return SelfCorrectingRAGPipeline(
         retriever=retriever,
@@ -289,7 +319,9 @@ def _build_pipeline(
     )
 
 
-def _build_tools(settings: Settings, retriever: Retriever, store: VectorStore) -> ToolRegistry:
+def _build_tools(
+    settings: Settings, retriever: SupportsRetrieve, store: VectorStore
+) -> ToolRegistry:
     """The agent's read-only tools."""
 
     def catalog_snapshot() -> tuple[int, list[Chunk]]:
