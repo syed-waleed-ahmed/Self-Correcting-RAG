@@ -41,6 +41,9 @@ export function passageFromChunk(chunk: ChunkView, index: number): Passage {
   if (chunk.keyword_score !== null) {
     scores.push({ name: "keywords", value: fixed(chunk.keyword_score, 1), meaning: "BM25 score of the question's words" });
   }
+  if (typeof chunk.rerank_score === "number") {
+    scores.push({ name: "reranker", value: fixed(chunk.rerank_score, 2), meaning: "Score of the reranking model" });
+  }
   if (chunk.guardrail_score !== null) {
     scores.push({
       name: "relevance",

@@ -1,18 +1,22 @@
 // Fills in what an answer lacks when an older server gave it, or recorded it (the sample
 // questions' answers, saved conversations), so that the rest of the app needs no exceptions.
-import type { AgentRunResult, Attempt, Evidence, MessageRecord, QueryResponse, Verification } from "./types.ts";
+import type { AgentRunResult, Attempt, Evidence, MessageRecord, QueryResponse } from "./types.ts";
 
 type Raw = Record<string, unknown>;
 
-const ATTEMPT = {
+const ATTEMPT: Omit<Attempt, "number" | "answer"> = {
   score: null,
   explanation: "",
   evaluation_status: "ok",
   abstained: false,
+  claims: [],
   missing: "",
+  citations: [],
   judge_model: null,
   truncated: false,
-} as const;
+};
+
+const VERIFICATION = { abstained: false, claims: [], missing: "", judge_model: null };
 
 export function completeQuery(raw: Partial<QueryResponse>): QueryResponse {
   return {
@@ -34,12 +38,7 @@ export function completeQuery(raw: Partial<QueryResponse>): QueryResponse {
     usage: null,
     timings_ms: null,
     ...raw,
-    attempt_history: (raw.attempt_history ?? []).map((attempt) => ({
-      ...ATTEMPT,
-      claims: [],
-      citations: [],
-      ...attempt,
-    })) as Attempt[],
+    attempt_history: (raw.attempt_history ?? []).map((attempt) => ({ ...ATTEMPT, ...attempt })),
     used_chunks: raw.used_chunks ?? [],
     rejected_chunks: raw.rejected_chunks ?? [],
     searches: raw.searches ?? [],
@@ -69,9 +68,7 @@ export function completeAgent(raw: Partial<AgentRunResult>): AgentRunResult {
     // Before 0.8.0 the evidence was cited as [S1] and had to be collected from the steps.
     answer: raw.evidence ? (raw.answer ?? null) : (raw.answer?.replace(/\[S(\d+)\]/g, "[$1]") ?? null),
     evidence: raw.evidence ?? evidenceFromSteps(steps),
-    verification: raw.verification
-      ? ({ abstained: false, claims: [], missing: "", judge_model: null, ...raw.verification } as Verification)
-      : null,
+    verification: raw.verification ? { ...VERIFICATION, ...raw.verification } : null,
   };
 }
 

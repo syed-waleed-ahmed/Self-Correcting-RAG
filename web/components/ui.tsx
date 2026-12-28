@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore, type ButtonHTMLAttributes, type ReactNode } from "react";
+import { useEffect, useState, useSyncExternalStore, type ComponentProps, type ReactNode } from "react";
 import { WarningIcon } from "./icons";
 
 // Fingers need 44 px, a mouse does not: the larger size is for phones and touch screens.
@@ -21,7 +21,7 @@ export function IconButton({
   className = "",
   children,
   ...props
-}: { label: string } & ButtonHTMLAttributes<HTMLButtonElement>) {
+}: { label: string } & ComponentProps<"button">) {
   return (
     <button
       type="button"

@@ -33,6 +33,8 @@ export interface ChunkView {
   score: number;
   fusion_score: number | null;
   keyword_score: number | null;
+  /** Only if the server has a reranking model. */
+  rerank_score?: number | null;
   guardrail_score: number | null;
 }
 
