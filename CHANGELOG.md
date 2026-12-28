@@ -6,6 +6,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- The test that guards against slow parsing of a hostile table now measures how the cost grows, not
+  the seconds it takes, so it no longer fails on a slow machine.
+
 ## [0.8.0] - 2026-12-28
 
 ### Added
