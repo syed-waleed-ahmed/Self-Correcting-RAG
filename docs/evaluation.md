@@ -144,27 +144,27 @@ marked every part that the passages don't support.
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `gpt-oss-120b` (the default) | old | 4 of 12 | 2 of 11 | 0.67 | 0.33 | 0.44 | 705 |
 | | **new** | **11 of 12** | 2 of 11 | 0.85 | **0.92** | **0.88** | 1,460 |
-| `gpt-oss-20b` (the fallback) | old | 6 of 20 | 2 of 19 | 0.75 | 0.30 | 0.43 | 701 |
-| | **new** | **11 of 20** | 2 of 19 | 0.85 | **0.55** | **0.67** | 1,279 |
+| `gpt-oss-20b` (the fallback) | old | 6 of 24 | 2 of 24 | 0.75 | 0.25 | 0.38 | 712 |
+| | **new** | **14 of 24** | 3 of 24 | 0.82 | **0.58** | **0.68** | 1,299 |
 
 New minus old, with a 95% interval from a paired bootstrap:
 
 | Model | Recall | F1 | Balanced accuracy |
 | --- | --- | --- | --- |
 | `gpt-oss-120b` | +0.58 (+0.33 to +0.83) | +0.44 (+0.18 to +0.76) | +0.29 (+0.11 to +0.47) |
-| `gpt-oss-20b` | +0.25 (0.00 to +0.50) | +0.24 (+0.02 to +0.48) | +0.12 (0.00 to +0.25) |
+| `gpt-oss-20b` | +0.33 (+0.12 to +0.54) | +0.31 (+0.09 to +0.54) | +0.15 (+0.02 to +0.27) |
 
 - **As they are used, the new judge finds more.** It costs about twice the tokens.
 - **Much of the gain is the stricter limit, not the claims.** The old judge with the best
   threshold for these same answers, which nobody could have known before, gets a recall of 0.75
-  on `gpt-oss-120b` (threshold 0.95) and 0.40 on `gpt-oss-20b` (0.8). The new one is still
-  ahead, but on so few answers that could be chance: +0.10 F1 (-0.05 to +0.29) and +0.15
-  (-0.08 to +0.39).
+  on `gpt-oss-120b` (threshold 0.95) and 0.38 on `gpt-oss-20b` (0.9). The new one is still
+  ahead, but on so few answers that could be chance: +0.10 F1 (-0.05 to +0.29) and +0.20
+  (-0.02 to +0.42).
 - **This is why `SCRAG_EVAL_THRESHOLD` is now 1.0.** The new judge with a limit of 0.7 would
   find only 4 of the 12 wrong answers.
-- **The fallback model misses almost half of the wrong answers.** The response names the model
+- **The fallback model misses 10 of the 24 wrong answers.** The response names the model
   that judged (`judge_model`).
-- 23 and 39 of 100 planned answers are done. Groq's free quota ends a day's run; the script
+- 23 and 48 of 100 planned answers are done. Groq's free quota ends a day's run; the script
   continues where it stopped, and the numbers here will change.
 
 ## Harder question sets (search only, 2026-12-28)
