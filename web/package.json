@@ -8,7 +8,8 @@
     "build": "next build",
     "lint": "tsc --noEmit",
     "start": "npx serve out",
-    "e2e": "playwright test",
+    "e2e": "playwright test --project=chromium --project=android",
+    "e2e:all": "playwright test",
     "test": "node --experimental-strip-types --test \"lib/*.test.ts\""
   },
   "dependencies": {

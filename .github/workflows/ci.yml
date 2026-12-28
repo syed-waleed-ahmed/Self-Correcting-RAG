@@ -210,9 +210,52 @@ jobs:
       - name: Unit tests
         run: npm test
 
-      # In the Chrome that the runner image has: flows, layout at three widths, accessibility.
+      # In the Chrome that the runner image has, as a desktop and as an Android phone: flows,
+      # layout at three widths, accessibility.
       - name: Browser tests
         run: npm run e2e
+
+  # The same tests in Firefox and in WebKit, Safari's engine, also as an iPhone. A job of its own
+  # beside the one above, so that a pull request doesn't wait longer for them.
+  web-browsers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - browser: firefox
+            projects: --project=firefox
+          - browser: webkit
+            projects: --project=webkit --project=iphone
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install
+        run: npm ci
+
+      - name: Build (static export)
+        run: npm run build
+        env:
+          NEXT_PUBLIC_API_BASE_URL: http://127.0.0.1:8101
+
+      # The build that belongs to the Playwright version in the lockfile.
+      - name: Install ${{ matrix.browser }}
+        run: npx playwright install --with-deps ${{ matrix.browser }}
+
+      - name: Browser tests (${{ matrix.browser }})
+        run: npm run e2e:all -- ${{ matrix.projects }}
 
   # Known-vulnerability audit of what actually ships: the deployment image's
   # Python dependencies (fresh resolve, same extras as the Dockerfile) and the

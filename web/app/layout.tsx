@@ -48,9 +48,6 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  // On Android the page then gets shorter when the keyboard opens, instead of being covered by it:
-  // the question box stays in view, and so does the answer above it. Safari does without this.
-  interactiveWidget: "resizes-content",
   themeColor: [
     { media: "(prefers-color-scheme: light)", color: "#edf0f3" },
     { media: "(prefers-color-scheme: dark)", color: "#162030" },

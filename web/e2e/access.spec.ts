@@ -162,7 +162,7 @@ for (const [device, viewport] of [
       await page.getByRole("button", { name: "Open menu" }).tap();
       await ui.addFiles(LEASE);
       await expect(page.getByTitle(`Read ${LEASE.name}`)).toBeVisible();
-      await page.locator("summary").tap();
+      await page.getByRole("dialog").locator("summary").tap();
       expect(await small()).toEqual([]);
     });
   });
@@ -224,7 +224,7 @@ test.describe("on a phone", () => {
 
     const menu = page.getByRole("button", { name: "Open menu" });
     await menu.tap();
-    await page.locator("summary").tap();
+    await page.getByRole("dialog").locator("summary").tap();
     await page.getByRole("dialog").getByRole("button", { name: "chunking.md" }).tap();
     await expect(page.getByRole("heading", { name: "chunking.md" })).toBeFocused();
     await page.getByRole("button", { name: "Close panel" }).tap();

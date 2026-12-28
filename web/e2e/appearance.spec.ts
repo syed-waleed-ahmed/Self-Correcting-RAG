@@ -5,7 +5,8 @@ import { CALCULATION, COMPARE, HYBRID, JUDGES, NOTICE, PRICE, WHICH_CONSTANT, WO
 import type { FakeApi } from "./fake-api.ts";
 import { LEASE, Workspace, expect, test } from "./fixtures.ts";
 
-// Every state at every width in both themes: nothing overflows, and axe finds nothing.
+// Every state at every width in both themes: nothing overflows, and axe finds nothing. Which browser
+// runs which of them is in playwright.config.ts.
 // With E2E_SHOTS=<folder> each one is also saved as an image, to be looked at.
 const SHOTS = process.env.E2E_SHOTS;
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
@@ -131,11 +132,14 @@ for (const [width, height] of [
     test.describe(`${width} px, ${colorScheme}`, () => {
       test.use({ viewport: { width, height }, colorScheme, hasTouch: width < 1024 });
       for (const [name, show] of Object.entries(STATES)) {
-        test(name, async ({ page, api }) => {
+        test(name, async ({ page, api, browserName }) => {
           await show(new Workspace(page), page, api);
           await page.evaluate(() => document.fonts.ready);
           if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}-${width}-${colorScheme}.png` });
           expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+          // axe 4.14 crashes the page's process in Playwright's Firefox 159 while it looks at the left
+          // panel. What it checks is the same document in every browser.
+          if (browserName === "firefox") return;
           const { violations } = await new AxeBuilder({ page }).analyze();
           expect(violations.map(({ id, nodes }) => `${id}: ${nodes.map((node) => node.html).join("\n")}`)).toEqual([]);
         });

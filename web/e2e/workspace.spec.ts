@@ -520,16 +520,23 @@ test("without a database there are no uploads, and questions work", async ({ pag
   await expect(await ui.ask(HYBRID)).toContainText("4 of 4 claims supported");
 });
 
-test("an answer can be copied and exported", async ({ page }) => {
+test("an answer can be copied and exported", async ({ page, context, browserName }) => {
+  // Only Chromium lets a test read the clipboard. The others get one of the test's own: WebKit
+  // would use the real one of the person who runs this.
+  const own = browserName !== "chromium";
+  if (!own) await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.addInitScript((replace) => {
+    if (!replace) return;
+    let copied = "";
+    const clipboard = { writeText: async (text: string) => void (copied = text), readText: async () => copied };
+    Object.defineProperty(navigator, "clipboard", { value: clipboard });
+  }, own);
   const ui = new Workspace(page);
   await ui.open();
   const turn = await ui.ask(HYBRID);
   await turn.getByRole("button", { name: "Copy" }).click();
   await expect(turn.getByRole("button", { name: "Copied" })).toBeVisible();
-  // Pasted, because only Chromium lets a test read the clipboard.
-  await ui.question.focus();
-  await page.keyboard.press("ControlOrMeta+V");
-  await expect(ui.question).toHaveValue(/\[2\] hybrid-search-rrf\.md/);
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain("[2] hybrid-search-rrf.md");
   const download = page.waitForEvent("download");
   await turn.getByRole("button", { name: "Export" }).click();
   const file = await download;

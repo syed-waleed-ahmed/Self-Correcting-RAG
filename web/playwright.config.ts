@@ -22,10 +22,12 @@ export default defineConfig({
   },
   projects: [
     { name: "chromium", use: { ...installed, ...desktop } },
-    { name: "firefox", use: { browserName: "firefox", ...desktop } },
-    { name: "webkit", use: { browserName: "webkit", ...desktop } },
-    { name: "android", use: { ...devices["Pixel 7"], ...installed } },
-    { name: "iphone", use: devices["iPhone 15"] },
+    // The dark theme only has other colours, and Chromium checks those.
+    { name: "firefox", use: { browserName: "firefox", ...desktop }, grepInvert: /px, dark/ },
+    { name: "webkit", use: { browserName: "webkit", ...desktop }, grepInvert: /px, dark/ },
+    // As phones say they are: mobile layout, touch, no mouse.
+    { name: "android", use: { ...devices["Pixel 7"], ...installed }, grep: /on a phone|375 px, light/ },
+    { name: "iphone", use: devices["iPhone 15"], grep: /on a phone|375 px, light/ },
   ],
   webServer: {
     command: `node --experimental-strip-types e2e/static-server.ts 3101 ${API_ORIGIN}`,
