@@ -2,7 +2,7 @@
 // render.yaml, so that a violation of its Content-Security-Policy also shows up in the tests.
 //
 //   node --experimental-strip-types e2e/static-server.ts <port> <api origin>
-import { createReadStream, existsSync, readFileSync, statSync } from "node:fs";
+import { createReadStream, existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { createServer } from "node:http";
 import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -10,6 +10,11 @@ import { fileURLToPath } from "node:url";
 const root = fileURLToPath(new URL("../out", import.meta.url));
 const blueprint = readFileSync(new URL("../../render.yaml", import.meta.url), "utf8");
 const [port = "3101", api = "http://127.0.0.1:8101"] = process.argv.slice(2);
+
+const scripts = existsSync(root) ? readdirSync(root, { recursive: true, encoding: "utf8" }).filter((name) => name.endsWith(".js")) : [];
+if (!scripts.some((name) => readFileSync(join(root, name), "utf8").includes(api))) {
+  throw new Error(`web/out was not built for this API. Run: NEXT_PUBLIC_API_BASE_URL=${api} npm run build`);
+}
 
 const policy = /name: Content-Security-Policy\s+value: "([^"]+)"/.exec(blueprint)?.[1];
 if (!policy) throw new Error("render.yaml has no Content-Security-Policy");

@@ -49,6 +49,6 @@ test("marks exactly the passage, over line breaks", () => {
 });
 
 test("an excerpt is one line, cut at a word", () => {
-  assert.equal(excerpt("# Head\nshort text", 40), "Head short text");
+  assert.equal(excerpt("# Head\n\nShort text", 40), "Head. Short text");
   assert.equal(excerpt("one two three four five six seven", 20), "one two three four…");
 });

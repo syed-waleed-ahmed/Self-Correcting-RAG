@@ -94,7 +94,7 @@ export function isProse(filename: string): boolean {
 
 /** The start of a passage in one line, for a preview. */
 export function excerpt(text: string, chars: number): string {
-  const line = text.replace(/^#{1,6}\s+/gm, "").split(/\s+/).filter(Boolean).join(" ");
+  const line = text.replace(/^#{1,6}\s+(.*?)[.:]?\s*$/gm, "$1.").split(/\s+/).filter(Boolean).join(" ");
   if (line.length <= chars) return line;
   const cut = line.slice(0, chars);
   return `${cut.slice(0, Math.max(cut.lastIndexOf(" "), chars - 20)).trimEnd()}…`;

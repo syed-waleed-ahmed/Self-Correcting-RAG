@@ -18,7 +18,7 @@ export function InspectorPanel() {
   const docked = useMedia("(min-width: 768px)");
   if (!docked) {
     return inspector.open ? (
-      <Modal kind="sheet" label="Sources and checks" onClose={inspector.close}>
+      <Modal kind="sheet" label="Sources and checks" onClose={() => inspector.close()}>
         <Panel />
       </Modal>
     ) : null;
@@ -98,7 +98,7 @@ function Panel() {
           ))}
         </div>
         <div className="flex items-center">
-          <IconButton label="Close panel" onClick={inspector.close}>
+          <IconButton label="Close panel" onClick={() => inspector.close(true)}>
             <CrossIcon />
           </IconButton>
         </div>

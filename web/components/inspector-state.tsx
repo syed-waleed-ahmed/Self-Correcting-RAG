@@ -30,8 +30,8 @@ export interface Inspector {
   closeDocument: () => void;
   showLatest: () => void;
   toggle: (visible: boolean) => void;
-  /** Closes it, and gives the focus back to what opened it. */
-  close: () => void;
+  /** Closes it, and gives the focus back to what opened it. `keep`: also on the next visit. */
+  close: (keep?: boolean) => void;
 }
 
 const PANEL_KEY = "scrag.panel";
@@ -80,9 +80,9 @@ export function useInspector(): Inspector {
         writePreference(PANEL_KEY, visible ? null : "closed");
         setView((now) => ({ ...now, open: visible }));
       },
-      close: () => {
+      close: (keep = false) => {
         // On a smaller screen it is only open while someone looks something up.
-        if (window.matchMedia("(min-width: 1280px)").matches) writePreference(PANEL_KEY, "closed");
+        if (keep && window.matchMedia("(min-width: 1280px)").matches) writePreference(PANEL_KEY, "closed");
         setView((now) => ({ ...now, open: false, document: null }));
         const back = opener.current;
         opener.current = null;

@@ -102,7 +102,7 @@ function AnswerView({ turn, answer, last }: { turn: Turn; answer: Answer; last: 
             <button
               type="button"
               onClick={() => inspector.showTab(turn.id, "checks")}
-              className="max-md:min-h-11 text-left decoration-line underline-offset-[3px] hover:underline pointer-coarse:min-h-11"
+              className="relative text-left decoration-line underline-offset-[3px] before:absolute before:-inset-x-2 before:-inset-y-3 before:content-[''] hover:underline"
             >
               <VerdictLine answer={answer} />
               <span className="sr-only">. Show the checks</span>
@@ -400,47 +400,53 @@ function Failed({ turn }: { turn: Turn }) {
   const error = turn.error!;
   const spent = error.code === "demo_budget_exhausted" || error.code === "client_quota_exceeded";
   const samples = demo?.sample_questions.slice(0, 3) ?? [];
-  return (
-    <div className="space-y-3">
-      <ErrorNote
-        action={
-          !spent && (
-            <span className="flex gap-2">
-              <button
-                type="button"
-                className={buttonClass.small}
-                onClick={() => {
-                  setDraft(turn.question);
-                  document.getElementById("question")?.focus();
-                }}
-              >
-                Edit
-              </button>
-              <button type="button" onClick={() => retry(turn)} className={buttonClass.small}>
-                Retry
-              </button>
-            </span>
-          )
-        }
-      >
-        {error.message}
-      </ErrorNote>
-      {spent && samples.length > 0 && (
+  const again = (
+    <button type="button" onClick={() => retry(turn)} className={buttonClass.small}>
+      Retry
+    </button>
+  );
+  // Not a failure: the line above the composer says when there are new runs.
+  if (spent && samples.length > 0) {
+    return (
+      <div className="space-y-3">
+        <p>This needs a live run, and today&apos;s are used up. These questions have a recorded answer:</p>
         <ul className="border-b border-rule">
           {samples.map((question) => (
             <li key={question} className="border-t border-rule">
               <button
                 type="button"
                 onClick={() => ask({ question, mode: "auto", scope: "samples" })}
-                className="w-full py-2 text-left hover:underline underline-offset-[3px] max-md:min-h-11"
+                className="w-full py-2 text-left underline-offset-[3px] hover:underline max-md:min-h-11"
               >
                 {question}
               </button>
             </li>
           ))}
         </ul>
-      )}
-    </div>
+        {again}
+      </div>
+    );
+  }
+  return (
+    <ErrorNote
+      action={
+        <span className="flex gap-2">
+          <button
+            type="button"
+            className={buttonClass.small}
+            onClick={() => {
+              setDraft(turn.question);
+              document.getElementById("question")?.focus();
+            }}
+          >
+            Edit
+          </button>
+          {again}
+        </span>
+      }
+    >
+      {error.message}
+    </ErrorNote>
   );
 }
 

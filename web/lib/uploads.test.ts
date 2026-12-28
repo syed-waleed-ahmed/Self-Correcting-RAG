@@ -52,11 +52,11 @@ test("every file keeps its own error, and the good ones still go up", async () =
   uploads.add(["photo.png", "broken.pdf", "copy.txt", "good.txt"].map(file), { maxBytes: 100 });
   await idle();
   assert.deepEqual(
-    uploads.get().map((item) => [item.name, item.state, item.message]),
+    uploads.get().map((item) => [item.name, item.state, item.message, item.retryable]),
     [
-      ["photo.png", "failed", "This type of file is not supported."],
-      ["broken.pdf", "failed", "It could not be read."],
-      ["copy.txt", "duplicate", "Same text as first.txt, which is kept."],
+      ["photo.png", "failed", "This type of file is not supported.", false],
+      ["broken.pdf", "failed", "It could not be read.", false],
+      ["copy.txt", "duplicate", "Same text as first.txt, which is kept.", false],
     ],
   );
   assert.deepEqual(log, ["copy.txt", "good.txt"]);

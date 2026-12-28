@@ -60,7 +60,7 @@ export function Composer() {
         event.preventDefault();
         send();
       }}
-      className="mx-auto w-full max-w-[46rem] px-4 pb-3 pt-3 sm:px-6"
+      className="@container mx-auto w-full max-w-[46rem] px-4 pb-3 pt-3 sm:px-6"
     >
       <div className="@container rounded-[8px] border border-line bg-sheet has-[textarea:focus-visible]:border-ink has-[textarea:focus-visible]:outline-1 has-[textarea:focus-visible]:outline-ink">
         <label htmlFor="question" className="sr-only">
@@ -146,8 +146,8 @@ export function Composer() {
         </div>
       </div>
       <p id="composer-note" className="mt-2 text-note text-muted">
-        <span className="max-sm:hidden">Questions and passages are processed by the model provider</span>
-        <span className="sm:hidden">Processed by</span> Groq. Leave out personal data.
+        <span className="@max-lg:hidden">Questions and passages are processed by the model provider</span>
+        <span className="@lg:hidden">Processed by</span> Groq. Leave out personal data.
       </p>
     </form>
   );
@@ -156,6 +156,8 @@ export function Composer() {
 /** What stands between a question and its answer right now: the server, the network, the quota. */
 export function ServerStatus() {
   const { connection, demo } = useApp();
+  const { active } = useWorkspace();
+  const waiting = active?.turns.at(-1)?.state === "waiting";
   const now = useNow(60_000);
   const budget = demo?.budget;
   const spent = budget && (budget.remaining === 0 ? "demo" : budget.client_remaining === 0 ? "own" : null);
@@ -168,8 +170,8 @@ export function ServerStatus() {
           <Spinner />
         </span>
         <span className="min-w-0 flex-1">
-          The server is waking up, which takes about a minute after a quiet time. Send your question now and it runs as
-          soon as the server is ready.
+          The server is waking up, which takes about a minute after a quiet time.{" "}
+          {waiting ? "Your question runs" : "Send your question now and it runs"} as soon as the server is ready.
         </span>
       </>
     );

@@ -1,7 +1,7 @@
 // Uploads one file after another. The demo server accepts a few requests per minute, so a
 // batch of files would run into its limit: the queue then waits as long as it says, instead of
 // losing the rest. Every file keeps its own result.
-import { hasCode } from "./errors.ts";
+import { ApiError, hasCode } from "./errors.ts";
 import { formatBytes } from "./format.ts";
 import type { DocumentUpload } from "./types.ts";
 
@@ -40,6 +40,12 @@ const FINAL = [
   "persistence_disabled",
   "network_error",
 ];
+
+/** Whether the same file can succeed later. What the server says about the file itself is final. */
+function worthRetrying(err: unknown): boolean {
+  if (err instanceof ApiError && [400, 413, 415, 422].includes(err.status)) return false;
+  return !hasCode(err, ...DAILY_LIMITS);
+}
 
 export interface FileLimits {
   maxBytes: number;
@@ -144,7 +150,7 @@ export class UploadQueue {
           continue;
         }
         const message = this.deps.describe(err);
-        const failed = { state: "failed", message, retryable: !hasCode(err, ...DAILY_LIMITS) } as const;
+        const failed = { state: "failed", message, retryable: worthRetrying(err) } as const;
         this.change(id, failed);
         if (hasCode(err, ...FINAL)) {
           for (const { item } of this.items) {

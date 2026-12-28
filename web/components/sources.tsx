@@ -104,7 +104,7 @@ function PassageItem({
           {passage.scores.map((score) => (
             <div key={score.name} title={score.meaning} className="flex gap-1">
               <dt>{score.name}</dt>
-              <dd className="tabular-nums text-ink">{score.value}</dd>
+              <dd className="text-ink">{score.value}</dd>
             </div>
           ))}
         </dl>

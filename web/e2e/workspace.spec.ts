@@ -389,7 +389,7 @@ test("the samples still work when the live runs are used up", async ({ page, api
   await ui.open();
   await expect(page.getByText("The demo's live runs for today are used up; new ones come in 5 h.")).toBeVisible();
   const turn = await ui.ask(JUDGES);
-  await expect(turn).toContainText("Sample questions and Search only still work.");
+  await expect(turn).toContainText("These questions have a recorded answer:");
   await turn.getByRole("button", { name: HYBRID }).click();
   await expect(ui.turn(HYBRID)).toContainText("4 of 4 claims supported");
 });
@@ -441,6 +441,12 @@ test("the former pages lead to the workspace", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Give the agent a task" })).toBeVisible();
   await page.goto("/documents/");
   await expect(page.getByRole("heading", { name: "Ask the documents" })).toBeVisible();
+});
+
+test("links on the About page look like links", async ({ page }) => {
+  await page.goto("/about/");
+  await expect(page.getByRole("link", { name: "evaluation page" })).toHaveCSS("text-decoration-line", "underline");
+  await expect(page.getByRole("link", { name: "Back to the workspace" })).toHaveCSS("border-top-width", "1px");
 });
 
 test.describe("on a phone", () => {

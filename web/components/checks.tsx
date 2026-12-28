@@ -216,7 +216,7 @@ function Relevance({ turn, run }: { turn: Turn; run: QueryResponse }) {
             >
               <span className="w-4 shrink-0 tabular-nums text-muted">{passage.number}</span>
               <span className="min-w-0 flex-1 truncate underline-offset-[3px] group-hover:underline">{passage.source}</span>
-              <span className="tabular-nums">{score(passage)}</span>
+              <span>{score(passage)}</span>
             </button>
           </li>
         ))}
@@ -231,7 +231,7 @@ function Relevance({ turn, run }: { turn: Turn; run: QueryResponse }) {
                   {passage.source}
                   <span className="sr-only"> (left out)</span>
                 </span>
-                <span className="tabular-nums">{score(passage)}</span>
+                <span>{score(passage)}</span>
               </summary>
               <PassageText text={passage.text} filename={passage.source} className="pb-3 pl-6 text-[0.9375rem]" />
             </details>
@@ -410,7 +410,7 @@ function Facts({ rows }: { rows: Row[] }) {
         .map(([name, value]) => (
           <Fragment key={name}>
             <dt className="text-muted">{name}</dt>
-            <dd className="min-w-0 tabular-nums wrap-anywhere">{value}</dd>
+            <dd className="min-w-0 wrap-anywhere">{value}</dd>
           </Fragment>
         ))}
     </dl>

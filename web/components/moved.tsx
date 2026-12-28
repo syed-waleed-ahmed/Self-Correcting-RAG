@@ -1,4 +1,4 @@
-import { buttonClass } from "./ui";
+import { buttonClass } from "./classes";
 
 /**
  * Takes an old address to the workspace. A static export has no server to redirect with, and

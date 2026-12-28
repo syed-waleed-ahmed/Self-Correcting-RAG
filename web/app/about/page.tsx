@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { buttonClass } from "@/components/ui";
+import { buttonClass } from "@/components/classes";
 import { API_BASE } from "@/lib/api";
 
 export const metadata: Metadata = {

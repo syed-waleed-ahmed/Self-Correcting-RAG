@@ -43,7 +43,7 @@ function StepRow({ step, since }: { step: Step; since: string | null }) {
         )}
       </span>
       <span className="min-w-0 wrap-anywhere">{step.text}</span>
-      <span className="text-note tabular-nums text-muted">{since ? <Elapsed since={since} /> : step.time}</span>
+      <span className="text-note text-muted">{since ? <Elapsed since={since} /> : step.time}</span>
     </li>
   );
 }

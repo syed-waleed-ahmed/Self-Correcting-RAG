@@ -87,7 +87,7 @@ function Start() {
   const ready = documents?.filter((doc) => doc.status === "ready").length ?? 0;
   return (
     <div className="h-full overflow-y-auto">
-      <div className="mx-auto flex min-h-full max-w-[46rem] flex-col justify-end px-4 pb-4 pt-8 sm:px-6">
+      <div className="mx-auto flex min-h-full max-w-[46rem] flex-col justify-center px-4 py-6 sm:px-6">
         <h2 className="text-[1.375rem] font-bold leading-tight tracking-[-0.015em]">
           {mode === "agent" ? "Give the agent a task" : mode === "search" ? "Search the documents" : "Ask the documents"}
         </h2>

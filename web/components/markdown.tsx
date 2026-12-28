@@ -86,7 +86,7 @@ export function Markdown({
           case "table":
             return (
               <div key={i} tabIndex={0} role="region" aria-label="Table in the answer" className="overflow-x-auto">
-                <table className="border-b border-rule text-left text-base">
+                <table className="wrap-normal border-b border-rule text-left text-base">
                   <thead>
                     <tr className="border-b border-ink">
                       {block.header.map((cell, j) =>
