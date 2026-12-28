@@ -7,6 +7,8 @@ Every configuration answers the same golden questions with the same models:
 * ``self_correcting``: the deployed pipeline (hybrid, guardrail, evaluate and
   correct, best attempt returned).
 * ``agent``: the bounded agent workflow (plan, tools, write, verify).
+* ``no_search`` (on request): ``self_correcting`` without corrective searches, as with
+  ``SCRAG_MAX_CORRECTIVE_SEARCHES=0``.
 
 Each final answer is then graded once by the same independent judge call
 (the configured evaluator model, against the context that configuration used),
@@ -20,63 +22,42 @@ Caveats (also stated wherever results are published):
   coverage is the model-independent signal.
 * Free-tier quotas keep samples small; small samples give indicative numbers.
 
-This spends real LLM quota, paced to stay under a tokens-per-minute budget.
+This spends real LLM quota, paced to stay under the limits per minute. With a checkpoint
+file, a run that reaches a daily limit continues where it stopped (``evaluation_runs``).
 """
 
 from __future__ import annotations
 
+import copy
 import time
-from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from functools import partial
 from itertools import zip_longest
+from pathlib import Path
 from statistics import mean
 from typing import Any
 
-from .agents import EvaluatorAgent
 from .agents.citations import check_citations
 from .agents.evaluator import declines
 from .container import Container, build_retriever
-from .errors import LLMError, LLMRateLimitError, ScragError
+from .errors import LLMError, ScragError
 from .evaluation import GoldenItem, keyword_coverage
-from .logging_config import get_logger
+from .evaluation_runs import (
+    Checkpoint,
+    EvaluationStopped,
+    Limits,
+    PacedClient,
+    asking_through,
+    code_fingerprint,
+    work_through,
+)
 from .models import RetrievedChunk
 from .orchestration.workflow import collect_evidence
 from .usage import UsageLedger, track_usage
 
-logger = get_logger(__name__)
-
 CONFIGS = ("baseline", "hybrid", "self_correcting", "agent")
-
-
-class TokenPacer:
-    """Keep the trailing-minute token count under ``budget`` (provider TPM limits)."""
-
-    def __init__(
-        self,
-        budget: int,
-        *,
-        clock: Callable[[], float] = time.monotonic,
-        sleep: Callable[[float], None] = time.sleep,
-    ) -> None:
-        self.budget = budget
-        self._clock = clock
-        self._sleep = sleep
-        self._spent: deque[tuple[float, int]] = deque()
-
-    def _used(self, now: float) -> int:
-        while self._spent and now - self._spent[0][0] >= 60:
-            self._spent.popleft()
-        return sum(tokens for _, tokens in self._spent)
-
-    def wait(self, reserve: int) -> None:
-        """Block until ``reserve`` more tokens fit in the trailing minute."""
-        while self._spent and self._used(self._clock()) + reserve > self.budget:
-            oldest = self._spent[0][0]
-            self._sleep(max(0.5, 60 - (self._clock() - oldest)))
-
-    def add(self, tokens: int) -> None:
-        self._spent.append((self._clock(), tokens))
+ALL_CONFIGS = (*CONFIGS, "no_search")
 
 
 def stratified(items: list[GoldenItem], n: int) -> list[GoldenItem]:
@@ -97,10 +78,21 @@ def stratified(items: list[GoldenItem], n: int) -> list[GoldenItem]:
     return [item for row in zip_longest(*picks) for item in row if item is not None][:n]
 
 
-def _answer(
-    container: Container, config: str, question: str, top_k: int
-) -> tuple[str, list[RetrievedChunk]]:
-    """Answer with one configuration; returns the answer and the context it used."""
+@dataclass
+class Answered:
+    """One configuration's answer to a question, and what it was written from."""
+
+    answer: str
+    context: list[RetrievedChunk]  # what the model was given
+    found_first: list[RetrievedChunk]  # by the first search, before any correction
+    found: list[RetrievedChunk]  # by all searches
+    searches: int = 1
+    attempts: int = 1
+    status: str | None = None  # the pipeline's own verdict
+
+
+def answer_with(container: Container, config: str, question: str, top_k: int) -> Answered:
+    """Answer ``question`` with one configuration."""
     pipeline = container.pipeline
     assert pipeline is not None
     if config in ("baseline", "hybrid"):
@@ -112,18 +104,62 @@ def _answer(
         )
         chunks = retriever.retrieve(question, top_k)
         reply = pipeline.generator.generate(question, chunks)
-        return check_citations(reply, len(chunks))[0], chunks
-    if config == "self_correcting":
+        return Answered(check_citations(reply, len(chunks))[0], chunks, chunks, chunks)
+    if config in ("self_correcting", "no_search"):
+        if config == "no_search":
+            pipeline = copy.copy(pipeline)
+            pipeline.max_corrective_searches = 0
         result = pipeline.run(question, top_k=top_k)
-        return result.answer, result.used_chunks
+        used, rejected = result.used_chunks, result.rejected_chunks
+        found_first = [*used, *rejected]
+        if len(result.searches) > 1:  # a later search only adds to the end of both lists
+            first = result.searches[0]
+            found_first = [*used[: first.kept], *rejected[: first.found - first.kept]]
+        return Answered(
+            result.answer,
+            used,
+            found_first,
+            [*used, *rejected],
+            searches=len(result.searches),
+            attempts=result.attempts,
+            status=result.evaluation_status,
+        )
     if config == "agent":
         assert container.agent is not None
         run = container.agent.run(question)
         if run.status != "completed" or run.answer is None:  # an outage is not a wrong answer
             raise LLMError(f"agent run {run.status}: {run.error}")
-        evidence = collect_evidence(run.steps)
-        return run.answer, [RetrievedChunk(chunk=chunk, score=1.0) for chunk in evidence]
+        evidence = [RetrievedChunk(chunk=chunk, score=1.0) for chunk in collect_evidence(run.steps)]
+        return Answered(
+            run.answer,
+            evidence,
+            evidence,
+            evidence,
+            searches=sum(step.call.tool == "document_search" for step in run.steps),
+            attempts=run.attempts,
+        )
     raise ValueError(f"unknown configuration {config!r}")
+
+
+def answer_setup(container: Container, top_k: int) -> dict[str, Any]:
+    """What decides the answers of all configurations: for a checkpoint's first line."""
+    from . import pipeline as pipeline_module
+    from .agents import _prompting, evaluator, generator, guardrail
+    from .orchestration import tools, workflow
+
+    settings = container.settings
+    return {
+        "generator": settings.generator_model,
+        "guardrail": settings.guardrail_model,
+        "evaluator": settings.evaluator_model,
+        "top_k": top_k,
+        "eval_threshold": settings.eval_threshold,
+        "guardrail_threshold": settings.guardrail_threshold,
+        "corpus": container.corpus_fingerprint(),
+        "code": code_fingerprint(
+            pipeline_module, _prompting, evaluator, generator, guardrail, tools, workflow
+        ),
+    }
 
 
 @dataclass
@@ -136,6 +172,8 @@ class ComparisonReport:
     summary: dict[str, dict[str, Any]] = field(default_factory=dict)
     per_question: list[dict[str, Any]] = field(default_factory=list)
     judge_tokens: int = 0
+    # Why the run ended early, if it did: the summary then covers only what is finished.
+    stopped: str | None = None
 
 
 def compare_answers(
@@ -145,78 +183,79 @@ def compare_answers(
     *,
     top_k: int = 3,
     tokens_per_minute: int = 6000,
-    reserve_tokens: int = 3500,
-    pacer: TokenPacer | None = None,
+    client: PacedClient | None = None,
+    checkpoint: Path | None = None,
     on_row: Callable[[dict[str, Any]], None] | None = None,
 ) -> ComparisonReport:
-    """Answer every question with every configuration and grade the answers (spends LLM quota)."""
+    """Answer every question with every configuration and grade the answers (spends LLM quota).
+
+    Results are kept in ``checkpoint``, and a rerun with the same file continues there.
+    """
     pipeline = container.pipeline
     if pipeline is None:
         raise ScragError("answer comparison needs an LLM key")
-    pacer = pacer or TokenPacer(tokens_per_minute)
-    report = ComparisonReport(
+    paced = client or PacedClient(
+        pipeline.generator.client, Limits(tokens_per_minute=tokens_per_minute)
+    )
+    finished = None
+    if checkpoint is not None:
+        finished = Checkpoint(checkpoint, answer_setup(container, top_k), ("id", "config"))
+    with asking_through(paced, pipeline, container.agent):
+        progress = work_through(
+            (
+                (
+                    {"id": item.id, "kind": item.kind, "config": config},
+                    partial(_measure, container, paced, config, item, top_k),
+                )
+                for item in items
+                for config in configs
+            ),
+            finished,
+            on_row,
+        )
+    return ComparisonReport(
         questions=len(items),
         configs=list(configs),
         judge_model=pipeline.evaluator.model,
         threshold=pipeline.eval_threshold,
         top_k=top_k,
+        summary=_summarize(progress.rows, configs, pipeline.eval_threshold),
+        per_question=progress.rows,
+        judge_tokens=sum(row.get("judge_tokens", 0) for row in progress.rows),
+        stopped=progress.stopped,
     )
-    for item in items:
-        for config in configs:
-            row = _measure(
-                container, pipeline.evaluator, config, item, report, pacer, reserve_tokens
-            )
-            report.per_question.append(row)
-            if on_row is not None:
-                on_row(row)
-    report.summary = _summarize(report.per_question, configs, report.threshold)
-    return report
 
 
 def _measure(
-    container: Container,
-    judge: EvaluatorAgent,
-    config: str,
-    item: GoldenItem,
-    report: ComparisonReport,
-    pacer: TokenPacer,
-    reserve_tokens: int,
+    container: Container, client: PacedClient, config: str, item: GoldenItem, top_k: int
 ) -> dict[str, Any]:
-    """The result of one question and configuration; a rate limit is waited out once."""
-    row: dict[str, Any] = {"id": item.id, "kind": item.kind, "config": config}
-    for attempt in (1, 2):
-        pacer.wait(reserve_tokens)
-        method, grading = UsageLedger(), UsageLedger()
-        try:
-            start = time.perf_counter()
-            with track_usage(method):
-                answer, context = _answer(container, config, item.question, report.top_k)
-            latency_ms = (time.perf_counter() - start) * 1000
-            with track_usage(grading):
-                verdict = judge.evaluate(item.question, answer, context)
-        except LLMRateLimitError:
-            pacer.add(method.total_tokens + grading.total_tokens)
-            logger.warning("Rate limited on %s/%s (attempt %d)", item.id, config, attempt)
-            if attempt == 1:
-                pacer.add(10**9)  # force a full minute's cooldown before retrying
-                pacer.wait(0)
-            continue
-        except ScragError as exc:
-            return {**row, "error": exc.code}
-        pacer.add(method.total_tokens + grading.total_tokens)
-        report.judge_tokens += grading.total_tokens
-        return {
-            **row,
-            "expect_abstain": item.expect_abstain,
-            "abstained": declines(answer),
-            "score": verdict.score,
-            "judge_status": verdict.status,
-            "keyword_coverage": keyword_coverage(answer, item),
-            "latency_ms": round(latency_ms, 1),
-            "tokens": method.total_tokens,
-            "llm_calls": method.calls,
-        }
-    return {**row, "error": "rate_limited"}
+    """The result of one question and configuration."""
+    assert container.pipeline is not None
+    method, grading = UsageLedger(), UsageLedger()
+    try:
+        start, waited = time.perf_counter(), client.waited_s
+        with track_usage(method):
+            answered = answer_with(container, config, item.question, top_k)
+        latency_ms = (time.perf_counter() - start - (client.waited_s - waited)) * 1000
+        with track_usage(grading):
+            verdict = container.pipeline.evaluator.evaluate(
+                item.question, answered.answer, answered.context
+            )
+    except EvaluationStopped:
+        raise
+    except ScragError as exc:
+        return {"error": exc.code}
+    return {
+        "expect_abstain": item.expect_abstain,
+        "abstained": declines(answered.answer),
+        "score": verdict.score,
+        "judge_status": verdict.status,
+        "keyword_coverage": keyword_coverage(answered.answer, item),
+        "latency_ms": round(latency_ms, 1),
+        "tokens": method.total_tokens,
+        "llm_calls": method.calls,
+        "judge_tokens": grading.total_tokens,
+    }
 
 
 def _summarize(
