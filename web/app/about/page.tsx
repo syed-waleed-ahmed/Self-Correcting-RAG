@@ -26,7 +26,7 @@ const STEPS = [
   },
   {
     name: "Claims check",
-    text: "A second, different model lists every claim of the answer and the passages that state it. An answer with an unsupported claim goes back once to be rewritten, and the better draft is returned.",
+    text: "Another model lists every claim of the answer and the passages that support it. If the answer leaves out something the question asks for, the documents are searched again for that. A single claim without support is enough to send the answer back for a second draft. The better draft is returned.",
   },
 ];
 
@@ -72,6 +72,10 @@ export default function AboutPage() {
               </li>
             ))}
           </ol>
+          <p className="mt-3">
+            An ordinary question takes three calls to a language model: one each for the relevance check, the answer and
+            the claims check. A second search or draft adds to that.
+          </p>
           <p className="mt-3">
             The agent works differently: it plans up to four steps with a few tools (document search, a calculator and
             read-only queries of the document catalog), runs them, and writes an answer that is checked in the same way.
