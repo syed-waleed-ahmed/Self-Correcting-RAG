@@ -5,8 +5,8 @@ which people marked every part of an answer that its passages don't support. Bot
 see the same answers and passages, and ask the same model:
 
 * ``old``: the evaluator of version 0.7.7 (commit 244442a), which asked for a score from
-  0 to 1. Its prompt and its parsing are frozen below. An answer is flagged if the score is
-  below the pass threshold (0.7).
+  0 to 1. Its prompt, its parsing and its pass threshold are frozen below. An answer is
+  flagged if the score is below that threshold.
 * ``new``: the package's ``EvaluatorAgent``, which checks claim by claim. An answer is
   flagged if a claim is unsupported, which is when the pipeline corrects it.
 
@@ -120,6 +120,9 @@ class OldJudge:
 
 
 # --- asking --------------------------------------------------------------------------------
+OLD_THRESHOLD = 0.7  # SCRAG_EVAL_THRESHOLD of that version
+
+
 def ask_old(client: ChatClient, model: str, threshold: float, item: LabelledAnswer) -> Row:
     score = OldJudge(client, model).score(item.question, item.answer, item.passages)
     return {"flagged": None if score is None else score < threshold, "score": score}
@@ -273,7 +276,7 @@ def summarize(rows: list[Row], threshold: float) -> dict[str, Any]:
             **_judge(below("old", hindsight), pairs, strata),
         },
         # What the user sees as "passed" or not; the pipeline corrects at any unsupported claim.
-        "new_below_pass_threshold": _judge(below("new", threshold), pairs, strata),
+        "new_below_old_threshold": _judge(below("new", threshold), pairs, strata),
     }
     for name in ("old", "new"):
         verdicts: list[Row] = [getattr(pair, name) for pair in pairs]
@@ -347,14 +350,14 @@ def main() -> int:
         "benchmark": "judge",
         "model": args.model,
         "seed": args.seed,
-        "threshold": settings.eval_threshold,
+        "threshold": OLD_THRESHOLD,
         "evaluator_max_tokens": settings.evaluator_max_tokens,
         "reasoning_effort": settings.llm_reasoning_effort.get(args.model),
         "code": code_fingerprint(evaluator, _parsing, _prompting),
     }
     name = f"judge-{slug(args.model)}"
     judges: dict[str, Callable[[LabelledAnswer], Row]] = {
-        "old": partial(ask_old, client, args.model, settings.eval_threshold),
+        "old": partial(ask_old, client, args.model, OLD_THRESHOLD),
         "new": partial(ask_new, new),
     }
     progress = work_through(
@@ -375,7 +378,7 @@ def main() -> int:
         "source": DATASETS["ragtruth"].about(),
         "planned_answers": len(items),
         "stopped": progress.stopped,
-        **summarize(progress.rows, settings.eval_threshold),
+        **summarize(progress.rows, OLD_THRESHOLD),
     }
     return finish(report, args.output or REPORTS / f"{name}.json", show)
 

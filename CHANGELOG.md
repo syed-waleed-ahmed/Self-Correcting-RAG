@@ -23,11 +23,18 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   (`GET /documents/{id}/content`) or a sample document (`GET /samples/{name}`), and
   `PATCH /conversations/{id}` to rename one.
 - An optional reranker (`SCRAG_RERANK_MODEL`, off by default).
+- Daily limits per demo client on new sessions (10) and uploads (20):
+  `SCRAG_DEMO_CLIENT_DAILY_SESSIONS` and `SCRAG_DEMO_CLIENT_DAILY_UPLOADS`.
+- A benchmark of the evaluator on answers that people labelled (RAGTruth), question sets from
+  SQuAD 2.0 and MultiHop-RAG, and runs with planted faults (`scripts/`). `scrag eval --checkpoint`
+  continues after a daily limit, and `--configs` accepts `no_search`.
 
 ### Changed
 
 - The score is the share of supported claims, computed in code, and comes from another model than
   the answer (`openai/gpt-oss-120b`). Scores are not comparable with those of earlier versions.
+- `passed` means that every claim is supported: `SCRAG_EVAL_THRESHOLD` is 1.0 by default, it was
+  0.7. On labelled answers the old limit let most wrong ones pass.
 - Passages that the guardrail rejected are no longer used when it rejects all of them.
 - Chunks are contiguous pieces of the document with their line breaks and headings, start between
   words, and fit into what the embedding model reads. Run `scrag ingest` once for an existing index.
@@ -37,6 +44,16 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - The embedding model ignored everything after 256 tokens of a chunk, which was about a quarter of
   a German one and over half of a table or an Urdu text. That text could not be found by meaning.
+- An answer that says something true but not what was asked no longer passes.
+- Uploads are found by file names, versions and other identifiers, also inside a path.
+- A database deadlock no longer makes the server treat the database as down for 30 seconds: the
+  transaction is repeated.
+- A crash can no longer leave a document "processing" for good, a long job is not started twice,
+  and expired sessions are also deleted while the server only answers questions.
+- An upload to a session that was deleted meanwhile answers 404 instead of 500, and a run refunded
+  after midnight UTC is credited to the day it was charged.
+- Evaluations no longer count a run as a result when a rate limit kept the guardrail or the
+  evaluator from working.
 - A grade above 1, such as `3` of 10, counted as a perfect score, and an answer like "I am not
   sure" could pass.
 - Documents reached the guardrail, the generator and the evaluator without the note that they are

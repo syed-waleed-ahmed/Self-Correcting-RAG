@@ -102,10 +102,13 @@ without touching orchestration logic.
 - Multi-agent pipeline: retriever, guardrail, generator, evaluator.
 - Hybrid retrieval: BM25 + dense vectors fused with Reciprocal Rank Fusion.
   On a 60-question golden set at k=5 it finds as much as dense search alone
-  (recall 0.992, a relevant document for every question) and ranks it slightly
-  better (MRR 0.969 against 0.950). That difference is two questions, too few to
-  prove an advantage, and the same author wrote the corpus and the questions. See
-  [docs/evaluation.md](docs/evaluation.md).
+  (recall 0.992, a relevant document for every question). On harder public
+  questions it finds clearly more of the evidence: 0.946 against 0.876 on SQuAD
+  2.0, and 0.399 against 0.287 on MultiHop-RAG, where most questions need several
+  passages. See [docs/evaluation.md](docs/evaluation.md).
+- An evaluator that is tested itself: on answers in which people marked what is
+  wrong (RAGTruth), it found 11 of 12 wrong ones, the previous version 4. That is
+  a first part of the benchmark; the free quota needs several days for all of it.
 - Chunks that the embedding model can read completely. It ignores what goes beyond
   256 tokens, so chunks of 1,000 characters silently lost 27% of a German test text and
   66% of an Urdu one. Such chunks are now shorter.
@@ -273,11 +276,12 @@ Example `/query` response:
 
 - `attempts` is the number of generate/evaluate attempts executed; `best_attempt`
   is the one whose answer was returned.
-- `evaluation_status` is `passed` (score cleared `SCRAG_EVAL_THRESHOLD`),
-  `below_threshold`, `abstained` (the documents don't cover the question),
-  `unavailable` (the evaluator failed) or `skipped` (nothing was retrieved). The
-  last three have no `evaluation_score`. `passed` means that an LLM judge found a
-  passage for enough of the claims; it is a heuristic signal, not verification.
+- `evaluation_status` is `passed` (every claim is supported, or as many as
+  `SCRAG_EVAL_THRESHOLD` asks for), `below_threshold`, `abstained` (the answer says
+  that the documents don't cover the question), `unavailable` (the evaluator
+  failed) or `skipped` (nothing was retrieved). The last three have no
+  `evaluation_score`. `passed` means that an LLM judge found a passage for each
+  claim; it is a heuristic signal, not verification.
 - `[1]` in an answer is the first entry of `used_chunks`, in every attempt.
 - `searches` lists each search with its reason, and `rejected_chunks` what the
   guardrail dropped. `guardrail_score` is `null` when a chunk could not be scored
@@ -400,7 +404,7 @@ Highlights:
 | `SCRAG_LLM_FALLBACK_MODELS`    | `[]`                             | Models to try when the main one is rate limited, retired or silent |
 | `SCRAG_GUARDRAIL_THRESHOLD`    | `0.3`                            | Min relevance to keep a chunk           |
 | `SCRAG_GUARDRAIL_MAX_TOKENS`   | `8`                              | Reply budget in `per_chunk` mode (use 256 for reasoning models such as `openai/gpt-oss-20b`) |
-| `SCRAG_EVAL_THRESHOLD`         | `0.7`                            | Min share of supported claims to accept an answer |
+| `SCRAG_EVAL_THRESHOLD`         | `1.0`                            | Share of supported claims from which an answer is `passed` |
 | `SCRAG_MAX_SELF_CORRECT_STEPS` | `2`                              | Max generate/evaluate attempts (1-10)   |
 | `SCRAG_MAX_CORRECTIVE_SEARCHES`| `1`                              | Extra searches when passages or answer lack something (0 = never) |
 | `SCRAG_RERANK_MODEL`           | (unset)                          | Cross-encoder that reorders `SCRAG_RERANK_CANDIDATES` (`20`) chunks per search |

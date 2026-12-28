@@ -5,14 +5,14 @@
   "threshold": 0.7,
   "evaluator_max_tokens": 2048,
   "reasoning_effort": "low",
-  "code": "6b6970dee447fb46",
+  "code": "9fb286c2a55fc5e7",
   "source": {
     "title": "RAGTruth",
     "licence": "MIT",
     "homepage": "https://github.com/ParticleMedia/RAGTruth"
   },
   "planned_answers": 100,
-  "stopped": "openai/gpt-oss-20b: its 79 requests for 24 hours are used up",
+  "stopped": "openai/gpt-oss-20b: its 1 requests for 24 hours are used up",
   "answers": 39,
   "with_hallucination": 20,
   "judges": {
@@ -91,7 +91,7 @@
         0.7487
       ]
     },
-    "new_below_pass_threshold": {
+    "new_below_old_threshold": {
       "precision": 1.0,
       "precision_interval_95": [
         1.0,

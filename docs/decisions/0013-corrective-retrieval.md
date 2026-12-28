@@ -25,10 +25,14 @@
   documents don't cover the question, with the status `abstained` and without calling the
   generator. Only an outage of the guardrail lets unfiltered passages through.
 - A draft is written again only if a claim was unsupported or the search found something.
+- Of two equally well supported drafts the complete one is returned, then the one that had
+  more passages to go by.
+- If the second search fails, for example because the database is down, the run goes on with
+  what it has. Only when it has nothing does it fail: "not covered" would be a guess.
 
 **Consequences.**
 - An ordinary question still takes three LLM calls. A corrected one takes up to seven.
-- `abstained` is a new value of `evaluation_status`. It ranks above an answer that failed
-  the check and below one that passed.
+- `abstained` is a new value of `evaluation_status`. It ranks above an answer without support
+  for most of its claims, and below any other.
 - A wrong "not relevant" from the guardrail now costs an answer instead of being hidden.
   Rejected passages are returned with their scores, so that this can be seen.

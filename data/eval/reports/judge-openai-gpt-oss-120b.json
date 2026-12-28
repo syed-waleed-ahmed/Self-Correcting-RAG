@@ -5,14 +5,14 @@
   "threshold": 0.7,
   "evaluator_max_tokens": 2048,
   "reasoning_effort": "low",
-  "code": "6b6970dee447fb46",
+  "code": "9fb286c2a55fc5e7",
   "source": {
     "title": "RAGTruth",
     "licence": "MIT",
     "homepage": "https://github.com/ParticleMedia/RAGTruth"
   },
   "planned_answers": 100,
-  "stopped": "openai/gpt-oss-120b: its 46 requests for 24 hours are used up",
+  "stopped": "openai/gpt-oss-120b: its 1 requests for 24 hours are used up",
   "answers": 23,
   "with_hallucination": 12,
   "judges": {
@@ -43,9 +43,9 @@
       "output_tokens_per_answer": 103
     },
     "new": {
-      "precision": 0.7857,
+      "precision": 0.8462,
       "precision_interval_95": [
-        0.6429,
+        0.6923,
         1.0
       ],
       "recall": 0.9167,
@@ -53,15 +53,15 @@
         0.75,
         1.0
       ],
-      "f1": 0.8462,
+      "f1": 0.88,
       "f1_interval_95": [
-        0.7143,
-        0.96
+        0.75,
+        1.0
       ],
-      "balanced_accuracy": 0.822,
+      "balanced_accuracy": 0.8674,
       "balanced_accuracy_interval_95": [
-        0.6477,
-        0.9545
+        0.7311,
+        1.0
       ],
       "unusable_replies": 0,
       "requests": 23,
@@ -91,7 +91,7 @@
         0.9545
       ]
     },
-    "new_below_pass_threshold": {
+    "new_below_old_threshold": {
       "precision": 1.0,
       "precision_interval_95": [
         1.0,
@@ -116,10 +116,10 @@
   },
   "new_minus_old": {
     "precision": {
-      "difference": 0.119,
+      "difference": 0.1795,
       "interval_95": [
         -0.1538,
-        0.4667
+        0.5667
       ]
     },
     "recall": {
@@ -130,26 +130,26 @@
       ]
     },
     "f1": {
-      "difference": 0.4017,
+      "difference": 0.4356,
       "interval_95": [
-        0.1605,
-        0.7212
+        0.18,
+        0.7556
       ]
     },
     "balanced_accuracy": {
-      "difference": 0.2462,
+      "difference": 0.2917,
       "interval_95": [
-        0.0758,
-        0.4129
+        0.1136,
+        0.4697
       ]
     }
   },
   "new_minus_old_best_threshold": {
     "precision": {
-      "difference": -0.0325,
+      "difference": 0.028,
       "interval_95": [
-        -0.1758,
-        0.0833
+        -0.1667,
+        0.2308
       ]
     },
     "recall": {
@@ -160,21 +160,21 @@
       ]
     },
     "f1": {
-      "difference": 0.0635,
+      "difference": 0.0974,
       "interval_95": [
-        -0.0659,
-        0.2407
+        -0.049,
+        0.2889
       ]
     },
     "balanced_accuracy": {
-      "difference": 0.0379,
+      "difference": 0.0833,
       "interval_95": [
-        -0.0947,
-        0.1667
+        -0.0909,
+        0.2576
       ]
     }
   },
-  "only_new_right": 7,
+  "only_new_right": 8,
   "only_old_right": 1,
   "found_by_label": {
     "Evident Baseless Info": {

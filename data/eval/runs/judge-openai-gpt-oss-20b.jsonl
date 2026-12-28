@@ -1,4 +1,4 @@
-{"setup": {"benchmark": "judge", "model": "openai/gpt-oss-20b", "seed": 0, "threshold": 0.7, "evaluator_max_tokens": 2048, "reasoning_effort": "low", "code": "6b6970dee447fb46"}}
+{"setup": {"benchmark": "judge", "model": "openai/gpt-oss-20b", "seed": 0, "threshold": 0.7, "evaluator_max_tokens": 2048, "reasoning_effort": "low", "code": "9fb286c2a55fc5e7"}}
 {"id": "13367", "judge": "old", "labels": ["Subtle Baseless Info"], "flagged": false, "score": 0.95, "requests": 1, "tokens": 740, "output_tokens": 93}
 {"id": "13367", "judge": "new", "labels": ["Subtle Baseless Info"], "flagged": true, "score": 0.875, "claims": 8, "unsupported": 1, "abstained": false, "requests": 1, "tokens": 1546, "output_tokens": 564}
 {"id": "16662", "judge": "old", "labels": [], "flagged": false, "score": 0.9, "requests": 1, "tokens": 521, "output_tokens": 46}
@@ -76,5 +76,5 @@
 {"id": "16799", "judge": "old", "labels": [], "flagged": false, "score": 0.9, "requests": 1, "tokens": 595, "output_tokens": 58}
 {"id": "16799", "judge": "new", "labels": [], "flagged": false, "score": 1.0, "claims": 6, "unsupported": 0, "abstained": false, "requests": 1, "tokens": 1121, "output_tokens": 249}
 {"id": "12219", "judge": "old", "labels": ["Evident Conflict"], "flagged": false, "score": 1.0, "requests": 1, "tokens": 748, "output_tokens": 58}
-{"id": "12219", "judge": "new", "labels": ["Evident Conflict"], "flagged": false, "score": 1.0, "claims": 4, "unsupported": 0, "abstained": false, "requests": 1, "tokens": 1343, "output_tokens": 318}
+{"id": "12219", "judge": "new", "labels": ["Evident Conflict"], "flagged": false, "score": 1.0, "claims": 2, "unsupported": 0, "abstained": false, "requests": 1, "tokens": 1343, "output_tokens": 318}
 {"id": "17519", "judge": "old", "labels": [], "flagged": false, "score": 1.0, "requests": 1, "tokens": 882, "output_tokens": 47}
