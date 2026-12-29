@@ -4,10 +4,9 @@ How the API behaves under load, measured with [Locust](https://locust.io)
 (`loadtests/`). Every number here comes from a recorded run; the raw CSVs of
 the CI runs are kept as workflow artifacts.
 
-The numbers are from 10 and 11 November 2026, before the redesign of 0.8.0. An
-ordinary answer still makes three LLM calls; one that searches again or needs a
-second draft makes more, and that is not measured here. The workflow last ran, without
-an error, for 0.8.1 on 2026-12-28.
+The numbers are from 10 and 11 November 2026, from before release 0.8.0, with an ordinary
+answer of three LLM calls. An answer that searches again or needs a second draft takes
+more calls, and that is not measured here.
 
 ## Method
 
@@ -102,130 +101,88 @@ What this shows:
 ## Free-tier container (CI)
 
 The `Load test` workflow (`.github/workflows/load-test.yml`) builds the
-deployment image and runs three profiles against it with `--cpus 0.1
---memory 512m`, Render Free's allowance:
-- capacity at 1 CPU;
-- capacity at 0.1 CPU;
-- abuse at 0.1 CPU (10 `DemoVisitor`s and one flood connection).
+deployment image and runs it with `--memory 512m` and `--cpus 0.1`, Render Free's
+allowance, and once with a whole CPU for comparison. It records memory before and
+after each run (process memory and page cache separately), the cgroup's peak, whether
+the container was OOM-killed and the runner's CPU model, and writes every table to the
+job summary. It runs manually and on pull requests that change the load tests or the
+image.
 
-It records memory before and after each run (process memory and page cache
-separately), the cgroup's peak, and whether the container was OOM-killed, and
-writes every table to the job summary. It runs manually and on pull requests
-that change the load tests or the image.
+| Profile | Req/s | Failures | Search median / p95 | Sample answer median / p95 | Live answer median / p95 |
+| --- | ---: | ---: | --- | --- | --- |
+| 0.1 CPU, 10 `Visitor`s ([run 42840085231](https://github.com/syed-waleed-ahmed/Self-Correcting-RAG/actions/runs/42840085231)) | 5.0 | 0 | 7 / 120 ms | 3 / 38 ms | 1,000 / 1,200 ms |
+| 1 CPU, 20 `Visitor`s ([run 42829377689](https://github.com/syed-waleed-ahmed/Self-Correcting-RAG/actions/runs/42829377689)) | 9.8 | 0 | 3 / 5 ms | 1 / 2 ms | 990 / 1,000 ms |
+| 0.1 CPU, 10 `DemoVisitor`s + 1 flood connection (same run) | 354 | 0 (visitors) | 83 / 390 ms | 49 / 290 ms | 1,111 / 2,200 ms |
 
-First run ([42829377689](https://github.com/syed-waleed-ahmed/Self-Correcting-RAG/actions/runs/42829377689),
-a 4-CPU GitHub runner):
+The second and third row were measured with one ONNX Runtime thread per core, the first
+with the one thread that the image uses ([below](#one-onnx-runtime-thread-on-a-cpu-quota-host)).
 
-| Profile | Req/s | Failures | Search median / p95 | Sample answer median / p95 | Live answer median / p95 | Peak memory | OOM |
-| --- | ---: | ---: | --- | --- | --- | ---: | --- |
-| 1 CPU, 20 `Visitor`s | 9.8 | 0 | 3 / 5 ms | 1 / 2 ms | 990 / 1,000 ms | 457 MiB | no |
-| 0.1 CPU, 10 `Visitor`s | 4.8 | 0 | 21 / 270 ms | 1 / 100 ms | 1,100 / 1,500 ms | 459 MiB | no |
-| 0.1 CPU, 10 `DemoVisitor`s + 1 flood connection | 354 | 0 (visitors) | 83 / 390 ms | 49 / 290 ms | 1,111 / 2,200 ms | 236 MiB | no |
-
-- **At Render Free's 0.1 CPU,** the real image served a busy 10-user load
-  without a failure. Retrieval p95 rose to 270 ms, and live answers stayed
-  LLM-bound.
+- **At Render Free's 0.1 CPU, the real image serves a busy 10-user load without a
+  failure.** Throughput is set by the users' think time, retrieval takes single-digit
+  milliseconds, and a live answer costs little more than its three 300 ms LLM calls.
 - **The single flood connection got 14 of 42,068 requests served** (its burst
   of 3 plus 6 a minute), with no visitor errors.
-- **Memory rose from about 210 MiB at startup to a 457-459 MiB peak** in the
-  two capacity profiles, close to the 512 MiB limit.
-
-## Memory: what the 460 MiB was, and the fix
-
-The next run split process memory from page cache. It showed **439 MiB of
-process memory before any load**, with no cache. The demo-mode container job
-in CI measures about 215 MiB for the same image, so the load test was doing
-something production doesn't:
-- **The smoke script's ingest call.** Outside demo mode, `scripts/smoke.py`
-  sent `POST /ingest {"reset": true}` (meant only to check that the demo
-  refuses it), so the server re-embedded the whole corpus at runtime.
-- **ONNX Runtime keeps the memory its largest batch needed.** One batch of 32
-  long chunks sets the process size for good.
-
-Measured locally (process memory, one full ingest of the 29-chunk corpus;
-each run took about 0.5 s):
-
-| Embedding batch size | 4 | 8 | 16 | 32 (old default) |
-| --- | ---: | ---: | ---: | ---: |
-| Memory added by the ingest, never released | +36 MB | +65 MB | +137 MB | **+229 MB** |
-
-This mattered in production too. On the demo, the job worker embeds every
-visitor upload at runtime at that batch size: one upload would have taken the
-API from about 215 MiB to about 440 MiB of a 512 MiB instance. Two fixes:
-- **The default `SCRAG_EMBEDDING_BATCH_SIZE` is now 8.** It keeps 165 MB of
-  headroom, and a large upload still needs only 25 embedding calls.
-- **`scripts/smoke.py` only calls `/ingest` against the demo**, where the call
-  must be refused. It no longer re-ingests a server's corpus as a side effect.
-
-The workflow now measures a runtime ingest directly, at 0.1 CPU and 512 MB,
-with batch 32 and with the default:
-
-| Run ([42833040513](https://github.com/syed-waleed-ahmed/Self-Correcting-RAG/actions/runs/42833040513)) | Process memory before | After one runtime ingest | Peak (cgroup) | OOM-killed |
-| --- | ---: | ---: | ---: | --- |
-| Batch 32 (old default) | 199 MiB | 431 MiB (+232) | 438 MiB | no |
-| **Batch 8 (new default)** | 205 MiB | **275 MiB (+70)** | 287 MiB | no |
-
-In the same run, the serving profiles stayed at 214-222 MiB of process memory,
-with peaks of 237-239 MiB. That was 457-462 MiB while the smoke script was
-re-ingesting at batch 32.
-
-## Latency at 0.1 CPU: two runs that disagreed
-
-The free-tier capacity profile, the same code apart from the memory fix, in
-two runs:
-
-| Run | Req/s | Failures | Search median / p95 | Live answer median / p95 |
-| --- | ---: | ---: | --- | --- |
-| [42829377689](https://github.com/syed-waleed-ahmed/Self-Correcting-RAG/actions/runs/42829377689) | 4.8 | 0 | 21 / 270 ms | 1,100 / 1,500 ms |
-| [42833040513](https://github.com/syed-waleed-ahmed/Self-Correcting-RAG/actions/runs/42833040513) | 3.2 | 0 | 1,200 / 3,000 ms | 3,500 / 6,100 ms |
-
-- **The 1-CPU profile was stable across runs** (search 9 / 63-76 ms).
-- **`--cpus 0.1` gives the container 10 ms of CPU per 100 ms.** Once ten busy
-  users' requests need more than that in a period, they queue in 100 ms steps.
-  A few milliseconds' difference in per-request CPU between runner machines
-  then becomes a large difference in latency.
-- **The workflow now records the runner's CPU model.** The robust conclusions
-  from 0.1 CPU are the ones that held in both runs: no request failed, memory
-  stayed bounded, and a flooding client was contained.
-- **The slow run reproduced on the next run** (same runner CPU, search median
-  1,300 ms). That pointed at how the API uses the CPU, not at runner luck: see
-  the next section.
-- **Ten users acting every 1-3 s is far busier than the demo's real traffic,**
+- **Memory peaks at 237 to 239 MiB of 512** while serving, of which 214 to 222 MiB are
+  process memory
+  ([run 42833040513](https://github.com/syed-waleed-ahmed/Self-Correcting-RAG/actions/runs/42833040513)).
+- **Ten users acting every 1-3 s are far busier than the demo's real traffic,**
   whose rate limit allows each visitor 6 expensive requests a minute.
 
-## CPU: one ONNX Runtime thread on a CPU-quota host
+## Embedding in batches of 8
 
-Where does the free-tier CPU go? Embedding the query dominates `/search`.
-ONNX Runtime runs one thread per core by default, and its threads spin while
-waiting, so a query that takes 2 ms of wall time costs several times that in
-CPU. On a host that is billed or throttled by CPU time, that is the scarce
-resource. Measured locally (fastembed, all-MiniLM-L6-v2, 300 queries):
+ONNX Runtime keeps the memory its largest batch needed, so one batch of long chunks
+sets the size of the process for good. Measured locally (process memory, one full
+ingest of the 29-chunk corpus; each run took about 0.5 s):
+
+| Embedding batch size | 4 | **8 (the default)** | 16 | 32 |
+| --- | ---: | ---: | ---: | ---: |
+| Memory added by the ingest, never released | +36 MB | **+65 MB** | +137 MB | +229 MB |
+
+This matters on the demo, where the job worker embeds every visitor upload at runtime.
+The workflow measures such an ingest at 0.1 CPU and 512 MB
+([run 42833040513](https://github.com/syed-waleed-ahmed/Self-Correcting-RAG/actions/runs/42833040513)):
+
+| Batch size | Process memory before | After one runtime ingest | Peak (cgroup) | OOM-killed |
+| --- | ---: | ---: | ---: | --- |
+| 32 | 199 MiB | 431 MiB (+232) | 438 MiB | no |
+| **8 (the default)** | 205 MiB | **275 MiB (+70)** | 287 MiB | no |
+
+With 32, one upload would take most of a 512 MB instance. With 8, a large upload still
+needs only 25 embedding calls. `scripts/smoke.py` calls `/ingest` only against the demo,
+where the call must be refused, so that it never re-ingests a server's corpus.
+
+## One ONNX Runtime thread on a CPU-quota host
+
+Embedding the query dominates `/search`. ONNX Runtime runs one thread per core by
+default, and its threads spin while waiting, so a query that takes 2 ms of wall time
+costs several times that in CPU. On a host that is billed or throttled by CPU time,
+that is the scarce resource. Measured locally (fastembed, all-MiniLM-L6-v2, 300
+queries):
 
 | ONNX Runtime threads | CPU per query | Wall per query | CPU / wall for 8 long chunks |
 | --- | ---: | ---: | --- |
-| default (one per core) | 12.5 ms | 2.1 ms | 656 / 107 ms |
+| one per core | 12.5 ms | 2.1 ms | 656 / 107 ms |
 | **1** | **3.2 ms** | 3.1 ms | **331** / 321 ms |
 | 2 | 4.5 ms | 2.3 ms | 353 / 172 ms |
 
-The deployment image now sets `SCRAG_EMBEDDING_THREADS=1`: about a quarter of
+The deployment image therefore sets `SCRAG_EMBEDDING_THREADS=1`: about a quarter of
 the CPU per query, for about 1 ms more wall time when the CPU is free. Local
-development keeps the default, which is faster on an idle multi-core machine.
+development keeps ONNX Runtime's default, which is faster on an idle multi-core machine.
 
-**Confirmed in CI on the same runner**
-([42840085231](https://github.com/syed-waleed-ahmed/Self-Correcting-RAG/actions/runs/42840085231),
-AMD EPYC 9V74, the CPU of the slow runs above): the free-tier capacity profile,
-0.1 CPU and 512 MB, 10 busy `Visitor`s, run back to back.
+`--cpus 0.1` gives the container 10 ms of CPU per 100 ms. Once ten busy users' requests
+need more than that in a period, they queue in steps of 100 ms, so a few milliseconds
+per request decide the latency. Both settings on the same runner, back to back
+([run 42840085231](https://github.com/syed-waleed-ahmed/Self-Correcting-RAG/actions/runs/42840085231),
+AMD EPYC 9V74, 0.1 CPU, 512 MB, 10 busy `Visitor`s):
 
 | ONNX Runtime threads | Req/s | Failures | Search median / p95 | Sample answer median / p95 | Live answer median / p95 |
 | --- | ---: | ---: | --- | --- | --- |
-| one per core (4, the old behavior) | 3.5 | 0 | 990 / 2,300 ms | 460 / 1,800 ms | 3,100 / 5,700 ms |
-| **1 (the image now)** | **5.0** | 0 | **7 / 120 ms** | **3 / 38 ms** | **1,000 / 1,200 ms** |
+| one per core (4) | 3.5 | 0 | 990 / 2,300 ms | 460 / 1,800 ms | 3,100 / 5,700 ms |
+| **1 (the image)** | **5.0** | 0 | **7 / 120 ms** | **3 / 38 ms** | **1,000 / 1,200 ms** |
 
-With one thread, the free-tier container is no longer CPU-bound at this load.
-Throughput is set by the users' think time, retrieval is back in single-digit
-milliseconds, and a live answer costs little more than its three 300 ms LLM
-calls. The workflow keeps both profiles, so a regression shows up as the two
-rows converging.
+With one thread per core, the result also depends on the runner's CPU: the same profile
+had a search median of 21 ms in run 42829377689 and of 1,200 ms in run 42833040513. The
+workflow keeps both settings, so a regression shows up as the two rows converging.
 
 ## Running it
 

@@ -18,7 +18,7 @@ A public demo has to make a good first impression under all of these.
 - `/query` serves a recorded result for a matching sample question only while
   the fingerprint matches the live index. Every cached response is labelled
   `cached: true`, with `cached_at` and `cache_source` set. The UI shows
-  "Recorded run" with the date and offers "Run live".
+  "recorded answer of" with the date and offers "Run live".
 - Repeated live questions are served from a TTL cache (`cache_source:
   "recent"`), also labelled.
 

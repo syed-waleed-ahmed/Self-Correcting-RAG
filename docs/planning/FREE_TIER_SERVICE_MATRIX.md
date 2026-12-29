@@ -100,17 +100,16 @@ tiers change without notice: re-verify before each deployment (see
 
 ### Groq (LLM)
 
-- **Retired models (V):** `llama-3.1-8b-instant` and `llama-3.3-70b-versatile`
-  were shut down for free and developer tiers on 2026-08-16. Groq's suggested
-  replacement `qwen3.6-27b` was itself shut down on 2026-09-14.
-- **Free models confirmed for our key (2026-11-10):** `openai/gpt-oss-20b`,
-  `openai/gpt-oss-120b` and `qwen/qwen3.8-27b`, among 11 models available.
+- **Free models in use:** `qwen/qwen3.8-27b`, `openai/gpt-oss-120b` and
+  `openai/gpt-oss-20b`. All three answered with our key on 2026-12-28 or 29.
+- **Models are retired with little notice (V):** two Llama 3.x models on 2026-08-16, and
+  the replacement that Groq suggested for them on 2026-09-14. That is why the demo has
+  fallback models.
 - **Rate limits (V, checked 2026-12-22):** the console's limits page shows
   10 RPM, 100 RPD, 8K TPM and 200K TPD for each of these models on our free
   plan. The published table, labelled "base limits for the Developer plan", gives
-  the same numbers. On 2026-11-10 that table still said 30 RPM and 1K RPD. Limits
-  apply per organization, per model.
-- **What that means for the demo (0.8.0 and later):** an answer takes 2 calls to the
+  the same numbers. Limits apply per organization, per model.
+- **What that means for the demo:** an answer takes 2 calls to the
   main model and 1 to the evaluator's. With a follow-up question, a second search and
   a second draft it is up to 5 and 2. So the 30 live runs a day need 60 to 150 requests
   to the main model and 30 to 60 to the evaluator's, each of which has 100. After that,
@@ -169,11 +168,10 @@ tiers change without notice: re-verify before each deployment (see
 
 - **Model support (V):** supports `sentence-transformers/all-MiniLM-L6-v2`
   (384 dimensions, Apache-2.0, 0.090 GB model) on ONNX Runtime, with no PyTorch.
-- **Memory (U):** no published RAM figure. Measured in Phase 2: the deployment
-  image peaked at 210 MB under a 512 MB container limit (ADR 0001).
-- **Embedding compatibility:** this is the same model as the current default,
-  so the 384-dim index format is unchanged. Re-ingest after switching anyway,
-  because numerical output may differ slightly between runtimes.
+- **Memory (U):** no published RAM figure. Measured: the deployment image peaks at
+  226 MB under a 512 MB container limit ([evaluation](../evaluation.md#embedding-backends)).
+- **Embedding compatibility:** the vectors are the same as those of
+  sentence-transformers, so an index works with either.
 
 ### Rejected alternatives
 

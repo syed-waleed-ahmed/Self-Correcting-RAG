@@ -1,6 +1,6 @@
 # 0009: Stream progress per stage over SSE, not answer tokens
 
-**Status:** Accepted (2026-11-10). Implemented in Phase 5.
+**Status:** Accepted (2026-11-10), implemented in 0.4.0.
 
 **Context.**
 - Answering a question takes several seconds: retrieval, a guardrail call,
@@ -39,5 +39,5 @@
 **Consequences.**
 - Progress is honest and fine-grained, and every stage carries its timing.
 - The final answer appears at once when grading finishes.
-- If a client disconnects, the run stops before its next LLM call (since 0.8.0,
-  [0015](0015-stopping-a-run.md); before that, the work finished anyway).
+- If a client disconnects, the run stops before its next LLM call
+  ([ADR 0015](0015-stopping-a-run.md)).

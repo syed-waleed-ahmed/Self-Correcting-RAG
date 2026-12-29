@@ -1,6 +1,6 @@
 # 0012: Agents run in a bounded workflow of our own, not LangGraph
 
-**Status:** Accepted (2026-11-10). Implemented in 0.3.0.
+**Status:** Accepted (2026-11-10), implemented in 0.3.0.
 
 **Context.**
 - An agent run needs few states: plan, execute the tools, write, verify.

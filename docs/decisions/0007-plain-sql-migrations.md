@@ -1,12 +1,11 @@
 # 0007: Plain SQL migrations instead of Alembic
 
-**Status:** Accepted (2026-11-10). Implemented in Phase 4. This departs from
-the roadmap, which named Alembic.
+**Status:** Accepted (2026-11-10), implemented in 0.3.0.
 
 **Context.**
 - SCRAG has no ORM. Every query is explicit SQL through psycopg 3.
 - Alembic needs SQLAlchemy at runtime, a large dependency for a container
-  measured at 210 MB peak under a 512 MB limit.
+  with a limit of 512 MB.
 - The deployment plan requires that every migration ships with a downgrade.
 
 **Decision.**

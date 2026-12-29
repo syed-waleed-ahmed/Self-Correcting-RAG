@@ -1,9 +1,8 @@
 # 0008: Persistence design: one Postgres, anonymous sessions, no idle traffic
 
-**Status:** Accepted (2026-11-10). Implemented in Phase 4. Extended in 0.8.0
-(2026-12-28): search for identifiers, renewed leases, daily limits per client.
+**Status:** Accepted (2026-11-10), implemented in 0.3.0 and extended in 0.8.0.
 
-**Context.** Phase 4 adds:
+**Context.** The database holds:
 - anonymous sessions;
 - uploads with search over them;
 - conversation history;
@@ -84,7 +83,7 @@ alternative: use its transaction pooler URL on port 6543.
     the job and its document are marked `failed` instead of staying `processing`.
   - Delivery is at-least-once, so handlers are idempotent: ingestion replaces
     a document's chunks.
-- **Vector search is an exact scan per session, not HNSW as first planned.**
+- **Vector search is an exact scan per session, not an HNSW index.**
   - A session holds at most a few hundred chunks.
   - An HNSW index would post-filter by `session_id` and could silently return
     fewer than k results.
@@ -104,8 +103,8 @@ alternative: use its transaction pooler URL on port 6543.
     Japanese, Thai): there a term matches only a whole phrase between
     punctuation marks. Such questions rely on the dense ranking.
 - **The daily budget lives in Postgres.**
-  - The in-process budget reset on every free-tier restart, so "30 per day"
-    meant "30 per wake-up".
+  - A budget in process memory resets on every free-tier restart, so "30 per day"
+    would mean "30 per wake-up".
   - A conditional upsert enforces the limit atomically.
   - If the database is down, the budget falls back to the in-process one.
   - A run that is refunded after midnight UTC is credited to the day it was
