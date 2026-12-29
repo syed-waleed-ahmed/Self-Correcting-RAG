@@ -122,7 +122,9 @@ without touching orchestration logic.
     golden dataset;
   - `scrag eval --compare N` compares answers across a dense baseline, hybrid
     search, the self-correcting pipeline and the agent, paced to provider
-    limits.
+    limits;
+  - scripts for public data: harder questions (SQuAD 2.0, MultiHop-RAG), a test of
+    the evaluator (RAGTruth), and faults planted on purpose.
 - Formats: TXT, Markdown, HTML, CSV (separated by commas, semicolons, tabs or
   `|`), JSON, DOCX, and PDF with the `docs` extra, with size and page limits;
   uploads are content-sniffed and zip-bomb checked.
@@ -393,7 +395,7 @@ The API key also accepts the conventional `GROQ_API_KEY` / `OPENAI_API_KEY`.
 
 > Groq retired `llama-3.1-8b-instant` and `llama-3.3-70b-versatile` for free and
 > developer tiers on 2026-08-16. The defaults below were verified against Groq's
-> free tier on 2026-11-10. Provider model lists change often; if a model ID
+> free tier on 2026-12-29. Provider model lists change often; if a model ID
 > starts failing, check https://console.groq.com/docs/models.
 
 Highlights:
@@ -473,6 +475,11 @@ scripts/verify.py      single command for every CI quality gate
 scripts/smoke.py       smoke test for a running API (local or deployed)
 scripts/record_samples.py  record real runs for the demo's sample questions
 scripts/paired_bootstrap.py  confidence intervals for hybrid vs dense retrieval
+scripts/hard_questions.py  search and answers on SQuAD 2.0 and MultiHop-RAG
+scripts/judge_benchmark.py  does the evaluator find what people marked as wrong?
+scripts/fault_injection.py  does the pipeline notice planted faults?
+scripts/eval_data.py, eval_common.py, earlier_release.py
+                       shared by the three above: datasets, quota, release 0.7.7
 loadtests/             Locust profiles, an LLM stand-in and a results summarizer
 web/                   Next.js + Tailwind UI (static export): the workspace and an about page
 data/docs/             the sample documents that `scrag ingest` indexes

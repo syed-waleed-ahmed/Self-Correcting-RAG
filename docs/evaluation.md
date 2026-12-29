@@ -189,6 +189,11 @@ the evidence that each question needs known from the dataset:
 
 The datasets are downloaded by `scripts/eval_data.py` and are not part of this repository.
 
+Measuring answers takes several model calls per question. `scripts/hard_questions.py` counts them
+and stops at a limit per day, and a later run continues there. With `--provider cloudflare` it asks
+the same models on Cloudflare Workers AI, whose free allowance is separate from Groq's
+(`CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` in `.env`). One comparison never mixes the two.
+
 ### The first search is not better than before the redesign (2026-12-29)
 
 Release 0.7.7 is the last one that could not search again. Its own search over its own chunks
@@ -342,15 +347,15 @@ This is why the deployment image uses fastembed
 
 The CI `container` job runs the real deployment image on Linux under the free
 tier's limits (`--memory=512m --cpus=0.1`). It smoke-tests the image, sends 15
-retrieval requests, and reads the cgroup counters. First recorded run
-(2026-11-10, GitHub Actions run 42735463057):
+retrieval requests, and reads the cgroup counters. The first recorded run (GitHub
+Actions run 42735463057) and that of release 0.8.3 (run 52352155905):
 
-| Metric | Value |
-| --- | --- |
-| Peak memory | 210 MB of 512 MB |
-| Memory after load | 196 MB |
-| OOM killed | false |
-| Image size | 296 MB |
+| Metric | 2026-11-10 | 2026-12-28 (0.8.3) |
+| --- | --- | --- |
+| Peak memory | 210 MB of 512 MB | 226 MB of 512 MB |
+| Memory after load | 196 MB | 205 MB |
+| OOM killed | false | false |
+| Image size | 296 MB | 306 MB |
 
 ## Recorded demo answers
 

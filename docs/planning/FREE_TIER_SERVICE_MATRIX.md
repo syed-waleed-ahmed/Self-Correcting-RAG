@@ -15,6 +15,7 @@ tiers change without notice: re-verify before each deployment (see
 | Database + vectors | **Neon Free** (Postgres + pgvector), re-verified 2026-11-10; Supabase Free supported as an alternative | Use (ADR 0008). No file storage needed: only extracted text is kept |
 | LLM inference | Groq free tier | Use; the only free LLM usable for an EU-reachable public demo |
 | Second free LLM provider | Google Gemini API free tier | **Do not use** for the public demo (EU terms, below) |
+| LLM inference for the evaluation | Cloudflare Workers AI, next to Groq | Use for `scripts/hard_questions.py` with public datasets only; not part of the demo |
 | Local LLM | Ollama | Local development only |
 | Embeddings | fastembed (ONNX) running in-process | Use in deployment; torch is too large for Render Free |
 | Cache / queue | Postgres and in-process memory | Use; Redis not needed |
@@ -109,13 +110,27 @@ tiers change without notice: re-verify before each deployment (see
   plan. The published table, labelled "base limits for the Developer plan", gives
   the same numbers. On 2026-11-10 that table still said 30 RPM and 1K RPD. Limits
   apply per organization, per model.
-- **What that means for the demo:** an answer takes 3 LLM calls, or 5 after a
-  correction, so the 30 live runs a day need 90 to 150 requests. The main model
-  covers 100; after that, requests go to the fallback model set in `render.yaml`,
-  which has its own 100.
+- **What that means for the demo (0.8.0 and later):** an answer takes 2 calls to the
+  main model and 1 to the evaluator's. With a follow-up question, a second search and
+  a second draft it is up to 5 and 2. So the 30 live runs a day need 60 to 150 requests
+  to the main model and 30 to 60 to the evaluator's, each of which has 100. After that,
+  requests go to the fallback models set in `render.yaml`; the last of them,
+  `openai/gpt-oss-20b`, has its own 100.
 - **Card (V):** a payment method is needed only to upgrade to Developer.
 - **Sources:** https://console.groq.com/docs/deprecations,
   https://console.groq.com/docs/models, https://console.groq.com/docs/rate-limits
+
+### Cloudflare Workers AI (evaluation only, checked 2026-12-29)
+
+- **Allowance (V):** 10,000 neurons a day on the Workers Free plan, reset at 00:00 UTC.
+- **Over the limit (V):** requests fail (HTTP 429, code 3036). Only the Workers Paid
+  plan bills what goes beyond it.
+- **Measured (2026-12-29, a few requests):** about 50 neurons for a request to
+  `qwen3.8-27b` and 30 for one to `gpt-oss-120b`.
+- **Use:** the evaluation scripts, with public datasets. The demo and its visitors' text
+  stay on Groq (ADR 0004).
+- **Sources:** https://developers.cloudflare.com/workers-ai/platform/pricing/,
+  https://developers.cloudflare.com/workers-ai/platform/errors/
 
 ### Google Gemini API free tier (rejected for the public demo)
 

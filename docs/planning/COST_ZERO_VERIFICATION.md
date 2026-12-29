@@ -27,6 +27,7 @@ covers it (risk R5).
 | Neon Free | No (V): overages aren't billed; writes fail at the storage cap | Upgrading to Launch (pay-as-you-go) | Stay on Free; no card; the app caps stored documents (`SCRAG_PERSISTENCE_MAX_DOCUMENTS`) |
 | Supabase Free (alternative) | Not on the Free plan (U: the docs only say paid plans need a card) | Upgrading the plan or enabling compute add-ons | Never upgrade; never enable add-ons; spend cap stays on if prompted |
 | Groq | Not without a card (V) | Upgrading to Developer requires a payment method | Don't add a payment method |
+| Cloudflare Workers AI (evaluation scripts only, not the demo) | Not on Workers Free (V, 2026-12-29): over the daily allowance, requests fail | Upgrading to Workers Paid | Stay on Workers Free |
 | Upstash | **Yes, once a card is added** (V) | Adding a card converts the database to pay-as-you-go | Not used. If adopted later, never add a card |
 | GitHub Actions | Not for public repos (V) | A private repo beyond $12 of compute with a payment method | Keep the repo public; no payment method required |
 | Gemini API | Not used | Paid Services would be required for EU-facing use | Excluded from the design |
@@ -58,6 +59,7 @@ Run this before every deployment and on the first of every month:
 - [ ] Neon (or Supabase, if used instead): plan still "Free", no card or
   add-ons, storage well under the cap, compute hours under 100 per month.
 - [ ] Vercel: plan still "Hobby"; usage within limits.
+- [ ] Cloudflare: plan still "Workers Free".
 - [ ] GitHub: repo still public; Actions usage shows no billable minutes.
 - [ ] Billing pages of every service show EUR 0 / $0 for the period. Record the
   date and the result below.

@@ -4,6 +4,11 @@ How the API behaves under load, measured with [Locust](https://locust.io)
 (`loadtests/`). Every number here comes from a recorded run; the raw CSVs of
 the CI runs are kept as workflow artifacts.
 
+The numbers are from 10 and 11 November 2026, before the redesign of 0.8.0. An
+ordinary answer still makes three LLM calls; one that searches again or needs a
+second draft makes more, and that is not measured here. The workflow last ran, without
+an error, for 0.8.1 on 2026-12-28.
+
 ## Method
 
 - **No real LLM.** The server's `SCRAG_LLM_BASE_URL` points at
