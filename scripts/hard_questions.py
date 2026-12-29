@@ -41,7 +41,6 @@ from statistics import fmean
 from typing import Any
 
 import earlier_release
-from earlier_release import EarlierRelease
 from eval_common import (
     REPORTS,
     RUNS,
@@ -279,7 +278,7 @@ def retrieval_report(
     container: Container,
     questions: list[Question],
     top_k: int,
-    earlier: EarlierRelease | None = None,
+    earlier: earlier_release.EarlierRelease | None = None,
 ) -> dict[str, Any]:
     """Evidence recall of the first search. Without a model, so on as many as you like.
     With SCRAG_RERANK_MODEL set, hybrid retrieval is measured with and without it."""
@@ -402,7 +401,7 @@ def main() -> int:
     models = {settings.generator_model, settings.guardrail_model, settings.evaluator_model}
     earlier = None
     if args.earlier is not None:
-        earlier = EarlierRelease(
+        earlier = earlier_release.EarlierRelease(
             earlier_release.load(args.earlier),
             args.state / f"index-{args.dataset}-{EARLIER}",
             settings,
