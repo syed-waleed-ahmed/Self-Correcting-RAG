@@ -17,9 +17,10 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any
 
-from eval_common import open_container
+from eval_common import adapted, open_container
 
 from scrag import errors
+from scrag.config import Settings
 from scrag.evaluation_compare import Answered
 from scrag.evaluation_runs import PacedClient, ReplyStore
 from scrag.usage import current_ledger
@@ -100,12 +101,13 @@ class _Recording:
 
 
 class EarlierRelease:
-    def __init__(self, package: ModuleType, index_dir: Path, api_key: str | None) -> None:
+    def __init__(self, package: ModuleType, index_dir: Path, today: Settings) -> None:
         self.package: Any = package
-        # Its defaults and not the .env file, which is for today's version.
+        # Its own defaults, and from today's settings only where the models are asked.
         self.settings = self.package.Settings(
             _env_file=None,
-            llm_api_key=api_key,
+            llm_api_key=today.llm_api_key,
+            llm_base_url=today.llm_base_url,
             llm_max_retries=0,
             index_dir=index_dir,
         )
@@ -124,11 +126,14 @@ class EarlierRelease:
         client: Any = None,
     ) -> None:
         """``paced`` is today's client: its limits and its count of requests hold for both."""
-        client = client or self.package.llm.client.OpenAICompatibleClient(
-            api_key=self.settings.llm_api_key,
-            base_url=self.settings.llm_base_url,
-            timeout=self.settings.llm_timeout,
-            max_retries=0,
+        client = client or adapted(
+            self.package.llm.client.OpenAICompatibleClient(
+                api_key=self.settings.llm_api_key,
+                base_url=self.settings.llm_base_url,
+                timeout=self.settings.llm_timeout,
+                max_retries=0,
+            ),
+            self.settings.llm_base_url,
         )
         own = PacedClient(
             _Provider(self.package, client),

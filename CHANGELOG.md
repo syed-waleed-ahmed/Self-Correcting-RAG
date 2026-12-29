@@ -11,6 +11,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `scripts/hard_questions.py --earlier DIR` compares today's pipeline with release 0.7.7 as it was,
   with its own chunks, prompts and models: the version that could not search again or check single
   claims. Its source is pinned by a fingerprint.
+- `scripts/hard_questions.py --provider cloudflare` asks the same models on Cloudflare Workers AI,
+  whose free allowance is separate from Groq's.
 
 ## [0.8.3] - 2026-12-28
 

@@ -10,11 +10,14 @@ import sys
 import tarfile
 from functools import partial
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
+from scrag.config import Settings
 from scrag.evaluation_compare import answer_with
 from scrag.evaluation_runs import NO_LIMITS, EvaluationStopped, PacedClient, asking_through
+from scrag.llm.client import OpenAICompatibleClient
 from scrag.models import Chunk, RetrievedChunk
 
 from .conftest import ABSTAINS, FakeChatClient, make_container, ratings, verdict
@@ -23,6 +26,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 
 import earlier_release  # noqa: E402
+import eval_common  # noqa: E402
 import eval_data  # noqa: E402
 import fault_injection as faults  # noqa: E402
 import hard_questions as hard  # noqa: E402
@@ -322,7 +326,8 @@ def release(tmp_path_factory):
 def earlier(release, tmp_path, fake_embedder, monkeypatch):
     """Answers with the replies it is given: ``earlier(*replies)`` is the release's provider."""
     monkeypatch.setattr(release.container, "create_embedder", lambda settings: fake_embedder)
-    found = earlier_release.EarlierRelease(release, tmp_path / "index", "key")
+    today = Settings(_env_file=None, llm_api_key="key")
+    found = earlier_release.EarlierRelease(release, tmp_path / "index", today)
     found.settings.embedding_dim = fake_embedder.dim
     paced = PacedClient(FakeChatClient(), NO_LIMITS)
 
@@ -383,6 +388,49 @@ def test_only_the_unchanged_source_counts_as_the_earlier_release(tmp_path):
     (tmp_path / "src" / "scrag" / "__init__.py").write_text("__version__ = '0.7.7'")
     with pytest.raises(SystemExit, match="not the unchanged source"):
         earlier_release.load(tmp_path)
+
+
+# --- another provider ----------------------------------------------------------------------
+def test_cloudflare_is_asked_for_the_same_models_under_its_names(monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)  # without a .env file
+    monkeypatch.delenv("CLOUDFLARE_API_TOKEN", raising=False)
+    assert eval_common.provider_settings(None) == {}
+    with pytest.raises(SystemExit, match="CLOUDFLARE_API_TOKEN"):
+        eval_common.provider_settings("cloudflare")
+    (tmp_path / ".env").write_text("CLOUDFLARE_ACCOUNT_ID=abc\nCLOUDFLARE_API_TOKEN=secret\n")
+    where = eval_common.provider_settings("cloudflare")
+
+    asked = []
+
+    def create(**request):
+        asked.append(request)
+        message = SimpleNamespace(content={"scores": [1]} if "response_format" in request else "Hi")
+        choice = SimpleNamespace(message=message, finish_reason="stop")
+        return SimpleNamespace(choices=[choice], usage=None)
+
+    def client():
+        found = OpenAICompatibleClient(
+            api_key=where["llm_api_key"],
+            base_url=where["llm_base_url"],
+            reasoning_effort={"openai/gpt-oss-120b": "low"},
+        )
+        found._client.chat.completions.create = create
+        return found
+
+    cloudflare = eval_common.adapted(client(), where["llm_base_url"])
+    ask = {"system": "s", "user": "u"}
+    assert cloudflare.complete(model="qwen/qwen3.8-27b", json_mode=True, **ask) == '{"scores": [1]}'
+    assert cloudflare.complete(model="openai/gpt-oss-120b", max_tokens=9, **ask) == "Hi"
+    assert [request["model"] for request in asked] == [
+        "@cf/qwen/qwen3.8-27b",
+        "@cf/openai/gpt-oss-120b",
+    ]
+    assert [request["max_tokens"] for request in asked] == [4096, 9]
+    assert asked[0]["extra_body"] == {"chat_template_kwargs": {"enable_thinking": False}}
+    assert asked[1]["extra_body"] == {"reasoning_effort": "low"}
+    # Every other provider gets the request as it is.
+    eval_common.adapted(client(), "https://api.groq.com/openai/v1").complete(model="m", **ask)
+    assert asked[2]["model"] == "m" and "max_tokens" not in asked[2]
 
 
 # --- planted faults ------------------------------------------------------------------------

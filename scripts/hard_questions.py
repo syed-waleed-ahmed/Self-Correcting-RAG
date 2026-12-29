@@ -51,6 +51,7 @@ from eval_common import (
     guarded,
     open_client,
     open_container,
+    provider_settings,
     run_settings,
     share,
     text,
@@ -379,6 +380,13 @@ def main() -> int:
     parser.add_argument(
         "--retrieval-only", action="store_true", help="no model calls: evidence recall only"
     )
+    parser.add_argument(
+        "--provider",
+        choices=["cloudflare"],
+        help="ask the same models there, with CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN from "
+        "the environment or .env (default: the configured provider). Give it a --state and a "
+        "--checkpoint of its own: replies of two providers must not mix",
+    )
     add_run_options(parser)
     args = parser.parse_args()
     configs = args.configs.split(",")
@@ -387,7 +395,9 @@ def main() -> int:
     if EARLIER in configs and args.earlier is None:
         parser.error(f"the configuration {EARLIER} needs --earlier")
 
-    settings = run_settings(index_dir=args.state / f"index-{args.dataset}")
+    settings = run_settings(
+        index_dir=args.state / f"index-{args.dataset}", **provider_settings(args.provider)
+    )
     questions = QUESTION_SETS[args.dataset](args.data, args.questions, args.seed)
     models = {settings.generator_model, settings.guardrail_model, settings.evaluator_model}
     earlier = None
@@ -395,7 +405,7 @@ def main() -> int:
         earlier = EarlierRelease(
             earlier_release.load(args.earlier),
             args.state / f"index-{args.dataset}-{EARLIER}",
-            settings.llm_api_key,
+            settings,
         )
         models |= earlier.models
     client = open_client(args, settings, models, args.dataset)
@@ -404,6 +414,8 @@ def main() -> int:
         replies = args.state / f"replies-{args.dataset}-{EARLIER}.jsonl"
         earlier.open(questions.documents, client, replies)
     about = {"dataset": DATASETS[args.dataset].about(), "seed": args.seed}
+    if args.provider:
+        about["provider"] = args.provider
     if args.retrieval_only:
         report = {
             **about,
