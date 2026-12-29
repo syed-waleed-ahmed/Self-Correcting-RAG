@@ -1,14 +1,13 @@
 # 0015: A run ends with its time limit or with its reader
 
-**Status:** Accepted (2026-12-28). Implemented in 0.8.0. Replaces the last consequence of
-[0009](0009-sse-stage-streaming.md).
+**Status:** Accepted (2026-12-28), implemented in 0.8.0.
 
 **Context.**
-- A `/query` had no time limit as a whole: each of up to seven calls had its own timeout,
-  retries and fallback models.
-- When a visitor closed the page, the run went on and used up quota for nobody (ADR 0009).
-- Every open stream held one of the server's 40 pool threads, so waiting visitors could
-  keep `/health` from being answered.
+- A timeout for each LLM call doesn't limit a run: it makes up to seven calls, each with its
+  own retries and fallback models.
+- A run that goes on after its visitor has closed the page uses up quota for nobody.
+- A stream that holds one of the server's 40 pool threads while it waits can keep `/health`
+  from being answered.
 
 **Decision.**
 - Each run has a `RunControl` with a deadline (`SCRAG_QUERY_TIMEOUT_S`, 60 s;
@@ -16,7 +15,7 @@
   and gives a call no more than the time that is left.
 - Closing a stream cancels its run. It stops before the next LLM call; one that is already
   on its way can't be taken back.
-- Retries are our own: the provider SDK could wait for minutes without knowing the deadline.
+- Retries are our own: the provider SDK can wait for minutes without knowing the deadline.
 - Streams are served by the event loop and hold no pool thread.
 
 **Consequences.**

@@ -17,9 +17,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Changed
 
 - `.env.example` has one structure with headings; no setting was removed.
-- The documentation describes the present state again: the names in the web UI (deployment guide),
-  the model calls per answer and the free limits, the risk register and threat model for 0.8.3, the
-  memory of the 0.8.3 image, and the evaluation scripts in the README.
+- The documentation describes SCRAG as it is, in one flow, instead of what each part was before:
+  the README's features are grouped by subject, the evaluation and load-testing pages give the
+  result and the reason for each choice, and the decision records and the risk register name no
+  project phases. Earlier states stay in this changelog and where a comparison needs them.
+- Corrected there: the names in the web UI (deployment guide), the model calls per answer and the
+  free limits, the number of queries in a second search (threat model), and the memory of the image.
 
 ## [0.8.3] - 2026-12-28
 

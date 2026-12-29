@@ -100,85 +100,9 @@ without touching orchestration logic.
 
 ## Features
 
-- Multi-agent pipeline: retriever, guardrail, generator, evaluator.
-- Hybrid retrieval: BM25 + dense vectors fused with Reciprocal Rank Fusion.
-  On a 60-question golden set at k=5 it finds as much as dense search alone
-  (recall 0.992, a relevant document for every question). On harder public
-  questions it finds clearly more of the evidence: 0.946 against 0.876 on SQuAD
-  2.0, and 0.399 against 0.287 on MultiHop-RAG, where most questions need several
-  passages. See [docs/evaluation.md](docs/evaluation.md).
-- An evaluator that is tested itself: on answers in which people marked what is
-  wrong (RAGTruth), it found 11 of 12 wrong ones, the previous version 4. That is
-  a first part of the benchmark; the free quota needs several days for all of it.
-- Chunks that the embedding model can read completely. It ignores what goes beyond
-  256 tokens, so chunks of 1,000 characters silently lost 27% of a German test text and
-  66% of an Urdu one. Such chunks are now shorter.
+**Answers that check themselves**
 
-  Keyword search works in every script. Text without spaces between words (Chinese,
-  Japanese, Thai) is matched by pairs of characters; in uploaded documents, where
-  Postgres does this search, only by a whole phrase between punctuation marks.
-- Evaluation harness:
-  - `scrag eval` reports recall@k, hit rate, MRR and nDCG on a 60-question
-    golden dataset;
-  - `scrag eval --compare N` compares answers across a dense baseline, hybrid
-    search, the self-correcting pipeline and the agent, paced to provider
-    limits;
-  - scripts for public data: harder questions (SQuAD 2.0, MultiHop-RAG), a test of
-    the evaluator (RAGTruth), and faults planted on purpose.
-- Formats: TXT, Markdown, HTML, CSV (separated by commas, semicolons, tabs or
-  `|`), JSON, DOCX, and PDF with the `docs` extra, with size and page limits;
-  uploads are content-sniffed and zip-bomb checked.
-- Bounded agent workflow (`POST /agent/run`, `scrag agent`):
-  - a planner chooses tools from a typed, permissioned registry: document
-    search, a safe calculator, read-only SQL over a catalog of the corpus, an
-    optional SSRF-safe web fetch (allow-listed hosts only), and an
-    approval-gated re-index;
-  - tools run in parallel with timeouts and audit records;
-  - a writer answers from delimited, untrusted evidence with citations;
-  - the evaluator verifies the answer and can trigger one correction;
-  - hard limits on steps, LLM calls and time, with token usage reported per run.
-
-  ![An agent run in the web UI: the answer cites two results, and the Checks tab
-  lists two supported claims, the two SQL queries of the plan, the steps with
-  their times, and 1,730 tokens](docs/images/agent-run.jpg)
-
-  *A real run on 2026-12-28 with the demo's models. Asked which sample document has
-  the most passages and how many there are in total, the agent planned two
-  read-only SQL queries, ran them in parallel and cited both results: 3 LLM calls,
-  1,730 tokens.*
-- Sessions, uploads and history (optional Postgres + pgvector, ADR 0008):
-  - anonymous sessions with hashed tokens and a fixed TTL; deleting a session
-    (or its expiry) deletes everything in it;
-  - document uploads ingested by a durable job queue (`SKIP LOCKED` leases,
-    retries, resume after a restart);
-  - search over your uploads, the sample corpus, or both (`scope`), with
-    pgvector + Postgres full text fused by RRF;
-  - conversation history and a daily demo budget that survive restarts;
-  - tenant isolation tested end to end; the API still answers sample questions
-    while the database is down.
-- Observability:
-  - Prometheus `/metrics` covers request and stage latency, LLM calls and
-    tokens per model, and agent, tool, cache and job outcomes;
-  - every answer reports its real token usage and per-stage timings;
-  - optional OpenTelemetry tracing (console or OTLP) is off by default.
-- Public demo mode: per-client rate limits and a flood guard, each visitor's
-  daily share of a global budget of live LLM queries, recorded sample answers
-  (labelled as cached), a retrieval-only `/search` endpoint, and a Next.js web
-  UI (`web/`).
-- Load tests (`loadtests/`, Locust with an LLM stand-in) with recorded results,
-  run in CI against the real image at the free plan's CPU and memory
-  ([docs/load-testing.md](docs/load-testing.md)).
-- Web UI (`web/`, static export): a workspace with three panels.
-  - **Conversations and documents:** search, rename, and delete with undo; private
-    uploads by drag and drop, each with its own status; "Delete all my data".
-  - **Questions and answers:** one input for a checked answer, a search without a
-    language model, or an agent run, over the sample documents, your uploads or
-    both. The steps appear as they happen, and Stop ends a run before its next LLM
-    call. Unsupported claims are marked in the text, and a question that the
-    documents don't cover gets that as its answer.
-  - **Sources and checks:** each cited passage, highlighted in its whole document;
-    every claim with its passages, the searches, a comparison of the drafts, the
-    time and the tokens.
+- Four small agents: retriever, guardrail, generator and evaluator.
 - Self-correction with new evidence: a second search when the passages or the
   answer lack something, and a bounded generate/evaluate loop that feeds the
   evaluator's critique back to the generator. It never returns a worse answer than
@@ -188,27 +112,111 @@ without touching orchestration logic.
   outage of the evaluator is reported as `unavailable`, never as a fabricated low
   score, and a question that the documents don't cover as `abstained`
   ([ADR 0014](docs/decisions/0014-claim-level-evaluation.md)).
+- An evaluator that is tested itself: on answers in which people marked what is
+  wrong (RAGTruth), it found 11 of 12 wrong ones and doubted 2 of 11 good ones. That
+  is a first part of the benchmark; the free quota needs several days for all of it.
 - Follow-up questions ("And for students?") are understood from the conversation.
-- Pluggable vector store: dependency-free NumPy backend by default (exact cosine,
-  `argpartition` top-k), optional FAISS backend for large corpora.
 - Provider-agnostic LLM: any OpenAI-compatible endpoint (Groq by default, or
   OpenAI / vLLM / Ollama) via config, with JSON schemas where the provider can
   enforce them, retries, fallback models, and one time limit for the whole run.
-- Ingestion: overlapping chunks that are contiguous pieces of the document, end at
-  sentences or table rows, and fit into what the embedding model reads (most
-  splitters count characters only, and the model silently ignores the rest of a
-  German, Urdu or tabular chunk); batched embedding;
-  incremental upserts (`reset=false` skips unchanged documents and replaces
-  changed ones); atomic index publication that concurrent queries and other
-  worker processes pick up safely.
-- REST API (FastAPI) and CLI (Typer) over the same core.
-- Typed configuration (pydantic-settings), structured logging (optional JSON)
-  with per-request IDs, robust output parsing (decimals, percentages,
-  fractions), and a sanitized error contract that never leaks internals.
+
+**Search and documents**
+
+- Hybrid retrieval: BM25 + dense vectors fused with Reciprocal Rank Fusion.
+  On a 60-question golden set at k=5 it finds as much as dense search alone
+  (recall 0.992, a relevant document for every question). On harder public
+  questions it finds clearly more of the evidence: 0.946 against 0.876 on SQuAD
+  2.0, and 0.399 against 0.287 on MultiHop-RAG, where most questions need several
+  passages. See [docs/evaluation.md](docs/evaluation.md).
+- Keyword search works in every script. Text without spaces between words (Chinese,
+  Japanese, Thai) is matched by pairs of characters; in uploaded documents, where
+  Postgres does this search, only by a whole phrase between punctuation marks.
+- Formats: TXT, Markdown, HTML, CSV (separated by commas, semicolons, tabs or
+  `|`), JSON, DOCX, and PDF with the `docs` extra, with size and page limits;
+  uploads are content-sniffed and zip-bomb checked.
+- Overlapping chunks that are contiguous pieces of the document, end at sentences or
+  table rows, and fit into what the embedding model reads. It ignores what goes beyond
+  256 tokens: of chunks that are cut by characters only, it would never read 27% of a
+  German test text and 66% of an Urdu one.
+- Batched embedding, incremental upserts (`reset=false` skips unchanged documents and
+  replaces changed ones), and atomic index publication that concurrent queries and
+  other worker processes pick up safely.
+- Pluggable vector store: dependency-free NumPy backend by default (exact cosine,
+  `argpartition` top-k), optional FAISS backend for large corpora.
+
+**Agent with tools** (`POST /agent/run`, `scrag agent`)
+
+- A planner chooses tools from a typed, permissioned registry: document search, a
+  safe calculator, read-only SQL over a catalog of the corpus, an optional SSRF-safe
+  web fetch (allow-listed hosts only), and an approval-gated re-index.
+- Tools run in parallel with timeouts and audit records.
+- A writer answers from delimited, untrusted evidence with citations; the evaluator
+  verifies the answer and can trigger one correction.
+- Hard limits on steps, LLM calls and time, with token usage reported per run.
+
+![An agent run in the web UI: the answer cites two results, and the Checks tab
+lists two supported claims, the two SQL queries of the plan, the steps with
+their times, and 1,730 tokens](docs/images/agent-run.jpg)
+
+*A real run on 2026-12-28 with the demo's models. Asked which sample document has
+the most passages and how many there are in total, the agent planned two
+read-only SQL queries, ran them in parallel and cited both results: 3 LLM calls,
+1,730 tokens.*
+
+**Web UI** (`web/`, static export): a workspace with three panels
+
+- **Conversations and documents:** search, rename, and delete with undo; private
+  uploads by drag and drop, each with its own status; "Delete all my data".
+- **Questions and answers:** one input for a checked answer, a search without a
+  language model, or an agent run, over the sample documents, your uploads or
+  both. The steps appear as they happen, and Stop ends a run before its next LLM
+  call. Unsupported claims are marked in the text, and a question that the
+  documents don't cover gets that as its answer.
+- **Sources and checks:** each cited passage, highlighted in its whole document;
+  every claim with its passages, the searches, a comparison of the drafts, the
+  time and the tokens.
+
+**Sessions, uploads and history** (optional Postgres + pgvector,
+[ADR 0008](docs/decisions/0008-postgres-persistence-design.md))
+
+- Anonymous sessions with hashed tokens and a fixed TTL; deleting a session (or its
+  expiry) deletes everything in it.
+- Document uploads ingested by a durable job queue (`SKIP LOCKED` leases, retries,
+  resume after a restart).
+- Search over your uploads, the sample corpus, or both (`scope`), with pgvector +
+  Postgres full text fused by RRF.
+- Conversation history and a daily demo budget that survive restarts.
+- Tenant isolation tested end to end; the API still answers sample questions while
+  the database is down.
+
+**Running it**
+
+- REST API (FastAPI) and CLI (Typer) over the same core, with a Dockerfile and
+  docker-compose.
+- Public demo mode: per-client rate limits and a flood guard, each visitor's
+  daily share of a global budget of live LLM queries, recorded sample answers
+  (labelled as cached), and a retrieval-only `/search` endpoint.
+- Observability: Prometheus `/metrics` covers request and stage latency, LLM calls and
+  tokens per model, and agent, tool, cache and job outcomes; every answer reports its
+  real token usage and per-stage timings; optional OpenTelemetry tracing (console or
+  OTLP) is off by default.
+- Typed configuration (pydantic-settings), structured logging (optional JSON) with
+  per-request IDs, robust output parsing (decimals, percentages, fractions), and a
+  sanitized error contract that never leaks internals.
+
+**Measured and tested**
+
+- `scrag eval` reports recall@k, hit rate, MRR and nDCG on a 60-question golden
+  dataset; `scrag eval --compare N` compares answers across a dense baseline, hybrid
+  search, the self-correcting pipeline and the agent, paced to provider limits.
+- Scripts for public data: harder questions (SQuAD 2.0, MultiHop-RAG), the test of
+  the evaluator (RAGTruth), and faults planted on purpose.
+- Load tests (`loadtests/`, Locust with an LLM stand-in) with recorded results,
+  run in CI against the real image at the free plan's CPU and memory
+  ([docs/load-testing.md](docs/load-testing.md)).
 - Tests run with fakes (no network, no torch), in CI across Python 3.10-3.12,
   plus a job against a real Postgres with pgvector, and lint, format and type
   checks.
-- Dockerfile and docker-compose included.
 
 ## Install
 
@@ -312,8 +320,8 @@ docker compose up --build                      # API on http://localhost:8000
 Auth is enforced only when `SCRAG_API_AUTH_TOKEN` (or JWT admins) is set (see
 [Security](#security)). "yes" means that the route needs the operator's
 credential unless demo mode opens it to visitors; "operator", that the demo needs
-it too. All routes are served under `/api/v1`; the original unversioned paths
-still work for the routes that predate it.
+it too. All routes are served under `/api/v1`; those in this first table also work
+without the prefix.
 
 | Method | Path      | Auth | Description                                       |
 | ------ | --------- | :--: | ------------------------------------------------- |
@@ -393,10 +401,9 @@ The API key also accepts the conventional `GROQ_API_KEY` / `OPENAI_API_KEY`.
 [`.env.example`](.env.example) holds the common settings;
 [`src/scrag/config.py`](src/scrag/config.py) has the full list.
 
-> Groq retired `llama-3.1-8b-instant` and `llama-3.3-70b-versatile` for free and
-> developer tiers on 2026-08-16. The defaults below were verified against Groq's
-> free tier on 2026-12-29. Provider model lists change often; if a model ID
-> starts failing, check https://console.groq.com/docs/models.
+> The default models were verified on Groq's free tier on 2026-12-29. Providers
+> change their model lists often; if a model ID starts failing, check
+> https://console.groq.com/docs/models.
 
 Highlights:
 

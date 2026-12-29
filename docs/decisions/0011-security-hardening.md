@@ -1,23 +1,23 @@
 # 0011: Security hardening: narrow read-only tools, layered quotas, measured limits
 
-**Status:** Accepted (2026-11-10). Implemented in Phase 7. The analysis behind
-it is the [threat model](../threat-model.md).
+**Status:** Accepted (2026-11-10), implemented in 0.4.0. The analysis behind it is
+the [threat model](../threat-model.md).
 
 **Context.**
 - The demo is public and anonymous, runs on free tiers (0.1 CPU, 512 MB, a
   daily LLM quota), and its agent is steered by visitors: whatever the planner
   sends a tool is effectively visitor input.
-- The roadmap asked for an HTTP tool and a SQL tool. Both are classic ways for
-  an LLM agent to become a proxy into the network or the database.
-- A review found concrete gaps:
-  - deeply nested JSON and oversized CSV fields crashed extraction (500s);
-  - nothing checked that an upload's bytes matched its extension;
-  - a DOCX was inflated without bounds;
-  - `round(5, -10**9)` made the calculator compute 10**(10**9) in a thread
-    its timeout can't stop;
-  - request bodies outside uploads were unbounded;
-  - `repr(settings)` printed the provider key;
-  - one visitor could spend the whole day's LLM budget.
+- An HTTP tool and a SQL tool are useful to an agent. Both are also classic ways for
+  it to become a proxy into the network or the database.
+- A review showed what goes wrong without explicit limits:
+  - deeply nested JSON and oversized CSV fields crash extraction (500s);
+  - an upload's bytes may not match its extension;
+  - a DOCX can inflate without bounds;
+  - `round(5, -10**9)` makes a calculator compute 10**(10**9) in a thread that its
+    timeout can't stop;
+  - a request body can be of any size;
+  - `repr(settings)` prints the provider key;
+  - one visitor can spend the whole day's LLM budget.
 
 **Decision.**
 - **Tools are narrow and read-only by construction, not by prompt.**
@@ -34,8 +34,8 @@ it is the [threat model](../threat-model.md).
       for the host name;
     - re-checks every redirect;
     - reads only uncompressed text, within size and time caps.
-  - The planner never sees tool output or retrieved text (unchanged), so
-    neither can choose the next tool.
+  - The planner never sees tool output or retrieved text, so neither can choose
+    the next tool.
 - **Uploads are sniffed and bounded before any parser runs:**
   - magic bytes must match the extension;
   - a DOCX's ZIP directory is checked before inflating (total size, part
@@ -45,11 +45,11 @@ it is the [threat model](../threat-model.md).
 - **Quotas are layered, each for a different resource:**
   - a flood guard per client on all requests, before routing (CPU and the
     database, on endpoints that have no limit of their own);
-  - the existing per-client token bucket on expensive endpoints (the
+  - a per-client token bucket on expensive endpoints (the
     provider's requests per minute);
-  - a new per-client daily share of live runs (fairness between visitors);
+  - a per-client daily share of live runs (fairness between visitors);
   - the global daily budget (the provider's daily quota);
-  - a global cap on live sessions next to the existing document caps
+  - a global cap on live sessions next to the document caps
     (database storage);
   - a body-size cap on every request (memory).
 - **Defaults are hardened:**
@@ -66,7 +66,7 @@ it is the [threat model](../threat-model.md).
     baseline.
   - Where the endpoint already had a rate limit, it made no measurable
     difference.
-- **Everything stays in process (ADR 0005).** No Redis, no WAF account.
+- **No extra service (ADR 0005).** No Redis, no WAF account.
 
 **Consequences.**
 - Every control has a test, and the threat model names its residual risks.

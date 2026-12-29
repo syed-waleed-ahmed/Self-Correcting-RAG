@@ -9,13 +9,16 @@
 - Results keep their true cosine `score` and add `fusion_score` and
   `keyword_score`.
 
-**Evidence.** On the 40-question golden set at k = 5:
-- MRR rose from 0.915 to 0.961.
-- Recall rose from 0.950 to 0.988.
-- Lexical-question MRR rose from 0.838 to 0.914.
-- Latency was unchanged (about 4 ms).
+**Evidence (2026-12-28).**
+- On harder public questions hybrid is clearly better: it finds 0.946 of the
+  evidence instead of 0.876 (SQuAD 2.0) and 0.399 instead of 0.287
+  (MultiHop-RAG).
+- On the 60-question golden set at k = 5 the two can't be told apart: both have a
+  recall of 0.992, and hybrid's lead in MRR (0.969 against 0.950) is two
+  questions.
+- It costs no noticeable time: a search takes a few milliseconds in both modes.
 
-See `docs/evaluation.md`.
+See [docs/evaluation.md](../evaluation.md).
 
 **Consequences.**
 - BM25 is in-process and rebuilt when the store's revision changes. That is
@@ -23,12 +26,6 @@ See `docs/evaluation.md`.
 - The tokenizer recognises words in every script. Text without spaces between
   words (Chinese, Japanese, Thai) is indexed in pairs of neighbouring
   characters, which needs no dictionary. The stop words are English only.
-- With pgvector (Phase 4), the keyword side moves to Postgres full-text search.
+- Uploads live in Postgres, where full-text search takes the place of BM25
+  ([ADR 0008](0008-postgres-persistence-design.md)).
 - Dense-only mode remains available.
-
-**Note (2026-12-28).** With the chunker that respects the embedding model's
-token limit, dense search caught up: on 60 questions at k = 5 both modes have a
-recall of 0.992, and hybrid's lead in MRR (0.969 against 0.950) is two
-questions. On harder public questions hybrid is clearly better: it finds 0.946 of
-the evidence instead of 0.876 (SQuAD 2.0) and 0.399 instead of 0.287
-(MultiHop-RAG). It stays the default.

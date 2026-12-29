@@ -1,6 +1,6 @@
 # 0010: Observability: Prometheus metrics, optional OpenTelemetry, real cost per answer
 
-**Status:** Accepted (2026-11-10). Implemented in Phase 6.
+**Status:** Accepted (2026-11-10), implemented in 0.4.0.
 
 **Context.**
 - The system makes several LLM calls per answer, on a free tier whose limits

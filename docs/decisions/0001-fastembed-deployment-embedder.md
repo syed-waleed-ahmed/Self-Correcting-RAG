@@ -3,7 +3,7 @@
 **Status:** Accepted (2026-11-10).
 
 **Context.** The free API host (Render Free) has 512 MB of RAM and 0.1 CPU.
-The original embedder loads PyTorch through sentence-transformers.
+sentence-transformers, the usual way to run the embedding model, loads PyTorch.
 
 **Evidence (2026-11-10).** Same model (`all-MiniLM-L6-v2`), measured in fresh
 processes:

@@ -82,43 +82,27 @@ per-question reports it reads are committed in `data/eval/reports/`.
 | nDCG@5 | +0.012 | -0.004 to +0.035 | 2 better, 1 worse |
 
 **On this set the two modes can't be told apart.** Both find a relevant
-document for every question. Hybrid puts it first a little more often, on two
-questions. The set is too small and too clean to show more; on [harder
+document for every question, and at k = 5 both miss one of the two documents of
+q10. Hybrid puts a relevant one first a little more often, on two questions. The
+set is too small and too clean to show more; on [harder
 questions](#harder-question-sets-search-only-2026-12-28) hybrid is clearly
 better, and it is the default `SCRAG_RETRIEVAL_MODE`.
 
-### What the new chunker changed
+### Why chunks have a token limit
 
-Until 2026-12-28, chunks were cut by characters only. They could start in the
-middle of a word, join a heading to the text before it, and be longer than the
-256 tokens that the embedding model reads.
+The embedding model reads 256 tokens and ignores the rest of a longer chunk. How many
+tokens 1,000 characters are depends on the text. This is the share of the characters that
+the model would never read, measured on one text each (2026-12-28):
 
-| k | Mode | Recall@k before | now | MRR before | now | nDCG@k before | now |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| 3 | dense | 0.950 | 0.983 | 0.939 | 0.950 | 0.932 | 0.950 |
-| 3 | hybrid | 0.950 | 0.975 | 0.958 | 0.969 | 0.946 | 0.958 |
-| 5 | dense | 0.967 | 0.992 | 0.943 | 0.950 | 0.939 | 0.954 |
-| 5 | hybrid | 0.992 | 0.992 | 0.966 | 0.969 | 0.965 | 0.967 |
+| Text | Chunks of 1,000 characters | At most 256 tokens as well |
+| --- | --- | --- |
+| This project's README | 8% | 0% |
+| German prose | 27% | 0% |
+| A table with order numbers | 46% | 0% |
+| Urdu prose | 66% | 0% |
 
-- The gain is mostly two questions, q35 ("What relevance threshold does the
-  guardrail use by default?") and q36 ("Which language model does SCRAG use by
-  default?"). Both modes missed them at k = 3; both now find them at rank 3.
-- Four sample documents (architecture, API, chunking, `doc3.txt`) were rewritten
-  at the same time, because they described the old behaviour. Part of the change can
-  come from that.
-- It isn't better everywhere: at k = 5, hybrid now misses one of the two
-  documents of q10, and ranks the document of q26 second instead of first.
-- The sample documents are English prose, which stayed below the token limit
-  before, so this comparison doesn't show what the limit does for other text.
-  Measured on one text each, as the share of characters in a chunk that the
-  model never read:
-
-  | Text | Old chunker | Now |
-  | --- | --- | --- |
-  | This project's README | 8% | 0% |
-  | German prose | 27% | 0% |
-  | A table with order numbers | 46% | 0% |
-  | Urdu prose | 66% | 0% |
+The golden set can't show what this is worth: its documents are English prose, of which
+1,000 characters stay below the limit.
 
 To regenerate the reports (the embedding backend changes latency but not the
 vectors, see [Embedding backends](#embedding-backends)):
@@ -137,30 +121,32 @@ licence) has answers of language models to questions over given passages, in whi
 marked every part that the passages don't support.
 
 `scripts/judge_benchmark.py` shows the same answers to two judges that ask the same model:
-- **old:** the evaluator of 0.7.7, one score from 0 to 1, and a problem below 0.7;
-- **new:** the evaluator of 0.8.0, claim by claim, and a problem if any claim is unsupported.
+- **claim by claim:** SCRAG's evaluator; a problem if any claim is unsupported (`new` in the
+  reports);
+- **one score:** a single score from 0 to 1 for the whole answer, and a problem below 0.7, as
+  the evaluator of release 0.7.7 did it (`old`).
 
 | Model | Judge | Wrong answers found | False alarms | Precision | Recall | F1 | Tokens per answer |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `gpt-oss-120b` (the default) | old | 4 of 12 | 2 of 11 | 0.67 | 0.33 | 0.44 | 705 |
-| | **new** | **11 of 12** | 2 of 11 | 0.85 | **0.92** | **0.88** | 1,460 |
-| `gpt-oss-20b` (the fallback) | old | 6 of 24 | 2 of 24 | 0.75 | 0.25 | 0.38 | 712 |
-| | **new** | **14 of 24** | 3 of 24 | 0.82 | **0.58** | **0.68** | 1,299 |
+| `gpt-oss-120b` (the default) | one score | 4 of 12 | 2 of 11 | 0.67 | 0.33 | 0.44 | 705 |
+| | **claim by claim** | **11 of 12** | 2 of 11 | 0.85 | **0.92** | **0.88** | 1,460 |
+| `gpt-oss-20b` (the fallback) | one score | 6 of 24 | 2 of 24 | 0.75 | 0.25 | 0.38 | 712 |
+| | **claim by claim** | **14 of 24** | 3 of 24 | 0.82 | **0.58** | **0.68** | 1,299 |
 
-New minus old, with a 95% interval from a paired bootstrap:
+Claim by claim minus one score, with a 95% interval from a paired bootstrap:
 
 | Model | Recall | F1 | Balanced accuracy |
 | --- | --- | --- | --- |
 | `gpt-oss-120b` | +0.58 (+0.33 to +0.83) | +0.44 (+0.18 to +0.76) | +0.29 (+0.11 to +0.47) |
 | `gpt-oss-20b` | +0.33 (+0.12 to +0.54) | +0.31 (+0.09 to +0.54) | +0.15 (+0.02 to +0.27) |
 
-- **As they are used, the new judge finds more.** It costs about twice the tokens.
-- **Much of the gain is the stricter limit, not the claims.** The old judge with the best
+- **Claim by claim finds more.** It costs about twice the tokens.
+- **Much of the gain is the stricter limit, not the claims.** One score with the best
   threshold for these same answers, which nobody could have known before, gets a recall of 0.75
-  on `gpt-oss-120b` (threshold 0.95) and 0.38 on `gpt-oss-20b` (0.9). The new one is still
+  on `gpt-oss-120b` (threshold 0.95) and 0.38 on `gpt-oss-20b` (0.9). Claim by claim is still
   ahead, but on so few answers that could be chance: +0.10 F1 (-0.05 to +0.29) and +0.20
   (-0.02 to +0.42).
-- **This is why `SCRAG_EVAL_THRESHOLD` is now 1.0.** The new judge with a limit of 0.7 would
+- **This is why `SCRAG_EVAL_THRESHOLD` is 1.0.** With a limit of 0.7, claim by claim would
   find only 4 of the 12 wrong answers.
 - **The fallback model misses 10 of the 24 wrong answers.** The response names the model
   that judged (`judge_model`).
@@ -184,8 +170,8 @@ the evidence that each question needs known from the dataset:
 - **Here hybrid search is clearly better**, which the golden set can't show. This is the
   evidence for the default.
 - **Questions that need several passages are the weak spot.** One search finds all the evidence
-  for only 14% of the MultiHop-RAG questions. Whether the second search of 0.8.0 helps there has
-  not been measured yet: it needs live runs over several days (`scripts/hard_questions.py`).
+  for only 14% of the MultiHop-RAG questions. Whether the second search helps there has not
+  been measured yet: it needs live runs over several days (`scripts/hard_questions.py`).
 
 The datasets are downloaded by `scripts/eval_data.py` and are not part of this repository.
 
@@ -194,21 +180,23 @@ and stops at a limit per day, and a later run continues there. With `--provider 
 the same models on Cloudflare Workers AI, whose free allowance is separate from Groq's
 (`CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` in `.env`). One comparison never mixes the two.
 
-### The first search is not better than before the redesign (2026-12-29)
+### Compared with release 0.7.7 (2026-12-29)
 
-Release 0.7.7 is the last one that could not search again. Its own search over its own chunks
-(1,000 characters each, whatever the embedding model can read) on the same questions:
+Release 0.7.7 is the last one without a second search and without a check of single claims, so
+a comparison with it shows what those are worth. This is its search over its own chunks (1,000
+characters each, whatever the embedding model can read) on the same questions:
 
-| Set | Evidence found at k = 5, 0.7.7 | today | Today minus 0.7.7 |
+| Set | Evidence found at k = 5, 0.7.7 | SCRAG today | Today minus 0.7.7 |
 | --- | --- | --- | --- |
 | SQuAD 2.0 | 0.948 | 0.946 | -0.002 (-0.006 to 0.000) |
 | MultiHop-RAG | 0.393 | 0.399 | +0.006 (-0.007 to +0.019) |
 
-- **No difference was found.** The new chunks end at a word and fit the embedding model, but on
-  English text that does not find more. Whatever the redesign gains has to come from what follows:
-  the second search, the check of single claims, and the new prompts and judge.
-- Whether those give better answers than 0.7.7 has not been measured yet. The same script can do it
-  (`--configs self_correcting,0.7.7`), with the whole old release: its prompts, models and chunks.
+- **No difference was found in the first search.** Chunks that end at a word and fit the
+  embedding model don't find more in English text. What can make a difference comes after it: the second
+  search, the check of single claims, the prompts and the judge.
+- Whether the answers are better than those of 0.7.7 has not been measured yet. The same script
+  can do it (`--configs self_correcting,0.7.7`), with the whole release: its prompts, models and
+  chunks.
 
 ```bash
 mkdir OLD && git archive v0.7.7 src | tar -x -C OLD
@@ -240,12 +228,13 @@ SCRAG_RERANK_MODEL=Xenova/ms-marco-MiniLM-L-6-v2 \
   --retrieval-only
 ```
 
-## Answer quality: baseline vs hybrid vs self-correcting vs agent (2026-11-10)
+## Why a correction searches again (2026-11-10)
 
-**This section describes the pipeline before 0.8.0**, which could only write an answer again:
-no second search, no check of single claims, and one model for every role. It is the reason for
-the change ([ADR 0013](decisions/0013-corrective-retrieval.md)). The same comparison for 0.8.0
-has not been run yet.
+**These answers come from releases before 0.8.0**, whose only correction was to write the
+answer again: no second search, no check of single claims, and one model for every role. They
+are the reason for the second search
+([ADR 0013](decisions/0013-corrective-retrieval.md)). The same comparison has not been run for
+the present pipeline.
 
 ```bash
 scrag eval --no-retrieval --compare 8 --answer-top-k 3        # the four configurations
@@ -260,7 +249,7 @@ for every role:
 | --- | --- |
 | `baseline` | dense retrieval, one generation |
 | `hybrid` | hybrid retrieval, one generation |
-| `self_correcting` | the deployed pipeline: hybrid retrieval, guardrail, then evaluate and correct |
+| `self_correcting` | hybrid retrieval, guardrail, then evaluate and write again |
 | `agent` | plan, tools, write, verify |
 
 **How each answer is measured:**
@@ -289,8 +278,8 @@ q47, four lexical and four semantic. The run used 63.7k tokens in total.
 
 ### Hard and unanswerable questions (`data/eval/hard.jsonl`)
 
-- **h01 and h02:** the two hardest golden questions (the q35 and q36 weak
-  spots).
+- **h01 and h02:** two golden questions that were hard for the search (q35 and
+  q36).
 - **h03 to h06:** questions the corpus cannot answer, including traps the
   model could answer from its training data: the year of the RRF paper and
   the capital of Australia. The right answer is to decline.
@@ -303,8 +292,8 @@ q47, four lexical and four semantic. The run used 63.7k tokens in total.
 
 ### What this shows
 
-1. **On this corpus, self-correction never changed an outcome.**
-   - In every measured case its first attempt passed.
+1. **On this corpus, writing again never changed an outcome.**
+   - In every measured case the first attempt passed.
    - It costs about 2.6 times the tokens and latency of single-shot hybrid
      answering.
    - Its value here is a checked grounding status, not better answers.
@@ -312,20 +301,22 @@ q47, four lexical and four semantic. The run used 63.7k tokens in total.
      corpora are where correction should matter, and they are untested here.
 2. **Retrieval is the bottleneck.** Every wrong answer measured was a missing
    chunk, not a bad generation.
-   - Hybrid retrieval at k = 5 fixed both hard questions; neither
-     self-correction nor dense retrieval did.
-   - This is why the demo's `top_k` was raised from 3 to 5. It costs about
-     40% more tokens per answer, and on the retrieval benchmark it took hit@k
-     from 0.967 to 1.000.
+   - Hybrid retrieval at k = 5 fixed both hard questions; neither writing again
+     nor dense retrieval did.
+   - This is why a correction looks for the missing passage first, and why the
+     demo's `top_k` is 5. That costs about 40% more tokens per answer than 3.
 3. **The model declines instead of hallucinating.** Under the "say you are
    not sure" instruction, it declined all four unanswerable questions in both
    configurations, including the traps.
-4. **The judge alone is not a quality measure.**
+4. **One score from a judge is not a quality measure.**
    - It scored every answer 1.00, including correct refusals to answer
      questions that were answerable.
    - It measures faithfulness to the context, not completeness.
-   - It is the same model family as the generator.
+   - It came from the same model as the answer.
    - Keyword coverage and abstention decided every comparison above.
+   - This is why SCRAG's evaluator is another model, lists the claims, and says
+     what the answer lacks
+     ([ADR 0014](decisions/0014-claim-level-evaluation.md)).
 
 These samples are small (8, 6, 2 and 2 questions), so the numbers are
 indicative. The harness (`scrag eval --compare N`) is there to run larger or
@@ -347,15 +338,15 @@ This is why the deployment image uses fastembed
 
 The CI `container` job runs the real deployment image on Linux under the free
 tier's limits (`--memory=512m --cpus=0.1`). It smoke-tests the image, sends 15
-retrieval requests, and reads the cgroup counters. The first recorded run (GitHub
-Actions run 42735463057) and that of release 0.8.3 (run 52352155905):
+retrieval requests, and reads the cgroup counters. For release 0.8.3 (2026-12-28,
+GitHub Actions run 52352155905):
 
-| Metric | 2026-11-10 | 2026-12-28 (0.8.3) |
-| --- | --- | --- |
-| Peak memory | 210 MB of 512 MB | 226 MB of 512 MB |
-| Memory after load | 196 MB | 205 MB |
-| OOM killed | false | false |
-| Image size | 296 MB | 306 MB |
+| Metric | Value |
+| --- | --- |
+| Peak memory | 226 MB of 512 MB |
+| Memory after load | 205 MB |
+| OOM killed | false |
+| Image size | 306 MB |
 
 ## Recorded demo answers
 
@@ -373,8 +364,8 @@ show every draft and every search whenever a correction happens.
 - The corpus and golden set are small and were written by the same author,
   which makes the absolute numbers optimistic. The comparison between modes
   on identical data is what matters.
-- The evaluator is an LLM judge. Its scores are heuristic signals. Since 0.8.0 it
-  is another model than the generator, unless a fallback has to answer.
+- The evaluator is an LLM judge. Its scores are heuristic signals. It is another
+  model than the generator, unless a fallback has to answer.
 - Answer-level evaluation (`--answers`) was not run on the full golden set,
   because it would not fit in a day: the 8-question sample above used 63.7k
   tokens over its four configurations, so all 60 questions would need about
