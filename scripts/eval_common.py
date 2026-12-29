@@ -20,9 +20,9 @@ from typing import Any
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
+import scrag.ingest  # noqa: E402
 from scrag.config import Settings  # noqa: E402
-from scrag.container import Container, build_container  # noqa: E402
-from scrag.embeddings import embed_in_batches  # noqa: E402
+from scrag.container import Container  # noqa: E402
 from scrag.evaluation_runs import (  # noqa: E402
     Limits,
     PacedClient,
@@ -30,8 +30,7 @@ from scrag.evaluation_runs import (  # noqa: E402
     SetupChangedError,
     UsageLog,
 )
-from scrag.ingest import chunk_documents  # noqa: E402
-from scrag.llm.client import OpenAICompatibleClient  # noqa: E402
+from scrag.llm.client import ChatClient, OpenAICompatibleClient  # noqa: E402
 from scrag.logging_config import configure_logging  # noqa: E402
 
 RUNS = ROOT / "data" / "eval" / "runs"  # checkpoints: item ids and results, no dataset text
@@ -108,16 +107,19 @@ def open_client(
 
 
 def open_container(
-    settings: Settings, client: PacedClient, documents: list[tuple[str, str]]
+    settings: Settings,
+    client: ChatClient,
+    documents: list[tuple[str, str]],
+    package: Any = scrag,
 ) -> Container:
     """The whole application over an index of ``documents``, which is built when they or
-    the way they are divided have changed."""
-    container = build_container(settings, chat_client=client)
+    the way they are divided have changed. ``package`` can be another release of scrag."""
+    container: Container = package.container.build_container(settings, chat_client=client)
     container.load_index()
-    chunks = chunk_documents(documents, container.chunker)
+    chunks = package.ingest.chunk_documents(documents, container.chunker)
     if [chunk.id for chunk in container.store.snapshot()[1]] != [chunk.id for chunk in chunks]:
         print(f"Embedding {len(chunks)} chunks of {len(documents)} documents ...", flush=True)
-        vectors = embed_in_batches(
+        vectors = package.embeddings.embed_in_batches(
             container.embedder,
             [chunk.text for chunk in chunks],
             container.store.dim,

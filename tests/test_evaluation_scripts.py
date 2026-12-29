@@ -3,13 +3,18 @@
 from __future__ import annotations
 
 import hashlib
+import io
 import json
+import subprocess
 import sys
+import tarfile
+from functools import partial
 from pathlib import Path
 
 import pytest
 
-from scrag.evaluation_runs import NO_LIMITS, PacedClient, asking_through
+from scrag.evaluation_compare import answer_with
+from scrag.evaluation_runs import NO_LIMITS, EvaluationStopped, PacedClient, asking_through
 from scrag.models import Chunk, RetrievedChunk
 
 from .conftest import ABSTAINS, FakeChatClient, make_container, ratings, verdict
@@ -17,6 +22,7 @@ from .conftest import ABSTAINS, FakeChatClient, make_container, ratings, verdict
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 
+import earlier_release  # noqa: E402
 import eval_data  # noqa: E402
 import fault_injection as faults  # noqa: E402
 import hard_questions as hard  # noqa: E402
@@ -261,7 +267,8 @@ def test_configurations_differ_by_the_corrective_search(settings, sample_chunks,
             )
             container = make_container(settings, sample_chunks, chat)
             identity = {"id": item.id, "kind": item.kind, "config": config}
-            found.append({**identity, **hard.measure(container, item, config, 1)})
+            answer = partial(answer_with, container, config, top_k=1)
+            found.append({**identity, **hard.measure(answer, item)})
         return found
 
     full, without = rows("self_correcting"), rows("no_search")
@@ -277,6 +284,105 @@ def test_configurations_differ_by_the_corrective_search(settings, sample_chunks,
     assert summary["evidence_by_corrective_search"]["difference"] == 1.0
     # A question that one configuration has not answered yet is left out for all.
     assert hard.summarize([*full, without[0]], ["no_search", "self_correcting"])["questions"] == 1
+
+
+# --- the earlier release -------------------------------------------------------------------
+class OldProvider:
+    """Stands in for the release's own client; it raises the errors of its own package."""
+
+    def __init__(self, package, *replies):
+        self.package, self.replies, self.asked = package, list(replies), []
+
+    def complete(self, **request):
+        self.asked.append(request)
+        reply = self.replies.pop(0)
+        if isinstance(reply, Exception):
+            raise reply
+        self.package.usage.current_ledger().record(request["model"], 10, 5)
+        return reply
+
+
+@pytest.fixture(scope="module")
+def release(tmp_path_factory):
+    """The real source of 0.7.7. A checkout without its tag, as in CI, can't have it."""
+    archive = subprocess.run(
+        ["git", "archive", f"v{earlier_release.RELEASE}", "src"], cwd=ROOT, capture_output=True
+    )
+    if archive.returncode:
+        pytest.skip(f"no tag v{earlier_release.RELEASE} in this checkout")
+    checkout = tmp_path_factory.mktemp("earlier")
+    with tarfile.open(fileobj=io.BytesIO(archive.stdout)) as files:
+        files.extractall(checkout, filter="data")
+    yield earlier_release.load(checkout, name="scrag_earlier_test")
+    for name in [name for name in sys.modules if name.startswith("scrag_earlier_test")]:
+        del sys.modules[name]
+
+
+@pytest.fixture
+def earlier(release, tmp_path, fake_embedder, monkeypatch):
+    """Answers with the replies it is given: ``earlier(*replies)`` is the release's provider."""
+    monkeypatch.setattr(release.container, "create_embedder", lambda settings: fake_embedder)
+    found = earlier_release.EarlierRelease(release, tmp_path / "index", "key")
+    found.settings.embedding_dim = fake_embedder.dim
+    paced = PacedClient(FakeChatClient(), NO_LIMITS)
+
+    def opened(*replies):
+        provider = OldProvider(release, *replies)
+        found.open([("doc1.txt", "The guardrail filters off-topic text.")], paced, None, provider)
+        return found, provider, paced
+
+    return opened
+
+
+def test_the_earlier_release_answers_with_its_own_pipeline(earlier):
+    found, provider, paced = earlier(
+        '{"scores": [0.9]}',
+        "It counts vectors.",
+        '{"score": 0.2, "explanation": "Nothing is counted."}',
+        "It filters off-topic text.",
+        '{"score": 0.9, "explanation": ""}',
+    )
+    question = eval_data.Question(
+        "1", "what does it do", "answerable", ("off-topic",), (("doc1.txt", "off-topic text"),)
+    )
+    row = hard.measure(partial(found.answer, top_k=1), question)
+    assert row == {
+        "right": True,
+        "refused": False,
+        "status": "passed",
+        "evidence_first": 1,
+        "evidence_found": 1,
+        "evidence_used": 1,
+        "searches": 1,
+        "attempts": 2,
+        "requests": 5,
+        "tokens": 75,
+    }
+    assert "Nothing is counted." in provider.asked[3]["user"]  # its way to correct
+    # Its default model did everything, and its requests count like today's.
+    assert {request["model"] for request in provider.asked} == found.models == {"qwen/qwen3.8-27b"}
+    assert paced.usage.requests_today("qwen/qwen3.8-27b") == 5
+    assert found.about()["release"] == earlier_release.RELEASE
+
+
+def test_a_failure_of_the_earlier_release_is_not_its_answer(earlier, release):
+    question = eval_data.Question("1", "what does it do", "unanswerable")
+    found, _, _ = earlier('{"scores": [0.9]}', release.errors.LLMError("no reply"))
+    assert hard.measure(partial(found.answer, top_k=1), question) == {"error": "llm_error"}
+    # A daily limit ends the evaluation, although this release goes on without its judge.
+    limit = release.errors.LLMRateLimitError("Limit 100 requests per day")
+    found, _, _ = earlier('{"scores": [0.9]}', "It filters.", limit)
+    with pytest.raises(EvaluationStopped, match="daily limit"):
+        hard.measure(partial(found.answer, top_k=1), question)
+
+
+def test_only_the_unchanged_source_counts_as_the_earlier_release(tmp_path):
+    with pytest.raises(SystemExit, match="not the unchanged source"):
+        earlier_release.load(tmp_path)
+    (tmp_path / "src" / "scrag").mkdir(parents=True)
+    (tmp_path / "src" / "scrag" / "__init__.py").write_text("__version__ = '0.7.7'")
+    with pytest.raises(SystemExit, match="not the unchanged source"):
+        earlier_release.load(tmp_path)
 
 
 # --- planted faults ------------------------------------------------------------------------

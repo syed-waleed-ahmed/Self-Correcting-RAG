@@ -1,0 +1,40 @@
+{
+  "dataset": {
+    "title": "SQuAD 2.0 (dev)",
+    "licence": "CC BY-SA 4.0",
+    "homepage": "https://rajpurkar.github.io/SQuAD-explorer/"
+  },
+  "seed": 0,
+  "top_k": 5,
+  "embedding_model": "all-MiniLM-L6-v2",
+  "stopped": null,
+  "questions": 500,
+  "chunks": 1480,
+  "dense_evidence_recall": 0.876,
+  "hybrid_evidence_recall": 0.946,
+  "0.7.7_evidence_recall": 0.948,
+  "all_evidence_found_by_hybrid": 0.946,
+  "hybrid_minus_dense": {
+    "difference": 0.07,
+    "interval_95": [
+      0.048,
+      0.094
+    ]
+  },
+  "all_evidence_found_by_0.7.7": 0.948,
+  "hybrid_minus_0.7.7": {
+    "difference": -0.002,
+    "interval_95": [
+      -0.006,
+      0.0
+    ]
+  },
+  "earlier": {
+    "release": "0.7.7",
+    "generator": "qwen/qwen3.8-27b",
+    "guardrail": "qwen/qwen3.8-27b",
+    "evaluator": "qwen/qwen3.8-27b",
+    "eval_threshold": 0.7,
+    "chunks": 1480
+  }
+}
