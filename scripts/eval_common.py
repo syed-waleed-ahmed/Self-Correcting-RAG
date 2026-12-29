@@ -11,18 +11,21 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import os
 import sys
 from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
+from dotenv import dotenv_values
+
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
+import scrag.ingest  # noqa: E402
 from scrag.config import Settings  # noqa: E402
-from scrag.container import Container, build_container  # noqa: E402
-from scrag.embeddings import embed_in_batches  # noqa: E402
+from scrag.container import Container  # noqa: E402
 from scrag.evaluation_runs import (  # noqa: E402
     Limits,
     PacedClient,
@@ -30,14 +33,24 @@ from scrag.evaluation_runs import (  # noqa: E402
     SetupChangedError,
     UsageLog,
 )
-from scrag.ingest import chunk_documents  # noqa: E402
-from scrag.llm.client import OpenAICompatibleClient  # noqa: E402
+from scrag.llm.client import ChatClient, OpenAICompatibleClient  # noqa: E402
 from scrag.logging_config import configure_logging  # noqa: E402
 
 RUNS = ROOT / "data" / "eval" / "runs"  # checkpoints: item ids and results, no dataset text
 REPORTS = ROOT / "data" / "eval" / "reports"
 # Groq's free tier has 100 requests a day per model, and the public demo needs some.
 DAILY_REQUESTS = 60
+
+# The same open models on Cloudflare Workers AI, which has a free allowance of its own.
+CLOUDFLARE_MODELS = {
+    "qwen/qwen3.8-27b": "@cf/qwen/qwen3.8-27b",
+    "openai/gpt-oss-120b": "@cf/openai/gpt-oss-120b",
+    "openai/gpt-oss-20b": "@cf/openai/gpt-oss-20b",
+}
+_CLOUDFLARE_URL = "https://api.cloudflare.com/client/v4/accounts/{}/ai/v1"
+# Groq answers without reasoning unless it is asked for; there it is on by default.
+_CLOUDFLARE_EXTRA = {"qwen/qwen3.8-27b": {"chat_template_kwargs": {"enable_thinking": False}}}
+_CLOUDFLARE_MAX_TOKENS = 4096  # its own default of 256 would cut answers off
 
 
 def add_run_options(parser: argparse.ArgumentParser) -> None:
@@ -62,6 +75,38 @@ def add_run_options(parser: argparse.ArgumentParser) -> None:
     )
     parser.add_argument("--output", type=Path, help="the report (default: data/eval/reports)")
     parser.add_argument("--seed", type=int, default=0, help="of the sample")
+
+
+def provider_settings(provider: str | None) -> dict[str, Any]:
+    """For :func:`run_settings`: where the models are asked."""
+    if provider is None:
+        return {}
+    found = {**dotenv_values(".env"), **os.environ}
+    account, token = found.get("CLOUDFLARE_ACCOUNT_ID"), found.get("CLOUDFLARE_API_TOKEN")
+    if not account or not token:
+        sys.exit("--provider cloudflare needs CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN")
+    return {"llm_api_key": token, "llm_base_url": _CLOUDFLARE_URL.format(account)}
+
+
+def adapted(client: Any, base_url: str) -> Any:
+    """``client`` (of this or an earlier release), changed in place if it asks Cloudflare.
+    Its models keep their usual names outside, so prompts, limits and reports are the same."""
+    if not base_url.startswith(_CLOUDFLARE_URL.partition("{")[0]):
+        return client
+    completions = client._client.chat.completions
+    send = completions.create
+
+    def create(*, model: str, **request: Any) -> Any:
+        extra = {**(request.pop("extra_body", None) or {}), **_CLOUDFLARE_EXTRA.get(model, {})}
+        request.setdefault("max_tokens", _CLOUDFLARE_MAX_TOKENS)
+        reply = send(model=CLOUDFLARE_MODELS[model], extra_body=extra, **request)
+        for choice in reply.choices or []:  # JSON can come back as an object
+            if not isinstance(choice.message.content, str | None):
+                choice.message.content = json.dumps(choice.message.content)
+        return reply
+
+    completions.create = create
+    return client
 
 
 def run_settings(**overrides: Any) -> Settings:
@@ -91,12 +136,15 @@ def open_client(
     if limits.tokens_per_minute is None:
         limits = replace(limits, output_tokens_per_minute={})
     client = PacedClient(
-        OpenAICompatibleClient(
-            api_key=settings.llm_api_key,
-            base_url=settings.llm_base_url,
-            timeout=settings.llm_timeout,
-            max_retries=0,
-            reasoning_effort=settings.llm_reasoning_effort,
+        adapted(
+            OpenAICompatibleClient(
+                api_key=settings.llm_api_key,
+                base_url=settings.llm_base_url,
+                timeout=settings.llm_timeout,
+                max_retries=0,
+                reasoning_effort=settings.llm_reasoning_effort,
+            ),
+            settings.llm_base_url,
         ),
         limits,
         usage=UsageLog(args.state),
@@ -108,16 +156,19 @@ def open_client(
 
 
 def open_container(
-    settings: Settings, client: PacedClient, documents: list[tuple[str, str]]
+    settings: Settings,
+    client: ChatClient,
+    documents: list[tuple[str, str]],
+    package: Any = scrag,
 ) -> Container:
     """The whole application over an index of ``documents``, which is built when they or
-    the way they are divided have changed."""
-    container = build_container(settings, chat_client=client)
+    the way they are divided have changed. ``package`` can be another release of scrag."""
+    container: Container = package.container.build_container(settings, chat_client=client)
     container.load_index()
-    chunks = chunk_documents(documents, container.chunker)
+    chunks = package.ingest.chunk_documents(documents, container.chunker)
     if [chunk.id for chunk in container.store.snapshot()[1]] != [chunk.id for chunk in chunks]:
         print(f"Embedding {len(chunks)} chunks of {len(documents)} documents ...", flush=True)
-        vectors = embed_in_batches(
+        vectors = package.embeddings.embed_in_batches(
             container.embedder,
             [chunk.text for chunk in chunks],
             container.store.dim,

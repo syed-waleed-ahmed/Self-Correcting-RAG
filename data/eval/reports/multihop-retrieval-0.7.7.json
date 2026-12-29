@@ -1,0 +1,40 @@
+{
+  "dataset": {
+    "title": "MultiHop-RAG",
+    "licence": "ODC-BY 1.0",
+    "homepage": "https://github.com/yixuantt/MultiHop-RAG"
+  },
+  "seed": 0,
+  "top_k": 5,
+  "embedding_model": "all-MiniLM-L6-v2",
+  "stopped": null,
+  "questions": 750,
+  "chunks": 8021,
+  "dense_evidence_recall": 0.2866,
+  "hybrid_evidence_recall": 0.3988,
+  "0.7.7_evidence_recall": 0.3928,
+  "all_evidence_found_by_hybrid": 0.14,
+  "hybrid_minus_dense": {
+    "difference": 0.1122,
+    "interval_95": [
+      0.0946,
+      0.1306
+    ]
+  },
+  "all_evidence_found_by_0.7.7": 0.1307,
+  "hybrid_minus_0.7.7": {
+    "difference": 0.006,
+    "interval_95": [
+      -0.0074,
+      0.0194
+    ]
+  },
+  "earlier": {
+    "release": "0.7.7",
+    "generator": "qwen/qwen3.8-27b",
+    "guardrail": "qwen/qwen3.8-27b",
+    "evaluator": "qwen/qwen3.8-27b",
+    "eval_threshold": 0.7,
+    "chunks": 8238
+  }
+}

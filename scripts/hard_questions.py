@@ -14,13 +14,17 @@ Right means that the answer contains the dataset's answer (yes or no: says it fi
 model judges. An answer to an unanswerable question is wrong; declining it is right.
 "Evidence" is the passage with the answer, or the sentences that the question rests on.
 
+``0.7.7`` is a fifth one: the last release before the pipeline could search again and check
+single claims, as it was, with its own chunks and models. It needs --earlier, the source of
+that release (``earlier_release.py``).
+
     python scripts/eval_data.py DATA
     python scripts/hard_questions.py squad --data DATA --state STATE --retrieval-only
     python scripts/hard_questions.py squad --data DATA --state STATE --questions 40
 
 With all four configurations a question takes about 6 requests to the generator's model and
-4 to the evaluator's. The same prompt is asked only once, so configurations that do the
-same share the reply. Repeat the command to continue.
+4 to the evaluator's; ``0.7.7`` takes 3 to 5 more to the generator's. The same prompt is asked
+only once, so configurations that do the same share the reply. Repeat the command to continue.
 """
 
 from __future__ import annotations
@@ -30,11 +34,13 @@ import re
 import string
 import sys
 import time
+from collections.abc import Callable
 from functools import partial
 from pathlib import Path
 from statistics import fmean
 from typing import Any
 
+import earlier_release
 from eval_common import (
     REPORTS,
     RUNS,
@@ -44,6 +50,7 @@ from eval_common import (
     guarded,
     open_client,
     open_container,
+    provider_settings,
     run_settings,
     share,
     text,
@@ -54,7 +61,7 @@ from paired_bootstrap import interval, interval_of
 from scrag.agents.evaluator import declines
 from scrag.container import Container, build_retriever
 from scrag.errors import ScragError
-from scrag.evaluation_compare import answer_setup, answer_with
+from scrag.evaluation_compare import Answered, answer_setup, answer_with
 from scrag.evaluation_runs import (
     Checkpoint,
     EvaluationStopped,
@@ -68,10 +75,12 @@ from scrag.retriever import SupportsRetrieve
 from scrag.usage import UsageLedger, track_usage
 
 CONFIGS = ("hybrid", "no_search", "self_correcting", "agent")
+EARLIER = earlier_release.RELEASE  # on request; its source is pinned, so the name says it all
 COMPARED = (
     ("self_correcting", "hybrid"),
     ("self_correcting", "no_search"),
     ("agent", "self_correcting"),
+    ("self_correcting", EARLIER),
 )
 
 
@@ -121,11 +130,11 @@ def _holds(passage: str, wanted: str) -> bool:
 
 
 # --- answering -----------------------------------------------------------------------------
-def measure(container: Container, question: Question, config: str, top_k: int) -> Row:
+def measure(answer: Callable[[str], Answered], question: Question) -> Row:
     ledger = UsageLedger()
     try:
         with track_usage(ledger):
-            answered = answer_with(container, config, question.question, top_k)
+            answered = answer(question.question)
     except EvaluationStopped:
         raise
     except ScragError as exc:
@@ -265,7 +274,12 @@ def show(report: dict[str, Any]) -> None:
 
 
 # --- retrieval alone -----------------------------------------------------------------------
-def retrieval_report(container: Container, questions: list[Question], top_k: int) -> dict[str, Any]:
+def retrieval_report(
+    container: Container,
+    questions: list[Question],
+    top_k: int,
+    earlier: earlier_release.EarlierRelease | None = None,
+) -> dict[str, Any]:
     """Evidence recall of the first search. Without a model, so on as many as you like.
     With SCRAG_RERANK_MODEL set, hybrid retrieval is measured with and without it."""
     questions = [question for question in questions if question.answerable]
@@ -293,6 +307,16 @@ def retrieval_report(container: Container, questions: list[Question], top_k: int
         run(mode, without_reranking(found))
         if mode == "hybrid" and container.reranker is not None:
             run("reranked", found)
+    before: Row = {}
+    if earlier is not None:
+        run(EARLIER, earlier.container.retriever)
+        before = {
+            f"all_evidence_found_by_{EARLIER}": share(
+                sum(value == 1 for value in recall[EARLIER]), len(questions)
+            ),
+            f"hybrid_minus_{EARLIER}": gain("hybrid", EARLIER),
+            "earlier": earlier.about(),
+        }
     reranked: Row = {}
     if "reranked" in recall:
         reranked = {
@@ -312,6 +336,7 @@ def retrieval_report(container: Container, questions: list[Question], top_k: int
             sum(value == 1 for value in recall["hybrid"]), len(questions)
         ),
         "hybrid_minus_dense": gain("hybrid", "dense"),
+        **before,
         **reranked,
     }
 
@@ -325,6 +350,13 @@ def show_retrieval(report: dict[str, Any]) -> None:
         f"(all of it: {text(report['all_evidence_found_by_hybrid'], '.3f')}), "
         f"hybrid - dense {difference(report['hybrid_minus_dense'])}"
     )
+    if "earlier" in report:
+        print(
+            f"{EARLIER} {text(report[f'{EARLIER}_evidence_recall'], '.3f')} "
+            f"(all of it: {text(report[f'all_evidence_found_by_{EARLIER}'], '.3f')}) with "
+            f"{report['earlier']['chunks']} chunks, "
+            f"hybrid - {EARLIER} {difference(report[f'hybrid_minus_{EARLIER}'])}"
+        )
     if "reranked_minus_hybrid" in report:
         print(
             f"hybrid reranked by {report['rerank_model']} "
@@ -342,32 +374,66 @@ def main() -> int:
     parser.add_argument("--questions", type=int, default=40)
     parser.add_argument("--configs", default=",".join(CONFIGS))
     parser.add_argument(
+        "--earlier", type=Path, metavar="DIR", help=f"source of {EARLIER}, for this configuration"
+    )
+    parser.add_argument(
         "--retrieval-only", action="store_true", help="no model calls: evidence recall only"
+    )
+    parser.add_argument(
+        "--provider",
+        choices=["cloudflare"],
+        help="ask the same models there, with CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN from "
+        "the environment or .env (default: the configured provider). Give it a --state and a "
+        "--checkpoint of its own: replies of two providers must not mix",
     )
     add_run_options(parser)
     args = parser.parse_args()
     configs = args.configs.split(",")
-    if not set(configs) <= set(CONFIGS):
-        parser.error(f"--configs must be a subset of {','.join(CONFIGS)}")
+    if not set(configs) <= {*CONFIGS, EARLIER}:
+        parser.error(f"--configs must be a subset of {','.join((*CONFIGS, EARLIER))}")
+    if EARLIER in configs and args.earlier is None:
+        parser.error(f"the configuration {EARLIER} needs --earlier")
 
-    settings = run_settings(index_dir=args.state / f"index-{args.dataset}")
+    settings = run_settings(
+        index_dir=args.state / f"index-{args.dataset}", **provider_settings(args.provider)
+    )
     questions = QUESTION_SETS[args.dataset](args.data, args.questions, args.seed)
     models = {settings.generator_model, settings.guardrail_model, settings.evaluator_model}
+    earlier = None
+    if args.earlier is not None:
+        earlier = earlier_release.EarlierRelease(
+            earlier_release.load(args.earlier),
+            args.state / f"index-{args.dataset}-{EARLIER}",
+            settings,
+        )
+        models |= earlier.models
     client = open_client(args, settings, models, args.dataset)
     container = open_container(settings, client, questions.documents)
+    if earlier is not None:
+        replies = args.state / f"replies-{args.dataset}-{EARLIER}.jsonl"
+        earlier.open(questions.documents, client, replies)
     about = {"dataset": DATASETS[args.dataset].about(), "seed": args.seed}
+    if args.provider:
+        about["provider"] = args.provider
     if args.retrieval_only:
         report = {
             **about,
             "top_k": settings.top_k,
             "embedding_model": settings.embedding_model,
             "stopped": None,
-            **retrieval_report(container, questions.questions, settings.top_k),
+            **retrieval_report(container, questions.questions, settings.top_k, earlier),
         }
         path = args.output or REPORTS / f"{args.dataset}-retrieval.json"
         return finish(report, path, show_retrieval)
 
     assert container.pipeline is not None and container.agent is not None
+
+    def answering(config: str) -> Callable[[str], Answered]:
+        if config == EARLIER:
+            assert earlier is not None
+            return partial(earlier.answer, top_k=settings.top_k)
+        return partial(answer_with, container, config, top_k=settings.top_k)
+
     setup = {"benchmark": args.dataset, **about, **answer_setup(container, settings.top_k)}
     checkpoint = Checkpoint(
         args.checkpoint or RUNS / f"{args.dataset}.jsonl", setup, ("id", "config")
@@ -377,7 +443,7 @@ def main() -> int:
             (
                 (
                     {"id": question.id, "kind": question.kind, "config": config},
-                    partial(measure, container, question, config, settings.top_k),
+                    partial(measure, answering(config), question),
                 )
                 for question in questions.questions
                 for config in configs
@@ -389,6 +455,7 @@ def main() -> int:
         **setup,
         "planned_questions": len(questions.questions),
         "stopped": progress.stopped,
+        **({"earlier": earlier.about()} if earlier is not None else {}),
         **summarize(progress.rows, configs),
     }
     return finish(report, args.output or REPORTS / f"{args.dataset}.json", show)

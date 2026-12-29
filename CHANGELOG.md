@@ -6,6 +6,21 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- `scripts/hard_questions.py --earlier DIR` compares today's pipeline with release 0.7.7 as it was,
+  with its own chunks, prompts and models: the version that could not search again or check single
+  claims. Its source is pinned by a fingerprint.
+- `scripts/hard_questions.py --provider cloudflare` asks the same models on Cloudflare Workers AI,
+  whose free allowance is separate from Groq's.
+
+### Changed
+
+- `.env.example` has one structure with headings; no setting was removed.
+- The documentation describes the present state again: the names in the web UI (deployment guide),
+  the model calls per answer and the free limits, the risk register and threat model for 0.8.3, the
+  memory of the 0.8.3 image, and the evaluation scripts in the README.
+
 ## [0.8.3] - 2026-12-28
 
 ### Changed

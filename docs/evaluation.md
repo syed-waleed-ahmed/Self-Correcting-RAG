@@ -189,6 +189,33 @@ the evidence that each question needs known from the dataset:
 
 The datasets are downloaded by `scripts/eval_data.py` and are not part of this repository.
 
+Measuring answers takes several model calls per question. `scripts/hard_questions.py` counts them
+and stops at a limit per day, and a later run continues there. With `--provider cloudflare` it asks
+the same models on Cloudflare Workers AI, whose free allowance is separate from Groq's
+(`CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` in `.env`). One comparison never mixes the two.
+
+### The first search is not better than before the redesign (2026-12-29)
+
+Release 0.7.7 is the last one that could not search again. Its own search over its own chunks
+(1,000 characters each, whatever the embedding model can read) on the same questions:
+
+| Set | Evidence found at k = 5, 0.7.7 | today | Today minus 0.7.7 |
+| --- | --- | --- | --- |
+| SQuAD 2.0 | 0.948 | 0.946 | -0.002 (-0.006 to 0.000) |
+| MultiHop-RAG | 0.393 | 0.399 | +0.006 (-0.007 to +0.019) |
+
+- **No difference was found.** The new chunks end at a word and fit the embedding model, but on
+  English text that does not find more. Whatever the redesign gains has to come from what follows:
+  the second search, the check of single claims, and the new prompts and judge.
+- Whether those give better answers than 0.7.7 has not been measured yet. The same script can do it
+  (`--configs self_correcting,0.7.7`), with the whole old release: its prompts, models and chunks.
+
+```bash
+mkdir OLD && git archive v0.7.7 src | tar -x -C OLD
+python scripts/hard_questions.py multihop --questions 1000 --data DATA --state STATE \
+  --earlier OLD --retrieval-only --output data/eval/reports/multihop-retrieval-0.7.7.json
+```
+
 ### A reranker helps one kind of question and hurts the other (2026-12-28)
 
 SCRAG can put the 20 best candidates of a search in a new order with a cross-encoder
@@ -320,15 +347,15 @@ This is why the deployment image uses fastembed
 
 The CI `container` job runs the real deployment image on Linux under the free
 tier's limits (`--memory=512m --cpus=0.1`). It smoke-tests the image, sends 15
-retrieval requests, and reads the cgroup counters. First recorded run
-(2026-11-10, GitHub Actions run 42735463057):
+retrieval requests, and reads the cgroup counters. The first recorded run (GitHub
+Actions run 42735463057) and that of release 0.8.3 (run 52352155905):
 
-| Metric | Value |
-| --- | --- |
-| Peak memory | 210 MB of 512 MB |
-| Memory after load | 196 MB |
-| OOM killed | false |
-| Image size | 296 MB |
+| Metric | 2026-11-10 | 2026-12-28 (0.8.3) |
+| --- | --- | --- |
+| Peak memory | 210 MB of 512 MB | 226 MB of 512 MB |
+| Memory after load | 196 MB | 205 MB |
+| OOM killed | false | false |
+| Image size | 296 MB | 306 MB |
 
 ## Recorded demo answers
 

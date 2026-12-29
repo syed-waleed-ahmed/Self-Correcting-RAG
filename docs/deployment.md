@@ -106,10 +106,11 @@ python scripts/smoke.py --base-url https://scrag-api.onrender.com --live-query
 ```
 
 Then open the web UI:
-- the status pill shows **API online** (or "Waking server" first);
-- a sample question returns an answer labelled **Recorded run**;
-- **Run live** returns a **Live run**;
-- **Retrieval only** returns ranked chunks.
+- the foot of the left panel shows **Connected** and the model (or "Server is waking up"
+  first);
+- a sample question returns an answer labelled **recorded answer of** and its date;
+- **Run live** under it answers the same question again, without that label;
+- **Search only** returns the ranked passages.
 
 ## Roll back
 
@@ -134,7 +135,7 @@ example `["https://syed-waleed-ahmed.github.io", "https://<app>.vercel.app"]`.
 ## What to expect from free tiers
 
 - **Cold starts.** The API sleeps after 15 minutes without traffic, and the
-  first request takes about a minute. The UI shows a "waking the server" state.
+  first request takes about a minute. The UI says that the server is waking up.
   Don't add keep-alive pings: they work around the provider's policy.
 - **Quotas.** Live AI queries and uploads are capped in layers:
   - the global `SCRAG_DEMO_DAILY_QUERY_BUDGET` (default 30 per UTC day);
@@ -159,7 +160,7 @@ example `["https://syed-waleed-ahmed.github.io", "https://<app>.vercel.app"]`.
   logs say `falling back to ...`). To replace it for good, pick a current model
   at https://console.groq.com/docs/models and set `SCRAG_GENERATOR_MODEL`,
   `SCRAG_EVALUATOR_MODEL` and `SCRAG_GUARDRAIL_MODEL` on the Render service.
-  If queries fail with `llm_error`, both models are gone: do the same.
+  If queries fail with `llm_error`, the fallback models are gone too: do the same.
 - **Client IP.** Rate limits and quotas key on the visitor's address. Render
   sits behind Cloudflare, so the address comes from `CF-Connecting-IP`
   (`SCRAG_FORWARDED_IP_HEADER=cf-connecting-ip`). Cloudflare sets it to the
