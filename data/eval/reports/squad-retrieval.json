@@ -13,12 +13,20 @@
   "dense_evidence_recall": 0.876,
   "hybrid_evidence_recall": 0.946,
   "reranked_evidence_recall": 0.966,
+  "keywords_evidence_recall": 0.936,
   "all_evidence_found_by_hybrid": 0.946,
   "hybrid_minus_dense": {
     "difference": 0.07,
     "interval_95": [
       0.048,
       0.094
+    ]
+  },
+  "hybrid_minus_keywords": {
+    "difference": 0.01,
+    "interval_95": [
+      -0.01,
+      0.03
     ]
   },
   "rerank_model": "Xenova/ms-marco-MiniLM-L-6-v2",
@@ -32,8 +40,9 @@
     ]
   },
   "seconds_per_question": {
-    "dense": 0.006,
-    "hybrid": 0.015,
-    "reranked": 0.896
+    "dense": 0.005,
+    "hybrid": 0.01,
+    "reranked": 0.51,
+    "keywords": 0.0
   }
 }

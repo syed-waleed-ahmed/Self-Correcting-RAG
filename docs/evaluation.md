@@ -162,13 +162,18 @@ the evidence that each question needs known from the dataset:
 - [MultiHop-RAG](https://github.com/yixuantt/MultiHop-RAG) (ODC-BY): 750 questions that each
   need several of 8,021 chunks of news articles.
 
-| Set | Evidence found at k = 5, dense | hybrid | Hybrid minus dense |
-| --- | --- | --- | --- |
-| SQuAD 2.0 | 0.876 | **0.946** | +0.07 (+0.05 to +0.09) |
-| MultiHop-RAG | 0.287 | **0.399** | +0.11 (+0.09 to +0.13) |
+| Set | Evidence found at k = 5, dense | hybrid | Hybrid minus dense | keywords alone | Hybrid minus keywords |
+| --- | --- | --- | --- | --- | --- |
+| SQuAD 2.0 | 0.876 | **0.946** | +0.07 (+0.05 to +0.09) | 0.936 | +0.01 (-0.01 to +0.03) |
+| MultiHop-RAG | 0.287 | 0.399 | +0.11 (+0.09 to +0.13) | **0.424** | -0.03 (-0.04 to -0.01) |
 
-- **Here hybrid search is clearly better**, which the golden set can't show. This is the
-  evidence for the default.
+- **Here hybrid search is clearly better than dense search**, which the golden set can't show.
+  Of the two modes that SCRAG has, this is the evidence for the default.
+- **The gain is the keyword half's.** Keyword search alone, which SCRAG does not offer as a
+  mode, finds as much as hybrid search on SQuAD 2.0 and a little more on MultiHop-RAG. These
+  questions repeat the names and dates of their articles, and there the dense half adds
+  nothing. Whether it adds something for questions in other words than the documents' has not
+  been measured: the golden set can't tell the modes apart, and these two sets don't ask so.
 - **Questions that need several passages are the weak spot.** One search finds all the evidence
   for only 14% of the MultiHop-RAG questions. Whether the second search helps there has not
   been measured yet: it needs live runs over several days (`scripts/hard_questions.py`).
@@ -232,8 +237,8 @@ SCRAG can put the 20 best candidates of a search in a new order with a cross-enc
   evidence is found for 7% of those instead of 14%.
 - A likely reason, not tested: a cross-encoder rates each passage against the whole question, so
   passages that hold only one part of the answer drop out.
-- It took about a second per search on a desktop computer with other work on it (without it: 15
-  to 100 ms). The demo has a tenth of a CPU core.
+- It took 0.5 to 0.8 seconds per search on a laptop with other work on it (without it: 10 to
+  30 ms). The demo has a tenth of a CPU core.
 
 ```bash
 SCRAG_RERANK_MODEL=Xenova/ms-marco-MiniLM-L-6-v2 \
