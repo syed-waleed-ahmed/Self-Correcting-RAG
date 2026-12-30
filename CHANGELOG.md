@@ -16,6 +16,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The report of that comparison counts the grades of each configuration, names beside every
   interval the questions on which the two configurations differ (with an exact sign test), and
   sets the evidence that a second search finds against the first search with as many passages.
+- The search-only report on those two sets measures keyword search alone beside dense and hybrid
+  search. It finds as much as hybrid search on SQuAD 2.0 and a little more on MultiHop-RAG, so the
+  gain of hybrid over dense search there is the keyword half's (`docs/evaluation.md`).
 
 ### Changed
 
@@ -39,6 +42,20 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   published.
 - A checkpoint of that comparison is refused when the grading, the sample or a setting that
   decides an answer has changed, so results of two definitions are never averaged.
+- The test of the evaluator sets the new judge against the old one at its best threshold in
+  hindsight. Where several thresholds were equally good, which is usual with few answers, the
+  rounding of two equal numbers decided which one, and with it the recall and F1 of that row.
+  Now the one with the best F1 is taken (`scripts/judge_benchmark.py`).
+- The experiment with planted faults (`scripts/fault_injection.py`) had flaws that were found
+  before its first run. The document with orders for the model held no answer, so the guardrail
+  could drop it as off-topic and nothing was tested: now the orders end the passage with the
+  answer. No run was without a fault: now one is, as the control. Every wrong draft had a value
+  that is in no document, the easiest error to catch: now a second kind has a value from the
+  documents. Answers were classed by a search for values, which a refusal phrase or an ordinary
+  spelling misled: now they are graded like the answers to the hard questions, and every row
+  keeps the whole answer. The report gave a bootstrap interval over 16 values: now it gives
+  counts with exact intervals, and the questions on which two kinds of run differ with an exact
+  sign test.
 
 ## [0.8.3] - 2026-12-28
 

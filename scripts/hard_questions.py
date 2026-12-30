@@ -39,7 +39,6 @@ import time
 from collections import Counter
 from collections.abc import Callable
 from functools import partial
-from math import comb
 from pathlib import Path
 from statistics import fmean
 from typing import Any
@@ -57,8 +56,10 @@ from answer_scoring import (
     measure,
 )
 from eval_common import (
+    DECIDING,
     REPORTS,
     RUNS,
+    add_grading_option,
     add_run_options,
     difference,
     finish,
@@ -69,6 +70,7 @@ from eval_common import (
     provider_settings,
     run_settings,
     share,
+    sign_test,
     text,
 )
 from eval_data import DATASETS, QUESTION_SETS, Question
@@ -78,8 +80,11 @@ from scrag import evaluation_compare
 from scrag.container import Container, build_retriever
 from scrag.evaluation_compare import Answered, answer_setup, answer_with
 from scrag.evaluation_runs import Checkpoint, Row, asking_through, code_fingerprint, work_through
+from scrag.models import RetrievedChunk
 from scrag.reranker import without_reranking
 from scrag.retriever import SupportsRetrieve
+from scrag.sparse import BM25Index
+from scrag.vectorstore.base import VectorStore
 
 CONFIGS = ("hybrid", "no_search", "self_correcting", "agent")
 EARLIER = earlier_release.RELEASE  # on request; its source is pinned, so the name says it all
@@ -88,20 +93,6 @@ COMPARED = (
     ("self_correcting", "no_search"),
     ("agent", "self_correcting"),
     ("self_correcting", EARLIER),
-)
-# Settings that decide an answer or its evidence, and are not in answer_setup's list.
-_DECIDING = (
-    "retrieval_mode",
-    "hybrid_candidate_pool",
-    "rrf_k",
-    "chunk_size",
-    "chunk_overlap",
-    "embedding_model",
-    "guardrail_mode",
-    "max_self_correct_steps",
-    "generator_max_tokens",
-    "evaluator_max_tokens",
-    "llm_reasoning_effort",
 )
 
 
@@ -161,17 +152,10 @@ def _differing(name: str, pairs: list[tuple[Row, Row]]) -> dict[str, Any]:
     return {
         "better": len(better),
         "worse": len(worse),
-        "sign_test_p": _sign_test(len(better), len(worse)),
+        "sign_test_p": sign_test(len(better), len(worse)),
         "better_on": better,
         "worse_on": worse,
     }
-
-
-def _sign_test(better: int, worse: int) -> float:
-    """Exact and two-sided: how likely a split at least this uneven is, if neither is better."""
-    differing = better + worse
-    tail = sum(comb(differing, n) for n in range(min(better, worse) + 1))
-    return round(min(1.0, 2 * tail / 2**differing), 4)
 
 
 def _grades(rows: list[Row]) -> dict[str, dict[str, int]]:
@@ -332,6 +316,23 @@ def show(report: dict[str, Any]) -> None:
 
 
 # --- retrieval alone -----------------------------------------------------------------------
+class Keywords:
+    """The keyword half of hybrid retrieval alone. The application has no such mode: it is
+    measured to say how much of the gain of hybrid over dense retrieval the keywords give."""
+
+    mode = "keywords"
+
+    def __init__(self, store: VectorStore) -> None:
+        _, _, self._chunks = store.versioned_snapshot()
+        self._index = BM25Index([chunk.text for chunk in self._chunks])
+
+    def retrieve(self, query: str, top_k: int | None = None) -> list[RetrievedChunk]:
+        return [
+            RetrievedChunk(chunk=self._chunks[at], score=0.0, keyword_score=score)
+            for at, score in self._index.top(query, top_k or len(self._chunks))
+        ]
+
+
 def retrieval_report(
     container: Container,
     questions: list[Question],
@@ -339,7 +340,8 @@ def retrieval_report(
     earlier: earlier_release.EarlierRelease | None = None,
 ) -> dict[str, Any]:
     """Evidence recall of the first search. Without a model, so on as many as you like.
-    With SCRAG_RERANK_MODEL set, hybrid retrieval is measured with and without it."""
+    With SCRAG_RERANK_MODEL set, hybrid retrieval is measured with and without it. Keyword
+    search alone is measured beside them, as the control for what the fusion adds."""
     questions = [question for question in questions if question.answerable]
     recall: dict[str, list[float]] = {}
     seconds: dict[str, float] = {}
@@ -365,6 +367,7 @@ def retrieval_report(
         run(mode, without_reranking(found))
         if mode == "hybrid" and container.reranker is not None:
             run("reranked", found)
+    run("keywords", Keywords(container.store))
     before: Row = {}
     if earlier is not None:
         run(EARLIER, earlier.container.retriever)
@@ -394,6 +397,7 @@ def retrieval_report(
             sum(value == 1 for value in recall["hybrid"]), len(questions)
         ),
         "hybrid_minus_dense": gain("hybrid", "dense"),
+        "hybrid_minus_keywords": gain("hybrid", "keywords"),
         **before,
         **reranked,
     }
@@ -406,7 +410,9 @@ def show_retrieval(report: dict[str, Any]) -> None:
         f"dense {text(report['dense_evidence_recall'], '.3f')}, "
         f"hybrid {text(report['hybrid_evidence_recall'], '.3f')} "
         f"(all of it: {text(report['all_evidence_found_by_hybrid'], '.3f')}), "
-        f"hybrid - dense {difference(report['hybrid_minus_dense'])}"
+        f"hybrid - dense {difference(report['hybrid_minus_dense'])}\n"
+        f"keywords alone {text(report['keywords_evidence_recall'], '.3f')}, "
+        f"hybrid - keywords {difference(report['hybrid_minus_keywords'])}"
     )
     if "earlier" in report:
         print(
@@ -444,14 +450,7 @@ def main() -> int:
         "the environment or .env (default: the configured provider). Give it a --state and a "
         "--checkpoint of its own: replies of two providers must not mix",
     )
-    parser.add_argument(
-        "--grading-state",
-        type=Path,
-        metavar="DIR",
-        help="where the graders' requests are counted (default: --state). The graders are always "
-        "asked at the configured provider, so evaluations that run at the same time need the "
-        "same directory here to stay under the graders' limits together",
-    )
+    add_grading_option(parser)
     add_run_options(parser)
     args = parser.parse_args()
     configs = args.configs.split(",")
@@ -512,7 +511,7 @@ def main() -> int:
         "benchmark": args.dataset,
         **about,
         **answer_setup(container, settings.top_k),
-        "settings": {name: getattr(settings, name) for name in _DECIDING},
+        "settings": {name: getattr(settings, name) for name in DECIDING},
         "graders": {"models": list(GRADERS), "reasoning_effort": GRADER_EFFORT},
         # The source of what decides a row: the grading, the questions and the answering.
         "scoring": code_fingerprint(
