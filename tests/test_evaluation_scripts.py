@@ -445,6 +445,32 @@ def test_evidence_has_to_come_from_its_document():
     assert scoring.evidence_recall([], eval_data.Question("2", "q", "unanswerable")) is None
 
 
+def test_keyword_search_alone_is_measured_beside_dense_and_hybrid(settings, sample_chunks, capsys):
+    """The control for what the fusion adds: the application itself has no such mode."""
+    container = make_container(settings, sample_chunks)
+    keywords = hard.Keywords(container.store)
+    (found,) = keywords.retrieve("which agent is the guardrail", 1)
+    assert (found.chunk.source, found.score) == ("doc1.txt", 0.0) and found.keyword_score > 0
+    assert keywords.retrieve("nothing of this occurs", 1) == []
+
+    questions = [
+        eval_data.Question(
+            "1", "guardrail agent", "k", ("x",), (("doc1.txt", "filter off-topic context"),)
+        ),
+        eval_data.Question("2", "nothing of this occurs", "k", ("x",), (("doc0.txt", "rag"),)),
+        eval_data.Question("3", "guardrail agent", "unanswerable"),
+    ]
+    report = hard.retrieval_report(container, questions, top_k=1)
+    assert report["questions"] == 2  # those with evidence
+    assert report["keywords_evidence_recall"] == 0.5  # the words of the first one only
+    gap = round(report["hybrid_evidence_recall"] - report["keywords_evidence_recall"], 4)
+    assert report["hybrid_minus_keywords"]["difference"] == gap
+    assert "reranked_evidence_recall" not in report  # no reranker is configured
+
+    hard.show_retrieval({"dataset": {"title": "Three chunks"}, "top_k": 1, **report})
+    assert "keywords alone 0.500, hybrid - keywords " in capsys.readouterr().out
+
+
 def test_configurations_differ_by_the_corrective_search(
     settings, sample_chunks, monkeypatch, capsys
 ):

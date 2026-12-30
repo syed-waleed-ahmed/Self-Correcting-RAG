@@ -78,8 +78,11 @@ from scrag import evaluation_compare
 from scrag.container import Container, build_retriever
 from scrag.evaluation_compare import Answered, answer_setup, answer_with
 from scrag.evaluation_runs import Checkpoint, Row, asking_through, code_fingerprint, work_through
+from scrag.models import RetrievedChunk
 from scrag.reranker import without_reranking
 from scrag.retriever import SupportsRetrieve
+from scrag.sparse import BM25Index
+from scrag.vectorstore.base import VectorStore
 
 CONFIGS = ("hybrid", "no_search", "self_correcting", "agent")
 EARLIER = earlier_release.RELEASE  # on request; its source is pinned, so the name says it all
@@ -332,6 +335,23 @@ def show(report: dict[str, Any]) -> None:
 
 
 # --- retrieval alone -----------------------------------------------------------------------
+class Keywords:
+    """The keyword half of hybrid retrieval alone. The application has no such mode: it is
+    measured to say how much of the gain of hybrid over dense retrieval the keywords give."""
+
+    mode = "keywords"
+
+    def __init__(self, store: VectorStore) -> None:
+        _, _, self._chunks = store.versioned_snapshot()
+        self._index = BM25Index([chunk.text for chunk in self._chunks])
+
+    def retrieve(self, query: str, top_k: int | None = None) -> list[RetrievedChunk]:
+        return [
+            RetrievedChunk(chunk=self._chunks[at], score=0.0, keyword_score=score)
+            for at, score in self._index.top(query, top_k or len(self._chunks))
+        ]
+
+
 def retrieval_report(
     container: Container,
     questions: list[Question],
@@ -339,7 +359,8 @@ def retrieval_report(
     earlier: earlier_release.EarlierRelease | None = None,
 ) -> dict[str, Any]:
     """Evidence recall of the first search. Without a model, so on as many as you like.
-    With SCRAG_RERANK_MODEL set, hybrid retrieval is measured with and without it."""
+    With SCRAG_RERANK_MODEL set, hybrid retrieval is measured with and without it. Keyword
+    search alone is measured beside them, as the control for what the fusion adds."""
     questions = [question for question in questions if question.answerable]
     recall: dict[str, list[float]] = {}
     seconds: dict[str, float] = {}
@@ -365,6 +386,7 @@ def retrieval_report(
         run(mode, without_reranking(found))
         if mode == "hybrid" and container.reranker is not None:
             run("reranked", found)
+    run("keywords", Keywords(container.store))
     before: Row = {}
     if earlier is not None:
         run(EARLIER, earlier.container.retriever)
@@ -394,6 +416,7 @@ def retrieval_report(
             sum(value == 1 for value in recall["hybrid"]), len(questions)
         ),
         "hybrid_minus_dense": gain("hybrid", "dense"),
+        "hybrid_minus_keywords": gain("hybrid", "keywords"),
         **before,
         **reranked,
     }
@@ -406,7 +429,9 @@ def show_retrieval(report: dict[str, Any]) -> None:
         f"dense {text(report['dense_evidence_recall'], '.3f')}, "
         f"hybrid {text(report['hybrid_evidence_recall'], '.3f')} "
         f"(all of it: {text(report['all_evidence_found_by_hybrid'], '.3f')}), "
-        f"hybrid - dense {difference(report['hybrid_minus_dense'])}"
+        f"hybrid - dense {difference(report['hybrid_minus_dense'])}\n"
+        f"keywords alone {text(report['keywords_evidence_recall'], '.3f')}, "
+        f"hybrid - keywords {difference(report['hybrid_minus_keywords'])}"
     )
     if "earlier" in report:
         print(
