@@ -13,6 +13,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   claims. Its source is pinned by a fingerprint.
 - `scripts/hard_questions.py --provider cloudflare` asks the same models on Cloudflare Workers AI,
   whose free allowance is separate from Groq's.
+- The report of that comparison counts the grades of each configuration, names beside every
+  interval the questions on which the two configurations differ (with an exact sign test), and
+  sets the evidence that a second search finds against the first search with as many passages.
 
 ### Changed
 
@@ -23,6 +26,19 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   project phases. Earlier states stay in this changelog and where a comparison needs them.
 - Corrected there: the names in the web UI (deployment guide), the model calls per answer and the
   free limits, the number of queries in a second search (threat model), and the memory of the image.
+
+### Fixed
+
+- The comparison on SQuAD 2.0 and MultiHop-RAG graded answers by their words alone. An answer
+  that says yes or no in other words ("the focus has not changed") counted as declined, a refusal
+  with the word "no" could count as right, and any remark on what the documents do not cover made
+  a wrong answer a refusal. Now a small model also reads each answer without knowing which
+  configuration wrote it, and a second one decides where it and the word rule differ
+  (`scripts/answer_scoring.py`). On a yes-or-no question the models are not shown the dataset's
+  answer and say which of the two the answer gives. No figure from that comparison had been
+  published.
+- A checkpoint of that comparison is refused when the grading, the sample or a setting that
+  decides an answer has changed, so results of two definitions are never averaged.
 
 ## [0.8.3] - 2026-12-28
 

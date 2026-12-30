@@ -485,6 +485,7 @@ scripts/paired_bootstrap.py  confidence intervals for hybrid vs dense retrieval
 scripts/hard_questions.py  search and answers on SQuAD 2.0 and MultiHop-RAG
 scripts/judge_benchmark.py  does the evaluator find what people marked as wrong?
 scripts/fault_injection.py  does the pipeline notice planted faults?
+scripts/answer_scoring.py  how an answer to those questions is graded
 scripts/eval_data.py, eval_common.py, earlier_release.py
                        shared by the three above: datasets, quota, release 0.7.7
 loadtests/             Locust profiles, an LLM stand-in and a results summarizer
