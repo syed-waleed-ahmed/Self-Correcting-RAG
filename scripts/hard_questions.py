@@ -44,9 +44,7 @@ from pathlib import Path
 from statistics import fmean
 from typing import Any
 
-import answer_scoring
 import earlier_release
-import eval_data
 from answer_scoring import (
     GRADER_EFFORT,
     GRADERS,
@@ -516,7 +514,10 @@ def main() -> int:
         **answer_setup(container, settings.top_k),
         "settings": {name: getattr(settings, name) for name in _DECIDING},
         "graders": {"models": list(GRADERS), "reasoning_effort": GRADER_EFFORT},
-        "scoring": code_fingerprint(answer_scoring, eval_data, evaluation_compare),
+        # The source of what decides a row: the grading, the questions and the answering.
+        "scoring": code_fingerprint(
+            sys.modules[measure.__module__], sys.modules[Question.__module__], evaluation_compare
+        ),
     }
     checkpoint = Checkpoint(
         args.checkpoint or RUNS / f"{args.dataset}.jsonl", setup, ("id", "config")
