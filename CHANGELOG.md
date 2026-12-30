@@ -39,6 +39,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   published.
 - A checkpoint of that comparison is refused when the grading, the sample or a setting that
   decides an answer has changed, so results of two definitions are never averaged.
+- The test of the evaluator sets the new judge against the old one at its best threshold in
+  hindsight. Where several thresholds were equally good, which is usual with few answers, the
+  rounding of two equal numbers decided which one, and with it the recall and F1 of that row.
+  Now the one with the best F1 is taken (`scripts/judge_benchmark.py`).
 
 ## [0.8.3] - 2026-12-28
 

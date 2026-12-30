@@ -431,6 +431,22 @@ def test_requests_are_counted_together_by_evaluations_that_run_at_once(tmp_path)
     assert (tmp_path / "usage-a-model.jsonl").read_text(encoding="utf-8").endswith('{"at": 1')
 
 
+def test_of_equally_good_thresholds_the_old_judge_gets_its_best():
+    def pair(hallucinated: bool, score: float) -> judge.Pair:
+        verdict = {"score": score, "flagged": False}
+        return judge.Pair(hallucinated, verdict, verdict)
+
+    pairs = [pair(True, score) for score in (0.2, 0.2, 0.9, 1.0)]
+    pairs += [pair(False, score) for score in (0.9, 1.0, 1.0, 1.0)]
+    # Below 0.9 and below 1.0 are right about the same share of both kinds, 0.75. The second
+    # finds three of the four wrong answers instead of two, with one false alarm.
+    for threshold, recall in ((0.9, 0.5), (1.0, 0.75)):
+        found = judge._metrics(judge.below("old", threshold), pairs)
+        assert (found["balanced_accuracy"], found["recall"]) == (0.75, recall)
+    assert judge.best_threshold(pairs) == 1.0
+    assert judge.best_threshold(list(reversed(pairs))) == 1.0
+
+
 # --- hard questions ------------------------------------------------------------------------
 def chunk(source: str, text: str) -> RetrievedChunk:
     return RetrievedChunk(chunk=Chunk(id=text, source=source, text=text), score=1.0)

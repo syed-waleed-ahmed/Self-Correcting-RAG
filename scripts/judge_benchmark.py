@@ -210,12 +210,23 @@ def below(name: str, threshold: float) -> Rule:
 
 
 def best_threshold(pairs: list[Pair]) -> float:
-    """Of the old judge, by balanced accuracy on these same answers: no judge could know it."""
+    """Of the old judge, by balanced accuracy on these same answers: no judge could know it.
+
+    With few answers several thresholds are equally good. Of those the one with the best F1
+    is taken, then the lowest: the row is the old judge at its best, and not the threshold
+    that the rounding of two equal numbers prefers.
+    """
     scores = {pair.old["score"] for pair in pairs if pair.old["score"] is not None}
-    return max(
-        sorted({*scores, 1.01}),
-        key=lambda threshold: _metrics(below("old", threshold), pairs)["balanced_accuracy"] or 0,
-    )
+
+    def worth(threshold: float) -> tuple[float, float, float]:
+        found = _metrics(below("old", threshold), pairs)
+        return (
+            round(found["balanced_accuracy"] or 0, 9),
+            round(found["f1"] or 0, 9),
+            -threshold,
+        )
+
+    return max({*scores, 1.01}, key=worth)
 
 
 def _judge(rule: Rule, pairs: list[Pair], strata: list[list[Pair]]) -> dict[str, Any]:
