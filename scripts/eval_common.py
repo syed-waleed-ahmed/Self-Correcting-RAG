@@ -13,7 +13,7 @@ import json
 import logging
 import os
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -31,6 +31,7 @@ from scrag.evaluation_runs import (  # noqa: E402
     PacedClient,
     ReplyStore,
     SetupChangedError,
+    Spent,
     UsageLog,
 )
 from scrag.llm.client import ChatClient, OpenAICompatibleClient  # noqa: E402
@@ -40,6 +41,9 @@ RUNS = ROOT / "data" / "eval" / "runs"  # checkpoints: item ids and results, no 
 REPORTS = ROOT / "data" / "eval" / "reports"
 # Groq's free tier has 100 requests a day per model, and the public demo needs some.
 DAILY_REQUESTS = 60
+# A grading model's own limits: requests and tokens a minute, and its share of 24 hours.
+# This one has 3 requests and 2,000 tokens a minute, and nothing else here asks it.
+_GRADER_LIMITS = {"openai/gpt-oss-safeguard-20b": (2, 1800, 80)}
 
 # The same open models on Cloudflare Workers AI, which has a free allowance of its own.
 CLOUDFLARE_MODELS = {
@@ -153,6 +157,53 @@ def open_client(
     for model, share in sorted(shares.items()):
         print(f"{model}: {client.usage.requests_today(model)} of {share} requests spent")
     return client
+
+
+class SharedUsage(UsageLog):
+    """A count that other processes add to. It reads the file before every request, so that
+    evaluations that run at the same time keep under a model's limits together."""
+
+    def _of(self, model: str) -> list[Spent]:
+        path = self._path(model)
+        if path is None or not path.exists():
+            return super()._of(model)
+        spent = []
+        for line in path.read_bytes().splitlines():
+            try:
+                spent.append(Spent(**json.loads(line)))
+            except (ValueError, TypeError):
+                continue  # empty, or another process is writing it now
+        return spent
+
+
+def open_graders(
+    args: argparse.Namespace, name: str, models: Sequence[str], effort: str
+) -> dict[str, ChatClient]:
+    """A paced client for each grading model, in the order given.
+
+    They are asked at the configured provider, whatever --provider says: every evaluation
+    is graded by the same models. Their requests are counted in --grading-state, and their
+    replies are kept next to the others, in ``replies-NAME-grading.jsonl``.
+    """
+    settings = run_settings()
+    if not settings.llm_api_key:
+        sys.exit("No LLM key configured (GROQ_API_KEY).")
+    inner = OpenAICompatibleClient(
+        api_key=settings.llm_api_key,
+        base_url=settings.llm_base_url,
+        timeout=settings.llm_timeout,
+        max_retries=0,
+        reasoning_effort=dict.fromkeys(models, effort),
+    )
+    usage = SharedUsage(getattr(args, "grading_state", None) or args.state)
+    replies = ReplyStore(args.state / f"replies-{name}-grading.jsonl")
+    clients: dict[str, ChatClient] = {}
+    for model in models:
+        requests, tokens, share = _GRADER_LIMITS.get(model, (9, 7000, DAILY_REQUESTS))
+        limits = Limits(requests, tokens, {}, {model: share})
+        clients[model] = PacedClient(inner, limits, usage=usage, replies=replies)
+        print(f"{model}: {usage.requests_today(model)} of {share} requests spent, for grading")
+    return clients
 
 
 def open_container(

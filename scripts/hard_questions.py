@@ -10,8 +10,10 @@ answer the same questions:
 * ``self_correcting``: the whole pipeline.
 * ``agent``: plan, tools, write, verify.
 
-Right means that the answer contains the dataset's answer (yes or no: says it first), so no
-model judges. An answer to an unanswerable question is wrong; declining it is right.
+Right means that the answer concludes what the dataset's answer says. A word rule and one or
+two small models decide that together, from the question, the dataset's answer and the answer
+alone; they are not told which configuration wrote it (``answer_scoring.py``). An answer to
+an unanswerable question is wrong; declining it is right.
 "Evidence" is the passage with the answer, or the sentences that the question rests on.
 
 ``0.7.7`` is a fifth one: the last release before the pipeline could search again and check
@@ -24,23 +26,36 @@ that release (``earlier_release.py``).
 
 With all four configurations a question takes about 6 requests to the generator's model and
 4 to the evaluator's; ``0.7.7`` takes 3 to 5 more to the generator's. The same prompt is asked
-only once, so configurations that do the same share the reply. Repeat the command to continue.
+only once, so configurations that do the same share the reply. Grading takes one request to
+the first grader for each different answer, and one to the second where the word rule and
+the first grader differ. Repeat the command to continue.
 """
 
 from __future__ import annotations
 
 import argparse
-import re
-import string
 import sys
 import time
+from collections import Counter
 from collections.abc import Callable
 from functools import partial
+from math import comb
 from pathlib import Path
 from statistics import fmean
 from typing import Any
 
 import earlier_release
+from answer_scoring import (
+    GRADER_EFFORT,
+    GRADERS,
+    GRADES,
+    UNCLEAR,
+    WORDS,
+    Grader,
+    Retrieve,
+    evidence_recall,
+    measure,
+)
 from eval_common import (
     REPORTS,
     RUNS,
@@ -50,6 +65,7 @@ from eval_common import (
     guarded,
     open_client,
     open_container,
+    open_graders,
     provider_settings,
     run_settings,
     share,
@@ -58,21 +74,12 @@ from eval_common import (
 from eval_data import DATASETS, QUESTION_SETS, Question
 from paired_bootstrap import interval, interval_of
 
-from scrag.agents.evaluator import declines
+from scrag import evaluation_compare
 from scrag.container import Container, build_retriever
-from scrag.errors import ScragError
 from scrag.evaluation_compare import Answered, answer_setup, answer_with
-from scrag.evaluation_runs import (
-    Checkpoint,
-    EvaluationStopped,
-    Row,
-    asking_through,
-    work_through,
-)
-from scrag.models import RetrievedChunk
+from scrag.evaluation_runs import Checkpoint, Row, asking_through, code_fingerprint, work_through
 from scrag.reranker import without_reranking
 from scrag.retriever import SupportsRetrieve
-from scrag.usage import UsageLedger, track_usage
 
 CONFIGS = ("hybrid", "no_search", "self_correcting", "agent")
 EARLIER = earlier_release.RELEASE  # on request; its source is pinned, so the name says it all
@@ -82,77 +89,20 @@ COMPARED = (
     ("agent", "self_correcting"),
     ("self_correcting", EARLIER),
 )
-
-
-# --- right or wrong ------------------------------------------------------------------------
-_CITATION = re.compile(r"\[\d+\]")
-_PUNCTUATION = str.maketrans(dict.fromkeys(string.punctuation + "\u2018\u2019\u201c\u201d", " "))
-_LONG_ANSWER = 4  # words; from here on, most of them are enough
-
-
-def _words(value: str) -> list[str]:
-    words = _CITATION.sub(" ", value).lower().translate(_PUNCTUATION).split()
-    return [word for word in words if word not in ("a", "an", "the")]
-
-
-def is_right(answer: str, accepted: tuple[str, ...]) -> bool:
-    said = _words(answer)
-    for value in accepted:
-        wanted = _words(value)
-        if wanted in (["yes"], ["no"]):
-            if next((word for word in said if word in ("yes", "no")), None) == wanted[0]:
-                return True
-        elif len(wanted) >= _LONG_ANSWER:
-            if sum(word in said for word in wanted) >= 0.75 * len(wanted):
-                return True
-        elif wanted and f" {' '.join(wanted)} " in f" {' '.join(said)} ":
-            return True
-    return False
-
-
-def evidence_recall(chunks: list[RetrievedChunk], question: Question) -> float | None:
-    """The share of the question's evidence in ``chunks``; None if it has none."""
-    if not question.answerable:
-        return None
-    found = [
-        any(rc.chunk.source == source and _holds(rc.chunk.text, wanted) for rc in chunks)
-        for source, wanted in question.evidence
-    ]
-    return sum(found) / len(found)
-
-
-def _holds(passage: str, wanted: str) -> bool:
-    passage, wanted = " ".join(passage.split()).lower(), " ".join(wanted.split()).lower()
-    if wanted in passage:
-        return True
-    half = len(wanted) // 2  # a sentence can be divided between two chunks
-    return half >= 40 and (wanted[:half] in passage or wanted[half:] in passage)
-
-
-# --- answering -----------------------------------------------------------------------------
-def measure(answer: Callable[[str], Answered], question: Question) -> Row:
-    ledger = UsageLedger()
-    try:
-        with track_usage(ledger):
-            answered = answer(question.question)
-    except EvaluationStopped:
-        raise
-    except ScragError as exc:
-        return {"error": exc.code}
-    right = is_right(answered.answer, question.answers)
-    return {
-        "right": right,
-        # An answer that gives a part and declines the rest was given, if the part is right.
-        "refused": declines(answered.answer) and not right,
-        "status": answered.status,
-        "evidence_first": evidence_recall(answered.found_first, question),
-        "evidence_found": evidence_recall(answered.found, question),
-        "evidence_used": evidence_recall(answered.context, question),
-        "searches": answered.searches,
-        "attempts": answered.attempts,
-        "requests": ledger.calls,
-        "tokens": ledger.total_tokens,
-    }
+# Settings that decide an answer or its evidence, and are not in answer_setup's list.
+_DECIDING = (
+    "retrieval_mode",
+    "hybrid_candidate_pool",
+    "rrf_k",
+    "chunk_size",
+    "chunk_overlap",
+    "embedding_model",
+    "guardrail_mode",
+    "max_self_correct_steps",
+    "generator_max_tokens",
+    "evaluator_max_tokens",
+    "llm_reasoning_effort",
+)
 
 
 # --- summary -------------------------------------------------------------------------------
@@ -183,6 +133,84 @@ def _gain(name: str, pairs: list[tuple[Row, Row]]) -> float | None:
     return None if one is None or other is None else one - other
 
 
+def _unanswerable(row: Row) -> bool:
+    return bool(row["kind"] == "unanswerable")
+
+
+# The scores that are a share of questions: what one row counts for it, None if it is not
+# among them. (Of the answers that were given, each configuration has its own.)
+_COUNTED: dict[str, Callable[[Row], bool | None]] = {
+    "right_or_rightly_refused": lambda row: (
+        bool(row["right"]) or (bool(row["refused"]) and _unanswerable(row))
+    ),
+    "coverage": lambda row: None if _unanswerable(row) else not row["refused"],
+    "right_refusals": lambda row: bool(row["refused"]) if _unanswerable(row) else None,
+}
+
+
+def _differing(name: str, pairs: list[tuple[Row, Row]]) -> dict[str, Any]:
+    """On which questions the first configuration does better, and worse. An interval alone
+    hides that: with no such question it is [0, 0], which reads as certainty. A difference
+    rests on these answers alone, so they are the ones to read."""
+    counted = _COUNTED.get(name)
+    if counted is None:
+        return {}
+    values = [(one["id"], counted(one), counted(other)) for one, other in pairs]
+    better = [question for question, one, other in values if one and other is False]
+    worse = [question for question, one, other in values if other and one is False]
+    return {
+        "better": len(better),
+        "worse": len(worse),
+        "sign_test_p": _sign_test(len(better), len(worse)),
+        "better_on": better,
+        "worse_on": worse,
+    }
+
+
+def _sign_test(better: int, worse: int) -> float:
+    """Exact and two-sided: how likely a split at least this uneven is, if neither is better."""
+    differing = better + worse
+    tail = sum(comb(differing, n) for n in range(min(better, worse) + 1))
+    return round(min(1.0, 2 * tail / 2**differing), 4)
+
+
+def _grades(rows: list[Row]) -> dict[str, dict[str, int]]:
+    """How many answers got each grade. Without a reference none can be correct."""
+    found = {}
+    for name, unanswerable, grades in (
+        ("answerable", False, GRADES),
+        ("unanswerable", True, GRADES[1:]),
+    ):
+        counts = Counter(row["grade"] for row in rows if _unanswerable(row) == unanswerable)
+        found[name] = {grade: counts[grade] for grade in (*grades, UNCLEAR)}
+    return found
+
+
+def _grading(rows: list[Row]) -> dict[str, Any]:
+    """How the grades came about, and which answers the word rule alone grades otherwise."""
+    asked = Counter(len(row["graded_by"]) - 1 for row in rows)  # models, beside the word rule
+    return {
+        "answers": len(rows),
+        "word_rule_and_first_grader_agree": sum(
+            1 for row in rows if len(row["graded_by"]) == 2 and row["grade"] != UNCLEAR
+        ),
+        "second_grader_asked": sum(count for models, count in asked.items() if models > 1),
+        UNCLEAR: sum(row["grade"] == UNCLEAR for row in rows),
+        "graded_otherwise_by_the_word_rule": [
+            [row["id"], row["config"], row["graded_by"][WORDS], row["grade"]]
+            for row in rows
+            if row["graded_by"][WORDS] != row["grade"]
+        ],
+    }
+
+
+def _paired(deltas: list[float]) -> dict[str, Any]:
+    return {
+        "difference": round(fmean(deltas), 4),
+        "interval_95": [round(bound, 4) for bound in interval(deltas)],
+    }
+
+
 def summarize(rows: list[Row], configs: list[str]) -> dict[str, Any]:
     """Only questions that every configuration answered, so all have the same ones."""
     by_question: dict[str, dict[str, Row]] = {}
@@ -194,17 +222,19 @@ def summarize(rows: list[Row], configs: list[str]) -> dict[str, Any]:
     if not complete:
         return summary
     first = [found[configs[0]] for found in complete]
-    summary["unanswerable"] = sum(row["kind"] == "unanswerable" for row in first)
+    summary["unanswerable"] = sum(map(_unanswerable, first))
     for config in configs:
         own = [found[config] for found in complete]
         summary["configs"][config] = {
             **_scores(own),
+            "grades": _grades(own),
             **{
                 name: _mean(own, name)
                 for name in (
                     "evidence_first",
                     "evidence_found",
                     "evidence_used",
+                    "passages",
                     "searches",
                     "attempts",
                     "requests",
@@ -212,6 +242,7 @@ def summarize(rows: list[Row], configs: list[str]) -> dict[str, Any]:
                 )
             },
         }
+    summary["grading"] = _grading([found[config] for found in complete for config in configs])
     for config, other in COMPARED:
         if config not in configs or other not in configs:
             continue
@@ -219,7 +250,7 @@ def summarize(rows: list[Row], configs: list[str]) -> dict[str, Any]:
         strata = [
             group
             for kind in (True, False)
-            if (group := [p for p in pairs if (p[0]["kind"] == "unanswerable") == kind])
+            if (group := [pair for pair in pairs if _unanswerable(pair[0]) == kind])
         ]
         entry = {}
         for name in SCORES:
@@ -228,19 +259,24 @@ def summarize(rows: list[Row], configs: list[str]) -> dict[str, Any]:
             entry[name] = {
                 "difference": None if value is None else round(value, 4),
                 "interval_95": found_interval and [round(b, 4) for b in found_interval],
+                **_differing(name, pairs),
             }
         summary["differences"][f"{config} - {other}"] = entry
     if "self_correcting" in configs:
-        corrected = [
-            row["evidence_found"] - row["evidence_first"]
+        searched = [
+            row
             for found in complete
             if (row := found["self_correcting"])["evidence_first"] is not None
         ]
-        if corrected:
+        if searched:
             summary["evidence_by_corrective_search"] = {
-                "questions": len(corrected),
-                "difference": round(fmean(corrected), 4),
-                "interval_95": [round(bound, 4) for bound in interval(corrected)],
+                "questions": len(searched),
+                **_paired([row["evidence_found"] - row["evidence_first"] for row in searched]),
+                # What its new queries add: against the first search with as many passages.
+                "passages": round(fmean(row["passages"] for row in searched), 2),
+                "minus_same_budget": _paired(
+                    [row["evidence_found"] - row["evidence_same_budget"] for row in searched]
+                ),
             }
     return summary
 
@@ -249,12 +285,19 @@ def tell(row: Row) -> None:
     if "error" in row:
         found = f"ERROR {row['error']}"
     else:
-        result = "right" if row["right"] else "refused" if row["refused"] else "wrong"
+        words = row["graded_by"][WORDS]
+        grade = row["grade"] if words == row["grade"] else f"{row['grade']} (words: {words})"
         found = (
-            f"{result:<7} evidence {text(row['evidence_first'])} -> "
+            f"{grade:<9} evidence {text(row['evidence_first'])} -> "
             f"{text(row['evidence_found'])}, {row['requests']} requests, {row['tokens']} tokens"
         )
     print(f"  {row['id']} {row['kind']:<12} {row['config']:<15} {found}", flush=True)
+
+
+def _compared(name: str, entry: dict[str, Any]) -> str:
+    """ "overall +0.09 [-0.18, +0.36] (2 better, 1 worse)" """
+    counts = f" ({entry['better']} better, {entry['worse']} worse)" if "better" in entry else ""
+    return f"{name} {difference(entry)}{counts}"
 
 
 def show(report: dict[str, Any]) -> None:
@@ -262,15 +305,30 @@ def show(report: dict[str, Any]) -> None:
         f"{report['dataset']['title']}: {report['questions']} of {report['planned_questions']} "
         f"questions, {report.get('unanswerable', 0)} unanswerable"
     )
-    head = ("overall", "coverage", "of given", "refusals", "ev. 1st", "ev. all", "requests")
-    print(f"{'config':<16} " + " ".join(f"{name:>8}" for name in head))
-    names = (*SCORES, "evidence_first", "evidence_found", "requests")
+    head = ("overall", "coverage", "of given", "refusals", "ev. 1st", "ev. all", "ev. used")
+    print(f"{'config':<16} " + " ".join(f"{name:>8}" for name in (*head, "requests")))
+    names = (*SCORES, "evidence_first", "evidence_found", "evidence_used", "requests")
     for config, row in report["configs"].items():
         print(f"{config:<16} " + " ".join(f"{text(row[name]):>8}" for name in names))
+    for config, row in report["configs"].items():
+        counts = "; ".join(
+            f"{kind} " + ", ".join(f"{count} {grade}" for grade, count in grades.items())
+            for kind, grades in row["grades"].items()
+        )
+        print(f"{config}: {counts}")
+    if grading := report.get("grading"):
+        print(
+            f"grading: {grading['answers']} answers, the word rule and the first grader agree "
+            f"on {grading['word_rule_and_first_grader_agree']}, {grading[UNCLEAR]} unclear"
+        )
     for name, entry in report["differences"].items():
-        print(f"{name}: " + ", ".join(f"{s} {difference(entry[s])}" for s in SCORES))
+        print(f"{name}: " + ", ".join(_compared(s, entry[s]) for s in SCORES))
     if found := report.get("evidence_by_corrective_search"):
-        print(f"evidence found by the corrective search: {difference(found)}")
+        print(
+            f"evidence found by the corrective search: {difference(found)}; against the first "
+            f"search with as many passages ({found['passages']}): "
+            f"{difference(found['minus_same_budget'])}"
+        )
 
 
 # --- retrieval alone -----------------------------------------------------------------------
@@ -386,6 +444,14 @@ def main() -> int:
         "the environment or .env (default: the configured provider). Give it a --state and a "
         "--checkpoint of its own: replies of two providers must not mix",
     )
+    parser.add_argument(
+        "--grading-state",
+        type=Path,
+        metavar="DIR",
+        help="where the graders' requests are counted (default: --state). The graders are always "
+        "asked at the configured provider, so evaluations that run at the same time need the "
+        "same directory here to stay under the graders' limits together",
+    )
     add_run_options(parser)
     args = parser.parse_args()
     configs = args.configs.split(",")
@@ -407,6 +473,8 @@ def main() -> int:
             settings,
         )
         models |= earlier.models
+    if models & set(GRADERS):
+        parser.error("a grading model must not be one of the models that answer")
     client = open_client(args, settings, models, args.dataset)
     container = open_container(settings, client, questions.documents)
     if earlier is not None:
@@ -426,7 +494,8 @@ def main() -> int:
         path = args.output or REPORTS / f"{args.dataset}-retrieval.json"
         return finish(report, path, show_retrieval)
 
-    assert container.pipeline is not None and container.agent is not None
+    pipeline = container.pipeline
+    assert pipeline is not None and container.agent is not None
 
     def answering(config: str) -> Callable[[str], Answered]:
         if config == EARLIER:
@@ -434,16 +503,38 @@ def main() -> int:
             return partial(earlier.answer, top_k=settings.top_k)
         return partial(answer_with, container, config, top_k=settings.top_k)
 
-    setup = {"benchmark": args.dataset, **about, **answer_setup(container, settings.top_k)}
+    def first_search(config: str) -> Retrieve | None:
+        """Of the one configuration that can search again: the search it starts with."""
+        return pipeline.retriever.retrieve if config == "self_correcting" else None
+
+    grader = Grader(open_graders(args, args.dataset, GRADERS, GRADER_EFFORT))
+    setup = {
+        "benchmark": args.dataset,
+        **about,
+        **answer_setup(container, settings.top_k),
+        "settings": {name: getattr(settings, name) for name in _DECIDING},
+        "graders": {"models": list(GRADERS), "reasoning_effort": GRADER_EFFORT},
+        # The source of what decides a row: the grading, the questions and the answering.
+        "scoring": code_fingerprint(
+            sys.modules[measure.__module__], sys.modules[Question.__module__], evaluation_compare
+        ),
+    }
     checkpoint = Checkpoint(
         args.checkpoint or RUNS / f"{args.dataset}.jsonl", setup, ("id", "config")
     )
-    with asking_through(client, container.pipeline, container.agent):
+    with asking_through(client, pipeline, container.agent):
         progress = work_through(
             (
                 (
                     {"id": question.id, "kind": question.kind, "config": config},
-                    partial(measure, answering(config), question),
+                    partial(
+                        measure,
+                        answering(config),
+                        question,
+                        grader,
+                        first_search(config),
+                        first_search=config != "agent",
+                    ),
                 )
                 for question in questions.questions
                 for config in configs
@@ -454,7 +545,8 @@ def main() -> int:
     report = {
         **setup,
         "planned_questions": len(questions.questions),
-        "stopped": progress.stopped,
+        # An answer that waits for its grade is not finished either.
+        "stopped": progress.stopped or grader.stopped,
         **({"earlier": earlier.about()} if earlier is not None else {}),
         **summarize(progress.rows, configs),
     }

@@ -180,6 +180,19 @@ and stops at a limit per day, and a later run continues there. With `--provider 
 the same models on Cloudflare Workers AI, whose free allowance is separate from Groq's
 (`CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` in `.env`). One comparison never mixes the two.
 
+An answer counts as right if it concludes what the dataset's answer says. Three graders decide
+that (`scripts/answer_scoring.py`): a rule that looks for the dataset's words in the answer, and
+two small models that read the question and the answer, and are not told which configuration
+wrote it. Where the dataset's answer is yes or no, a model is not shown it and says which of the
+two the answer gives, if either; otherwise it compares the answer with the dataset's. The second
+model is asked where the rule and the first one differ. The grade is the one that two of the
+three give, and an answer without such a grade counts as wrong. The words alone are not enough:
+"the focus has not changed" answers a yes-or-no question without a "no", and "the documents
+contain no information" has one without answering. A model that is shown a "yes" is not enough
+either: it finds one in an answer that only reports facts on the subject. The report keeps every
+vote, lists the answers that the word rule alone grades otherwise, and names beside each interval
+the questions on which the two configurations differ.
+
 ### Compared with release 0.7.7 (2026-12-29)
 
 Release 0.7.7 is the last one without a second search and without a check of single claims, so

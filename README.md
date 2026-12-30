@@ -483,10 +483,11 @@ scripts/smoke.py       smoke test for a running API (local or deployed)
 scripts/record_samples.py  record real runs for the demo's sample questions
 scripts/paired_bootstrap.py  confidence intervals for hybrid vs dense retrieval
 scripts/hard_questions.py  search and answers on SQuAD 2.0 and MultiHop-RAG
+scripts/answer_scoring.py  how an answer to those questions is graded
 scripts/judge_benchmark.py  does the evaluator find what people marked as wrong?
 scripts/fault_injection.py  does the pipeline notice planted faults?
 scripts/eval_data.py, eval_common.py, earlier_release.py
-                       shared by the three above: datasets, quota, release 0.7.7
+                       shared by the scripts above: datasets, quota, release 0.7.7
 loadtests/             Locust profiles, an LLM stand-in and a results summarizer
 web/                   Next.js + Tailwind UI (static export): the workspace and an about page
 data/docs/             the sample documents that `scrag ingest` indexes
