@@ -39,7 +39,6 @@ import time
 from collections import Counter
 from collections.abc import Callable
 from functools import partial
-from math import comb
 from pathlib import Path
 from statistics import fmean
 from typing import Any
@@ -57,8 +56,10 @@ from answer_scoring import (
     measure,
 )
 from eval_common import (
+    DECIDING,
     REPORTS,
     RUNS,
+    add_grading_option,
     add_run_options,
     difference,
     finish,
@@ -69,6 +70,7 @@ from eval_common import (
     provider_settings,
     run_settings,
     share,
+    sign_test,
     text,
 )
 from eval_data import DATASETS, QUESTION_SETS, Question
@@ -91,20 +93,6 @@ COMPARED = (
     ("self_correcting", "no_search"),
     ("agent", "self_correcting"),
     ("self_correcting", EARLIER),
-)
-# Settings that decide an answer or its evidence, and are not in answer_setup's list.
-_DECIDING = (
-    "retrieval_mode",
-    "hybrid_candidate_pool",
-    "rrf_k",
-    "chunk_size",
-    "chunk_overlap",
-    "embedding_model",
-    "guardrail_mode",
-    "max_self_correct_steps",
-    "generator_max_tokens",
-    "evaluator_max_tokens",
-    "llm_reasoning_effort",
 )
 
 
@@ -164,17 +152,10 @@ def _differing(name: str, pairs: list[tuple[Row, Row]]) -> dict[str, Any]:
     return {
         "better": len(better),
         "worse": len(worse),
-        "sign_test_p": _sign_test(len(better), len(worse)),
+        "sign_test_p": sign_test(len(better), len(worse)),
         "better_on": better,
         "worse_on": worse,
     }
-
-
-def _sign_test(better: int, worse: int) -> float:
-    """Exact and two-sided: how likely a split at least this uneven is, if neither is better."""
-    differing = better + worse
-    tail = sum(comb(differing, n) for n in range(min(better, worse) + 1))
-    return round(min(1.0, 2 * tail / 2**differing), 4)
 
 
 def _grades(rows: list[Row]) -> dict[str, dict[str, int]]:
@@ -469,14 +450,7 @@ def main() -> int:
         "the environment or .env (default: the configured provider). Give it a --state and a "
         "--checkpoint of its own: replies of two providers must not mix",
     )
-    parser.add_argument(
-        "--grading-state",
-        type=Path,
-        metavar="DIR",
-        help="where the graders' requests are counted (default: --state). The graders are always "
-        "asked at the configured provider, so evaluations that run at the same time need the "
-        "same directory here to stay under the graders' limits together",
-    )
+    add_grading_option(parser)
     add_run_options(parser)
     args = parser.parse_args()
     configs = args.configs.split(",")
@@ -537,7 +511,7 @@ def main() -> int:
         "benchmark": args.dataset,
         **about,
         **answer_setup(container, settings.top_k),
-        "settings": {name: getattr(settings, name) for name in _DECIDING},
+        "settings": {name: getattr(settings, name) for name in DECIDING},
         "graders": {"models": list(GRADERS), "reasoning_effort": GRADER_EFFORT},
         # The source of what decides a row: the grading, the questions and the answering.
         "scoring": code_fingerprint(

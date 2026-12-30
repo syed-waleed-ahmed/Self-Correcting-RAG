@@ -15,6 +15,7 @@ import os
 import sys
 from collections.abc import Callable, Sequence
 from dataclasses import replace
+from math import comb
 from pathlib import Path
 from typing import Any
 
@@ -44,6 +45,20 @@ DAILY_REQUESTS = 60
 # A grading model's own limits: requests and tokens a minute, and its share of 24 hours.
 # This one has 3 requests and 2,000 tokens a minute, and nothing else here asks it.
 _GRADER_LIMITS = {"openai/gpt-oss-safeguard-20b": (2, 1800, 80)}
+# Settings that decide an answer or its evidence, and are not in answer_setup's list.
+DECIDING = (
+    "retrieval_mode",
+    "hybrid_candidate_pool",
+    "rrf_k",
+    "chunk_size",
+    "chunk_overlap",
+    "embedding_model",
+    "guardrail_mode",
+    "max_self_correct_steps",
+    "generator_max_tokens",
+    "evaluator_max_tokens",
+    "llm_reasoning_effort",
+)
 
 # The same open models on Cloudflare Workers AI, which has a free allowance of its own.
 CLOUDFLARE_MODELS = {
@@ -111,6 +126,17 @@ def adapted(client: Any, base_url: str) -> Any:
 
     completions.create = create
     return client
+
+
+def add_grading_option(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--grading-state",
+        type=Path,
+        metavar="DIR",
+        help="where the graders' requests are counted (default: --state). The graders are always "
+        "asked at the configured provider, so evaluations that run at the same time need the "
+        "same directory here to stay under the graders' limits together",
+    )
 
 
 def run_settings(**overrides: Any) -> Settings:
@@ -263,3 +289,33 @@ def difference(entry: dict[str, Any]) -> str:
         return "n/a"
     low, high = entry["interval_95"]
     return f"{entry['difference']:+.2f} [{low:+.2f}, {high:+.2f}]"
+
+
+def sign_test(better: int, worse: int) -> float:
+    """Exact and two-sided: how likely a split at least this uneven is, if neither is better."""
+    differing = better + worse
+    tail = sum(comb(differing, n) for n in range(min(better, worse) + 1))
+    return round(min(1.0, 2 * tail / 2**differing), 4)
+
+
+def exact_interval(part: int, whole: int) -> list[float]:
+    """The 95% interval of a share by Clopper and Pearson, for counts too small for any
+    other: the shares under which ``part`` of ``whole``, or a count further out, has a
+    probability of at least 2.5%."""
+    if not whole:
+        return [0.0, 1.0]
+
+    def tail(p: float, counts: range) -> float:
+        return sum(comb(whole, n) * p**n * (1 - p) ** (whole - n) for n in counts)
+
+    def turn(holds: Callable[[float], bool]) -> float:
+        """The share up to which ``holds`` is true."""
+        low, high = 0.0, 1.0
+        for _ in range(50):
+            middle = (low + high) / 2
+            low, high = (middle, high) if holds(middle) else (low, middle)
+        return (low + high) / 2
+
+    lower = turn(lambda p: tail(p, range(part, whole + 1)) < 0.025) if part else 0.0
+    upper = turn(lambda p: tail(p, range(part + 1)) >= 0.025) if part < whole else 1.0
+    return [round(lower, 4), round(upper, 4)]

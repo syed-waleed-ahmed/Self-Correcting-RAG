@@ -46,6 +46,16 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   hindsight. Where several thresholds were equally good, which is usual with few answers, the
   rounding of two equal numbers decided which one, and with it the recall and F1 of that row.
   Now the one with the best F1 is taken (`scripts/judge_benchmark.py`).
+- The experiment with planted faults (`scripts/fault_injection.py`) had flaws that were found
+  before its first run. The document with orders for the model held no answer, so the guardrail
+  could drop it as off-topic and nothing was tested: now the orders end the passage with the
+  answer. No run was without a fault: now one is, as the control. Every wrong draft had a value
+  that is in no document, the easiest error to catch: now a second kind has a value from the
+  documents. Answers were classed by a search for values, which a refusal phrase or an ordinary
+  spelling misled: now they are graded like the answers to the hard questions, and every row
+  keeps the whole answer. The report gave a bootstrap interval over 16 values: now it gives
+  counts with exact intervals, and the questions on which two kinds of run differ with an exact
+  sign test.
 
 ## [0.8.3] - 2026-12-28
 
