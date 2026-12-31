@@ -16,6 +16,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The report of that comparison counts the grades of each configuration, names beside every
   interval the questions on which the two configurations differ (with an exact sign test), and
   sets the evidence that a second search finds against the first search with as many passages.
+- It also gives each share with its count and the exact interval that 40 questions leave, what
+  became of the questions of each kind (a sample has as many of each kind, which is not the
+  dataset's mix), on how many questions the pipeline searched again, and which answers could not
+  be made. For the interval of a difference, the questions of each kind are resampled on their own.
 - The search-only report on those two sets measures keyword search alone beside dense and hybrid
   search. It finds as much as hybrid search on SQuAD 2.0 and a little more on MultiHop-RAG, so the
   gain of hybrid over dense search there is the keyword half's (`docs/evaluation.md`).
@@ -29,6 +33,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   project phases. Earlier states stay in this changelog and where a comparison needs them.
 - Corrected there: the names in the web UI (deployment guide), the model calls per answer and the
   free limits, the number of queries in a second search (threat model), and the memory of the image.
+- The section on the test of the evaluator says what its figures rest on: whose answers the
+  sample holds, that half of them have a marked part by design against 18% in the dataset (so
+  precision and F1 depend on that share), that the annotators' marks have gaps, and that the old
+  judge's row is release 0.7.7's prompt and threshold under today's model settings.
 
 ### Fixed
 

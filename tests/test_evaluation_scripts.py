@@ -545,6 +545,21 @@ def test_configurations_differ_by_the_corrective_search(
         "answerable": {"correct": 1, "missing": 0, "incorrect": 0, "unclear": 0},
         "unanswerable": {"missing": 0, "incorrect": 1, "unclear": 0},
     }
+    # Each share with its count, and the exact interval that so few questions leave.
+    assert found["self_correcting"]["counts"] == {
+        "right_or_rightly_refused": [1, 2],
+        "coverage": [1, 1],
+        "right_among_given": [1, 2],
+        "right_refusals": [0, 1],
+    }
+    assert found["self_correcting"]["intervals_95"]["right_or_rightly_refused"] == [0.0126, 0.9874]
+    assert found["no_search"]["counts"]["right_among_given"] == [0, 0]  # it gave no answer
+    assert found["no_search"]["intervals_95"]["right_among_given"] is None
+    assert found["self_correcting"]["by_kind"] == {
+        "answerable": {"questions": 1, "right": 1, "refused": 0, "wrong": 0},
+        "unanswerable": {"questions": 1, "right": 0, "refused": 0, "wrong": 1},
+    }
+    assert found["no_search"]["by_kind"]["unanswerable"]["refused"] == 1
     assert summary["grading"] == {
         "answers": 4,
         "word_rule_and_first_grader_agree": 4,
@@ -555,6 +570,9 @@ def test_configurations_differ_by_the_corrective_search(
     gained = summary["evidence_by_corrective_search"]
     assert (gained["difference"], gained["passages"]) == (1.0, 2)
     assert gained["minus_same_budget"]["difference"] == 1.0
+    # On how many questions it searched again at all, and what it found on those.
+    assert (gained["questions"], gained["searched_again"]) == (1, 1)
+    assert gained["of_those"]["minus_same_budget"]["difference"] == 1.0
     # Beside each interval: on how many questions the two differ, and in which direction.
     compared = summary["differences"]["self_correcting - no_search"]
     overall = compared["right_or_rightly_refused"]
@@ -565,6 +583,11 @@ def test_configurations_differ_by_the_corrective_search(
     assert "better" not in compared["right_among_given"]  # not a share of the questions
     # A question that one configuration has not answered yet is left out for all.
     assert hard.summarize([*full, without[0]], ["no_search", "self_correcting"])["questions"] == 1
+    # And an answer that could not be made is named, with its reason.
+    failed = {"id": "2", "kind": "unanswerable", "config": "no_search", "error": "llm_error"}
+    partly = hard.summarize([*full, without[0], failed], ["no_search", "self_correcting"])
+    assert (partly["questions"], partly["left_out"]) == (1, [["2", "no_search", "llm_error"]])
+    assert summary["left_out"] == []
 
     hard.show({"dataset": {"title": "Two questions"}, "planned_questions": 2, **summary})
     shown = capsys.readouterr().out
@@ -573,6 +596,43 @@ def test_configurations_differ_by_the_corrective_search(
     assert "right_or_rightly_refused +0.00 [+0.00, +0.00] (1 better, 1 worse)" in shown
     assert "right_among_given n/a," in shown
     assert "against the first search with as many passages (2.0): +1.00 [" in shown
+    counted = "right_or_rightly_refused 1 of 2 [0.01, 0.99], coverage "
+    assert f"self_correcting: {counted}1 of 1 [" in shown
+    assert f"no_search: {counted}0 of 1 [" in shown
+    assert "right_among_given of none, right_refusals 1 of 1 [" in shown
+    assert (
+        "self_correcting by kind: answerable 1 right, 0 refused, 0 wrong; "
+        "unanswerable 0 right, 0 refused, 1 wrong"
+    ) in shown
+    assert "it searched again on 1 of 1 questions; on those: +1.00 [" in shown
+    hard.show({"dataset": {"title": "Two questions"}, "planned_questions": 2, **partly})
+    assert "left out: 1 x llm_error" in capsys.readouterr().out
+
+
+def test_a_resample_keeps_the_number_of_questions_of_each_kind(monkeypatch):
+    """MultiHop-RAG is sampled with as many questions of each of four kinds."""
+    resampled = []
+
+    def interval_of(statistic, strata, seed=0):
+        resampled.append([[one["id"] for one, _ in stratum] for stratum in strata])
+        return (0.0, 0.0)
+
+    monkeypatch.setattr(hard, "interval_of", interval_of)
+    votes = {"words": "missing", "first": "missing"}
+    rows = [
+        {"id": str(number), "kind": kind, "config": config, "grade": "missing"}
+        | {"graded_by": votes, "right": False, "refused": True, "evidence_first": None}
+        for number, kind in enumerate(("inference", "unanswerable", "comparison", "inference"))
+        for config in ("hybrid", "self_correcting")
+    ]
+    summary = hard.summarize(rows, ["hybrid", "self_correcting"])
+    assert resampled[0] == [["0", "3"], ["1"], ["2"]]
+    assert summary["configs"]["hybrid"]["by_kind"]["inference"] == {
+        "questions": 2,
+        "right": 0,
+        "refused": 2,
+        "wrong": 0,
+    }
 
 
 def test_an_answer_graded_otherwise_by_the_words_is_listed_and_an_open_one_counts_as_wrong():
