@@ -118,13 +118,31 @@ python scripts/paired_bootstrap.py data/eval/reports/retrieval-k3.json data/eval
 The evaluator decides whether an answer is corrected and what the reader is told about it,
 so it has to be tested itself. [RAGTruth](https://github.com/ParticleMedia/RAGTruth) (MIT
 licence) has answers of language models to questions over given passages, in which people
-marked every part that the passages don't support.
+marked the parts that the passages don't support.
 
 `scripts/judge_benchmark.py` shows the same answers to two judges that ask the same model:
 - **claim by claim:** SCRAG's evaluator; a problem if any claim is unsupported (`new` in the
   reports);
 - **one score:** a single score from 0 to 1 for the whole answer, and a problem below 0.7, as
   the evaluator of release 0.7.7 did it (`old`).
+
+"One score" is the prompt, the parsing and the threshold of release 0.7.7, not that release as
+it ran. Both judges ask the model of their row with low reasoning effort, as SCRAG asks these
+models; release 0.7.7 sent no such setting and judged with its generator's model.
+
+The sample is 100 answers from the question-answering part of RAGTruth's test split, each to
+another question over three passages. Six models of 2023 wrote them: Llama 2 (7B, 13B and 70B),
+Mistral 7B, GPT-3.5 and GPT-4. SCRAG's own generator is not among them, and 49 of the 50
+answers with a marked part are by Llama 2 or Mistral, so what the judges find here is mostly
+those models' errors.
+
+Half of the sample has a marked part by design; of the 875 answers it is drawn from, 18% have
+one. Precision and F1 depend on that share: a judge that flags every answer has an F1 of 0.67
+here. The wrong answers found, the false alarms and balanced accuracy do not depend on it.
+
+The yardstick is the annotators' marks, and they have gaps. Answer 14054 has no mark and says
+that the meat is done at 145 degrees Fahrenheit, where its passage says 150; every run flags
+it, and it counts as a false alarm.
 
 | Model | Judge | Wrong answers found | False alarms | Precision | Recall | F1 | Tokens per answer |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -151,7 +169,9 @@ Claim by claim minus one score, with a 95% interval from a paired bootstrap:
 - **The fallback model misses 10 of the 24 wrong answers.** The response names the model
   that judged (`judge_model`).
 - 23 and 48 of 100 planned answers are done. Groq's free quota ends a day's run; the script
-  continues where it stopped, and the numbers here will change.
+  continues where it stopped, and the numbers here will change. Until both runs are complete,
+  the rows of the two models cover different answers (the first 23 and the first 48 of one
+  order), so they do not compare the models.
 
 ## Harder question sets (search only, 2026-12-28)
 

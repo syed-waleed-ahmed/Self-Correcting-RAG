@@ -33,6 +33,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   project phases. Earlier states stay in this changelog and where a comparison needs them.
 - Corrected there: the names in the web UI (deployment guide), the model calls per answer and the
   free limits, the number of queries in a second search (threat model), and the memory of the image.
+- The section on the test of the evaluator says what its figures rest on: whose answers the
+  sample holds, that half of them have a marked part by design against 18% in the dataset (so
+  precision and F1 depend on that share), that the annotators' marks have gaps, and that the old
+  judge's row is release 0.7.7's prompt and threshold under today's model settings.
 
 ### Fixed
 
