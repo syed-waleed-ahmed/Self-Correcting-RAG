@@ -185,6 +185,21 @@ and stops at a limit per day, and a later run continues there. With `--provider 
 the same models on Cloudflare Workers AI, whose free allowance is separate from Groq's
 (`CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` in `.env`). One comparison never mixes the two.
 
+The answers are measured on 40 questions of each set, drawn with a fixed seed. For SQuAD 2.0 these
+are 20 that a paragraph answers and 20 that none does, each about another paragraph. For
+MultiHop-RAG they are 10 each that connect, compare or order facts from several articles, and 10
+that the articles can't answer. That is not the datasets' mix (12% of MultiHop-RAG can't be
+answered), so a score over all 40 describes the sample, and the report gives the outcome for each
+kind beside it. Every configuration answers the same questions, and where two of them send the same
+prompt they get the same reply, so their answers differ only where their steps do.
+
+The main figure is the share of questions that are answered rightly or, where the documents have no
+answer, rightly declined. It is compared between the whole pipeline and the pipeline without a
+second search, and between the whole pipeline and one generation after a hybrid search. With 40
+questions a share is a rough figure, so the report gives its count and exact interval. For a
+difference it gives an interval from resampling the questions of each kind, the number of questions
+on which the two configurations differ in each direction, and an exact sign test on those.
+
 An answer counts as right if it concludes what the dataset's answer says. Three graders decide
 that (`scripts/answer_scoring.py`): a rule that looks for the dataset's words in the answer, and
 two small models that read the question and the answer, and are not told which configuration

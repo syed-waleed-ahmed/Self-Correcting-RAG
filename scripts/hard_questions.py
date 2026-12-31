@@ -62,6 +62,7 @@ from eval_common import (
     add_grading_option,
     add_run_options,
     difference,
+    exact_interval,
     finish,
     guarded,
     open_client,
@@ -97,21 +98,43 @@ COMPARED = (
 
 
 # --- summary -------------------------------------------------------------------------------
-def _scores(rows: list[Row]) -> dict[str, float | None]:
-    answerable = [row for row in rows if row["kind"] != "unanswerable"]
-    unanswerable = [row for row in rows if row["kind"] == "unanswerable"]
+def _unanswerable(row: Row) -> bool:
+    return bool(row["kind"] == "unanswerable")
+
+
+def _counts(rows: list[Row]) -> dict[str, tuple[int, int]]:
+    """Each score as a count: how many, of how many."""
+    answerable = [row for row in rows if not _unanswerable(row)]
+    unanswerable = [row for row in rows if _unanswerable(row)]
     given = [row for row in rows if not row["refused"]]
     right = sum(row["right"] for row in rows)
     refused = sum(row["refused"] for row in unanswerable)
     return {
-        "right_or_rightly_refused": share(right + refused, len(rows)),
-        "coverage": share(sum(not row["refused"] for row in answerable), len(answerable)),
-        "right_among_given": share(right, len(given)),
-        "right_refusals": share(refused, len(unanswerable)),
+        "right_or_rightly_refused": (right + refused, len(rows)),
+        "coverage": (sum(not row["refused"] for row in answerable), len(answerable)),
+        "right_among_given": (right, len(given)),
+        "right_refusals": (refused, len(unanswerable)),
     }
 
 
+def _scores(rows: list[Row]) -> dict[str, float | None]:
+    return {name: share(part, whole) for name, (part, whole) in _counts(rows).items()}
+
+
 SCORES = ("right_or_rightly_refused", "coverage", "right_among_given", "right_refusals")
+
+
+def _by_kind(rows: list[Row]) -> dict[str, dict[str, int]]:
+    """What became of the questions of each kind. A sample has as many of each kind, which is
+    not the dataset's mix, so a score over all questions describes the sample."""
+    found: dict[str, dict[str, int]] = {}
+    for row in rows:
+        counts = found.setdefault(
+            row["kind"], dict.fromkeys(("questions", "right", "refused", "wrong"), 0)
+        )
+        counts["questions"] += 1
+        counts["right" if row["right"] else "refused" if row["refused"] else "wrong"] += 1
+    return found
 
 
 def _mean(rows: list[Row], name: str) -> float | None:
@@ -122,10 +145,6 @@ def _mean(rows: list[Row], name: str) -> float | None:
 def _gain(name: str, pairs: list[tuple[Row, Row]]) -> float | None:
     one, other = (_scores([pair[n] for pair in pairs])[name] for n in (0, 1))
     return None if one is None or other is None else one - other
-
-
-def _unanswerable(row: Row) -> bool:
-    return bool(row["kind"] == "unanswerable")
 
 
 # The scores that are a share of questions: what one row counts for it, None if it is not
@@ -195,6 +214,18 @@ def _paired(deltas: list[float]) -> dict[str, Any]:
     }
 
 
+def _found_more(rows: list[Row]) -> dict[str, Any]:
+    """The evidence after all searches minus that of the first one, and minus what the first
+    search finds among as many passages: the second number is what the new queries add."""
+    return {
+        **_paired([row["evidence_found"] - row["evidence_first"] for row in rows]),
+        "passages": round(fmean(row["passages"] for row in rows), 2),
+        "minus_same_budget": _paired(
+            [row["evidence_found"] - row["evidence_same_budget"] for row in rows]
+        ),
+    }
+
+
 def summarize(rows: list[Row], configs: list[str]) -> dict[str, Any]:
     """Only questions that every configuration answered, so all have the same ones."""
     by_question: dict[str, dict[str, Row]] = {}
@@ -203,14 +234,28 @@ def summarize(rows: list[Row], configs: list[str]) -> dict[str, Any]:
             by_question.setdefault(row["id"], {})[row["config"]] = row
     complete = [found for found in by_question.values() if len(found) == len(configs)]
     summary: dict[str, Any] = {"questions": len(complete), "configs": {}, "differences": {}}
+    # An answer that could not be made or graded takes its question out for every
+    # configuration. These are the ones, so that no question goes missing unseen.
+    summary["left_out"] = [
+        [row["id"], row["config"], row["error"]] for row in rows if "error" in row
+    ]
     if not complete:
         return summary
     first = [found[configs[0]] for found in complete]
     summary["unanswerable"] = sum(map(_unanswerable, first))
     for config in configs:
         own = [found[config] for found in complete]
+        counts = _counts(own)
         summary["configs"][config] = {
             **_scores(own),
+            # A share of a few dozen questions is a rough figure: its count, and the exact
+            # interval of the share.
+            "counts": {name: list(count) for name, count in counts.items()},
+            "intervals_95": {
+                name: exact_interval(part, whole) if whole else None
+                for name, (part, whole) in counts.items()
+            },
+            "by_kind": _by_kind(own),
             "grades": _grades(own),
             **{
                 name: _mean(own, name)
@@ -231,10 +276,10 @@ def summarize(rows: list[Row], configs: list[str]) -> dict[str, Any]:
         if config not in configs or other not in configs:
             continue
         pairs = [(found[config], found[other]) for found in complete]
+        # The sample has a set number of questions of each kind, so a resample keeps them.
         strata = [
-            group
-            for kind in (True, False)
-            if (group := [pair for pair in pairs if _unanswerable(pair[0]) == kind])
+            [pair for pair in pairs if pair[0]["kind"] == kind]
+            for kind in dict.fromkeys(pair[0]["kind"] for pair in pairs)
         ]
         entry = {}
         for name in SCORES:
@@ -253,14 +298,13 @@ def summarize(rows: list[Row], configs: list[str]) -> dict[str, Any]:
             if (row := found["self_correcting"])["evidence_first"] is not None
         ]
         if searched:
+            again = [row for row in searched if row["searches"] > 1]
             summary["evidence_by_corrective_search"] = {
                 "questions": len(searched),
-                **_paired([row["evidence_found"] - row["evidence_first"] for row in searched]),
-                # What its new queries add: against the first search with as many passages.
-                "passages": round(fmean(row["passages"] for row in searched), 2),
-                "minus_same_budget": _paired(
-                    [row["evidence_found"] - row["evidence_same_budget"] for row in searched]
-                ),
+                **_found_more(searched),
+                # A question without a second search adds nothing to the means above.
+                "searched_again": len(again),
+                **({"of_those": _found_more(again)} if again else {}),
             }
     return summary
 
@@ -284,11 +328,25 @@ def _compared(name: str, entry: dict[str, Any]) -> str:
     return f"{name} {difference(entry)}{counts}"
 
 
+def _counted(name: str, row: dict[str, Any]) -> str:
+    """ "coverage 22 of 30 [0.54, 0.88]" """
+    part, whole = row["counts"][name]
+    if not whole:
+        return f"{name} of none"
+    low, high = row["intervals_95"][name]
+    return f"{name} {part} of {whole} [{low:.2f}, {high:.2f}]"
+
+
 def show(report: dict[str, Any]) -> None:
     print(
         f"{report['dataset']['title']}: {report['questions']} of {report['planned_questions']} "
         f"questions, {report.get('unanswerable', 0)} unanswerable"
     )
+    if left_out := report.get("left_out"):
+        reasons = Counter(error for _, _, error in left_out)
+        print("left out: " + "; ".join(f"{count} x {error}" for error, count in reasons.items()))
+    if not report["configs"]:
+        return
     head = ("overall", "coverage", "of given", "refusals", "ev. 1st", "ev. all", "ev. used")
     print(f"{'config':<16} " + " ".join(f"{name:>8}" for name in (*head, "requests")))
     names = (*SCORES, "evidence_first", "evidence_found", "evidence_used", "requests")
@@ -300,6 +358,13 @@ def show(report: dict[str, Any]) -> None:
             for kind, grades in row["grades"].items()
         )
         print(f"{config}: {counts}")
+    for config, row in report["configs"].items():
+        print(f"{config}: " + ", ".join(_counted(name, row) for name in SCORES))
+        kinds = "; ".join(
+            f"{kind} {found['right']} right, {found['refused']} refused, {found['wrong']} wrong"
+            for kind, found in row["by_kind"].items()
+        )
+        print(f"{config} by kind: {kinds}")
     if grading := report.get("grading"):
         print(
             f"grading: {grading['answers']} answers, the word rule and the first grader agree "
@@ -313,6 +378,12 @@ def show(report: dict[str, Any]) -> None:
             f"search with as many passages ({found['passages']}): "
             f"{difference(found['minus_same_budget'])}"
         )
+        if those := found.get("of_those"):
+            print(
+                f"it searched again on {found['searched_again']} of {found['questions']} "
+                f"questions; on those: {difference(those)}; against as many passages "
+                f"({those['passages']}): {difference(those['minus_same_budget'])}"
+            )
 
 
 # --- retrieval alone -----------------------------------------------------------------------
