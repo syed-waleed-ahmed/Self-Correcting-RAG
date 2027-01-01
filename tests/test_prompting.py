@@ -8,6 +8,7 @@ from scrag.agents import EvaluatorAgent, GeneratorAgent, GuardrailAgent, Rewrite
 from scrag.agents._prompting import UNTRUSTED_NOTICE, tagged
 from scrag.agents.citations import check_citations
 from scrag.errors import LLMError
+from scrag.llm.client import Completion
 from scrag.models import Chunk, RetrievedChunk
 
 from .conftest import FakeChatClient
@@ -105,3 +106,43 @@ def test_a_first_question_costs_no_rewriting():
     client = FakeChatClient()
     assert RewriterAgent(client, "m").rewrite("What is the fee?", []) == "What is the fee?"
     assert client.calls == []
+
+
+def _copied(number: int, text: str = "The fee is 500 EUR.", end: str = "\n</document>") -> str:
+    return f'<document id="{number}" source="fees.md">\n{text}{end}'
+
+
+@pytest.mark.parametrize(
+    ("reply", "answer"),
+    [
+        # Seen in a run: the answer, then the passages again until the length limit.
+        (f"The fee is 500 EUR [1].\n\n{_copied(1)}\n\n{_copied(2, 'Deadl', '')}", None),
+        (f"The fee is 500 EUR [1].\n\n{_copied(1)}", None),
+        (f"The fee is 500 EUR [1].\n\n{_copied(1)}\n\n<document id", None),
+        (f"{_copied(1)}\n\nThe fee is 500 EUR [1].", None),
+        # No copy of a passage: a question about such a file may be answered with a tag.
+        (
+            "Each file starts with `<document id=7>` [1].",
+            "Each file starts with `<document id=7>` [1].",
+        ),
+        # Nothing but copies: the evaluator gets to see what the model wrote.
+        (_copied(1), _copied(1)),
+    ],
+)
+def test_passages_that_the_model_copies_from_the_prompt_are_not_part_of_the_answer(reply, answer):
+    client = FakeChatClient(generator=[reply])
+    got = GeneratorAgent(client, "generator-model").generate("What is the fee?", [CHUNK])
+    assert got == (answer or "The fee is 500 EUR [1].")
+
+
+@pytest.mark.parametrize(
+    ("reply", "truncated"),
+    [
+        (f"The fee is 500 EUR [1].\n\n{_copied(1, 'The f', '')}", False),
+        (f"{_copied(1)}\n\nThe fee is 500 EUR [1] and the dead", True),
+    ],
+)
+def test_an_answer_counts_as_cut_off_only_if_its_own_text_was(reply, truncated):
+    client = FakeChatClient(generator=[Completion.of(reply, model="m", truncated=True)])
+    got = GeneratorAgent(client, "generator-model").generate("What is the fee?", [CHUNK])
+    assert got.truncated is truncated and got.model == "m"

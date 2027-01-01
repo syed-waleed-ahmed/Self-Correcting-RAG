@@ -37,7 +37,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field, ValidationError
 
 from ..agents._parsing import parse_json_object
-from ..agents._prompting import UNTRUSTED_NOTICE, documents_block, tagged
+from ..agents._prompting import UNTRUSTED_NOTICE, documents_block, tagged, without_copies
 from ..agents.citations import check_citations
 from ..agents.evaluator import Evaluation, EvaluatorAgent, rank
 from ..errors import LLMError, RunTimeoutError
@@ -387,7 +387,7 @@ class AgentWorkflow:
                     raise
                 run.stopped(exc, "writer")  # the first answer and its verdict still stand
                 break
-            answer, citations = check_citations(reply, len(evidence))
+            answer, citations = check_citations(without_copies(reply), len(evidence))
             start = time.perf_counter()
             try:
                 evaluation = run.llm(lambda a=answer: self.evaluator.evaluate(task, a, chunks))

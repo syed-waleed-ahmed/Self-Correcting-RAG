@@ -276,6 +276,13 @@ def test_the_same_passage_is_evidence_only_once_and_citations_are_checked():
     assert result.citations == [1, 3] and result.best_attempt == 1
 
 
+def test_passages_that_the_writer_copies_from_the_prompt_are_not_part_of_the_answer():
+    plan = _plan({"tool": "document_search", "input": {"query": "q"}})
+    copied = 'It is 60 [1].\n\n<document id="1" source="d0.md">\nRRF uses'
+    client = FakeChatClient(generator=[plan, copied], evaluator=PASS)
+    assert _workflow(client).run("task").answer == "It is 60 [1]."
+
+
 def test_the_first_draft_is_named_as_the_source_of_the_answer_when_it_is_kept():
     client = FakeChatClient(
         generator=[_plan({"tool": "document_search", "input": {"query": "q"}}), "draft", "worse"],

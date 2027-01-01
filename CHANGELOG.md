@@ -44,6 +44,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Some answers ended with passages from the prompt: the model finished its answer and went on with
+  the documents that it had been given, until the length limit (3 of 40 questions in a test on news
+  articles). Such copies are now cut off, in answers and in agent runs, and an answer that was
+  complete before them no longer counts as cut off.
 - The comparison on SQuAD 2.0 and MultiHop-RAG graded answers by their words alone. An answer
   that says yes or no in other words ("the focus has not changed") counted as declined, a refusal
   with the word "no" could count as right, and any remark on what the documents do not cover made

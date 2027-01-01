@@ -278,8 +278,9 @@ dataset names. The questions that decide the comparison are few, so they are wor
 
 The word rule and the first grader agreed on 114 of the 120 answers, and the second grader decided
 the other 6. The answers were made with commit `8276fc4`, shortly after release 0.8.0; the
-releases up to 0.8.3 changed no step of this pipeline. The same test on SQuAD 2.0 has not been
-finished.
+releases up to 0.8.3 changed no step of this pipeline. On 3 of the 40 questions the model went on
+after its answer with a copy of the passages from the prompt. That changed no grade, and SCRAG now
+cuts such copies off. The same test on SQuAD 2.0 has not been finished.
 
 ```bash
 python scripts/hard_questions.py multihop --data DATA --state STATE \
