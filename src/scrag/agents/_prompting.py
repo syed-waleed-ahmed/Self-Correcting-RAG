@@ -11,6 +11,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable
 
+from ..llm.client import Completion
 from ..models import Chunk
 
 UNTRUSTED_NOTICE = (
@@ -20,6 +21,12 @@ UNTRUSTED_NOTICE = (
 
 # Written with any spacing or case: models read "</ Document >" as the end tag, too.
 _TAG = re.compile(r"<(?=\s*/?\s*(?:document|question|answer|review)\b)", re.IGNORECASE)
+
+# A passage as documents_block writes it, whole or cut off at the length limit, and a cut-off
+# start of one. Passages can't contain these tags themselves, so the next end tag is its own.
+_COPY = re.compile(
+    r'<document id="\d+" source=".*?(?:</document>|\Z)|<document(?: [^>]*)?\Z', re.DOTALL
+)
 
 
 def tagged(name: str, text: str, **attributes: object) -> str:
@@ -34,6 +41,21 @@ def documents_block(chunks: Iterable[Chunk]) -> str:
         tagged("document", chunk.text, id=number, source=chunk.source)
         for number, chunk in enumerate(chunks, start=1)
     )
+
+
+def without_copies(reply: str) -> str:
+    """``reply`` without passages of the prompt that the model wrote down again.
+
+    Some models finish the answer and go on with the documents until the length limit. A
+    reply that holds nothing else stays as it is, for the evaluator to judge.
+    """
+    copies = list(_COPY.finditer(reply))
+    text = _COPY.sub("", reply).strip()
+    if not copies or not text:
+        return reply
+    # If the limit cut off a copy, the answer before it is complete.
+    cut_off = getattr(reply, "truncated", False) and copies[-1].end() < len(reply)
+    return Completion.of(text, model=getattr(reply, "model", None), truncated=cut_off)
 
 
 def _attribute(value: str) -> str:

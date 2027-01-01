@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from ..llm.client import ChatClient
 from ..models import RetrievedChunk
-from ._prompting import UNTRUSTED_NOTICE, documents_block, tagged
+from ._prompting import UNTRUSTED_NOTICE, documents_block, tagged, without_copies
 
 _SYSTEM = f"""You answer questions from the numbered documents you are given, and only from them.
 
@@ -59,10 +59,11 @@ class GeneratorAgent:
                 "documents do not support, or correct it, and add what was missing if the "
                 "documents hold it. Do not mention the review."
             )
-        return self.client.complete(
+        reply = self.client.complete(
             model=self.model,
             system=_SYSTEM,
             user=user,
             temperature=self.temperature,
             max_tokens=self.max_tokens,
         )
+        return without_copies(reply)

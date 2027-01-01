@@ -85,7 +85,7 @@ per-question reports it reads are committed in `data/eval/reports/`.
 document for every question, and at k = 5 both miss one of the two documents of
 q10. Hybrid puts a relevant one first a little more often, on two questions. The
 set is too small and too clean to show more; on [harder
-questions](#harder-question-sets-search-only-2026-12-28) hybrid is clearly
+questions](#harder-question-sets-2026-12-28) hybrid is clearly
 better, and it is the default `SCRAG_RETRIEVAL_MODE`.
 
 ### Why chunks have a token limit
@@ -173,10 +173,10 @@ Claim by claim minus one score, with a 95% interval from a paired bootstrap:
   the rows of the two models cover different answers (the first 23 and the first 48 of one
   order), so they do not compare the models.
 
-## Harder question sets (search only, 2026-12-28)
+## Harder question sets (2026-12-28)
 
-The golden set is small and clean. Two public sets test the search where it is difficult, with
-the evidence that each question needs known from the dataset:
+The golden set is small and clean. Two public sets test the search, and then the answers, where
+it is difficult, with the evidence that each question needs known from the dataset:
 - [SQuAD 2.0](https://rajpurkar.github.io/SQuAD-explorer/) (CC BY-SA 4.0): 500 answerable
   questions over 1,480 chunks of Wikipedia;
 - [MultiHop-RAG](https://github.com/yixuantt/MultiHop-RAG) (ODC-BY): 750 questions that each
@@ -195,8 +195,8 @@ the evidence that each question needs known from the dataset:
   nothing. Whether it adds something for questions in other words than the documents' has not
   been measured: the golden set can't tell the modes apart, and these two sets don't ask so.
 - **Questions that need several passages are the weak spot.** One search finds all the evidence
-  for only 14% of the MultiHop-RAG questions. Whether the second search helps there has not
-  been measured yet: it needs live runs over several days (`scripts/hard_questions.py`).
+  for only 14% of the MultiHop-RAG questions. A second search finds more of it and
+  [answers more of them](#a-second-search-answers-more-of-the-hard-questions-2027-01-01).
 
 The datasets are downloaded by `scripts/eval_data.py` and are not part of this repository.
 
@@ -232,6 +232,60 @@ contain no information" has one without answering. A model that is shown a "yes"
 either: it finds one in an answer that only reports facts on the subject. The report keeps every
 vote, lists the answers that the word rule alone grades otherwise, and names beside each interval
 the questions on which the two configurations differ.
+
+### A second search answers more of the hard questions (2027-01-01)
+
+MultiHop-RAG, 40 questions, each answered in three ways. In brackets the 95% interval:
+
+| Configuration | Right outcomes of 40 | Of 30 with an answer, answered rightly | Of 10 without, declined | Evidence in the last prompt | Model calls | Tokens |
+| --- | --- | --- | --- | --- | --- | --- |
+| One generation after a hybrid search (`hybrid`) | 25 (0.46 to 0.77) | 15 | 10 | 0.45 | 1.0 | 1,577 |
+| The pipeline without a second search (`no_search`) | 23 (0.41 to 0.73) | 13 | 10 | 0.42 | 2.6 | 4,346 |
+| The whole pipeline (`self_correcting`) | **31** (0.62 to 0.89) | **21** | 10 | **0.57** | 3.9 | 8,076 |
+
+| The whole pipeline minus | Right outcomes | Better on | Worse on | Sign test |
+| --- | --- | --- | --- | --- |
+| the pipeline without a second search | +0.20 (+0.10 to +0.30) | 8 | 0 | p = 0.008 |
+| one generation | +0.15 (+0.03 to +0.28) | 8 | 2 | p = 0.11 |
+
+- **The second search is what helps.** With it, 8 more questions are answered and none is lost.
+  The checks alone answer no more than one generation does (23 against 25). That is why the
+  second search is on by default.
+- **Against one generation the gain is likely, not certain.** The interval starts just above
+  zero, and the sign test on the 10 questions that differ does not exclude chance.
+- **Most of the gain is in questions about the order of events:** 7 of 10 instead of 2. Questions
+  that connect facts went from 9 to 10 of 10. Comparisons stayed at 4 of 10: two gained, two lost.
+- **The guardrail cost the two lost answers.** One search had found both passages that the
+  question needs, and the guardrail dropped one of them.
+- **No configuration gave a wrong answer.** Every miss declines the question or leaves it open. So
+  this set shows how many questions get an answer, and not whether the checks stop wrong ones.
+- **More passages may explain part of the gain.** The second search raises the share of the
+  evidence that is found from 0.45 to 0.61, with 9 passages for a question instead of 5. One
+  search for as many passages would find 0.06 less than that (-0.02 to +0.14), which is no clear
+  difference. Whether a larger `top_k` alone would answer as many questions was not measured.
+- **It has a price:** about four model calls and five times the tokens of one generation.
+
+**What "right" means here.** An answer is graded by its conclusion. 15 of the 21 right answers of
+the whole pipeline, and 9 of the 15 of one generation, had only part of the evidence that the
+dataset names. The questions that decide the comparison are few, so they are worth reading:
+- Three of the eight gains are weak. `mh1630` calls two reports consistent and says itself that
+  one of them doesn't cover the point, `mh937` judges from one article, and `mh2509` concludes
+  that nothing changed because the documents mention no change. The evaluator scored the first
+  and the last below its threshold, so SCRAG shows them as not fully supported. Without these
+  three, the whole pipeline is better on 5 questions and worse on 2.
+- One of the two losses can be read the other way. `mh2481` asks whether two things are true, and
+  the answer denies the first and finds nothing on the second. It was graded as declined.
+
+The word rule and the first grader agreed on 114 of the 120 answers, and the second grader decided
+the other 6. The answers were made with commit `8276fc4`, shortly after release 0.8.0; the
+releases up to 0.8.3 changed no step of this pipeline. On 3 of the 40 questions the model went on
+after its answer with a copy of the passages from the prompt. That changed no grade, and SCRAG now
+cuts such copies off. The same test on SQuAD 2.0 has not been finished.
+
+```bash
+python scripts/hard_questions.py multihop --data DATA --state STATE \
+  --configs hybrid,no_search,self_correcting
+```
 
 ### Compared with release 0.7.7 (2026-12-29)
 
@@ -286,8 +340,8 @@ SCRAG_RERANK_MODEL=Xenova/ms-marco-MiniLM-L-6-v2 \
 **These answers come from releases before 0.8.0**, whose only correction was to write the
 answer again: no second search, no check of single claims, and one model for every role. They
 are the reason for the second search
-([ADR 0013](decisions/0013-corrective-retrieval.md)). The same comparison has not been run for
-the present pipeline.
+([ADR 0013](decisions/0013-corrective-retrieval.md)). The present pipeline was measured on
+[harder questions](#a-second-search-answers-more-of-the-hard-questions-2027-01-01) instead.
 
 ```bash
 scrag eval --no-retrieval --compare 8 --answer-top-k 3        # the four configurations

@@ -37,6 +37,9 @@
 
 **Consequences.**
 - An ordinary question still takes three LLM calls. A corrected one takes up to seven.
+- On 40 questions of MultiHop-RAG the pipeline gets 31 right with the second search and 23
+  without it, and no question got worse through it
+  ([evaluation](../evaluation.md#a-second-search-answers-more-of-the-hard-questions-2027-01-01)).
 - `abstained` is a value of `evaluation_status`. It ranks above an answer without support
   for most of its claims, and below any other.
 - A wrong "not relevant" from the guardrail costs an answer instead of being hidden.
