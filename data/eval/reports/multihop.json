@@ -1,0 +1,527 @@
+{
+  "benchmark": "multihop",
+  "dataset": {
+    "title": "MultiHop-RAG",
+    "licence": "ODC-BY 1.0",
+    "homepage": "https://github.com/yixuantt/MultiHop-RAG"
+  },
+  "seed": 0,
+  "generator": "qwen/qwen3.8-27b",
+  "guardrail": "qwen/qwen3.8-27b",
+  "evaluator": "openai/gpt-oss-120b",
+  "top_k": 5,
+  "eval_threshold": 1.0,
+  "guardrail_threshold": 0.3,
+  "corrective_searches": 1,
+  "reranker": null,
+  "corpus": "f1d7ae714e761588",
+  "code": "491ec8db00c451a4",
+  "settings": {
+    "retrieval_mode": "hybrid",
+    "hybrid_candidate_pool": 20,
+    "rrf_k": 60,
+    "chunk_size": 1000,
+    "chunk_overlap": 150,
+    "embedding_model": "all-MiniLM-L6-v2",
+    "guardrail_mode": "batch",
+    "max_self_correct_steps": 2,
+    "generator_max_tokens": 800,
+    "evaluator_max_tokens": 2048,
+    "llm_reasoning_effort": {
+      "openai/gpt-oss-120b": "low",
+      "openai/gpt-oss-20b": "low"
+    }
+  },
+  "graders": {
+    "models": [
+      "openai/gpt-oss-safeguard-20b",
+      "openai/gpt-oss-20b"
+    ],
+    "reasoning_effort": "low"
+  },
+  "scoring": "1e0b4195adae9261",
+  "planned_questions": 40,
+  "stopped": null,
+  "questions": 40,
+  "configs": {
+    "hybrid": {
+      "right_or_rightly_refused": 0.625,
+      "coverage": 0.5,
+      "right_among_given": 1.0,
+      "right_refusals": 1.0,
+      "counts": {
+        "right_or_rightly_refused": [
+          25,
+          40
+        ],
+        "coverage": [
+          15,
+          30
+        ],
+        "right_among_given": [
+          15,
+          15
+        ],
+        "right_refusals": [
+          10,
+          10
+        ]
+      },
+      "intervals_95": {
+        "right_or_rightly_refused": [
+          0.458,
+          0.7727
+        ],
+        "coverage": [
+          0.313,
+          0.687
+        ],
+        "right_among_given": [
+          0.782,
+          1.0
+        ],
+        "right_refusals": [
+          0.6915,
+          1.0
+        ]
+      },
+      "by_kind": {
+        "inference": {
+          "questions": 10,
+          "right": 9,
+          "refused": 1,
+          "wrong": 0
+        },
+        "unanswerable": {
+          "questions": 10,
+          "right": 0,
+          "refused": 10,
+          "wrong": 0
+        },
+        "comparison": {
+          "questions": 10,
+          "right": 4,
+          "refused": 6,
+          "wrong": 0
+        },
+        "temporal": {
+          "questions": 10,
+          "right": 2,
+          "refused": 8,
+          "wrong": 0
+        }
+      },
+      "grades": {
+        "answerable": {
+          "correct": 15,
+          "missing": 15,
+          "incorrect": 0,
+          "unclear": 0
+        },
+        "unanswerable": {
+          "missing": 10,
+          "incorrect": 0,
+          "unclear": 0
+        }
+      },
+      "evidence_first": 0.4528,
+      "evidence_found": 0.4528,
+      "evidence_used": 0.4528,
+      "passages": 5.0,
+      "searches": 1.0,
+      "attempts": 1.0,
+      "requests": 1.0,
+      "tokens": 1577.175
+    },
+    "no_search": {
+      "right_or_rightly_refused": 0.575,
+      "coverage": 0.4333,
+      "right_among_given": 1.0,
+      "right_refusals": 1.0,
+      "counts": {
+        "right_or_rightly_refused": [
+          23,
+          40
+        ],
+        "coverage": [
+          13,
+          30
+        ],
+        "right_among_given": [
+          13,
+          13
+        ],
+        "right_refusals": [
+          10,
+          10
+        ]
+      },
+      "intervals_95": {
+        "right_or_rightly_refused": [
+          0.4089,
+          0.7296
+        ],
+        "coverage": [
+          0.2546,
+          0.6257
+        ],
+        "right_among_given": [
+          0.7529,
+          1.0
+        ],
+        "right_refusals": [
+          0.6915,
+          1.0
+        ]
+      },
+      "by_kind": {
+        "inference": {
+          "questions": 10,
+          "right": 9,
+          "refused": 1,
+          "wrong": 0
+        },
+        "unanswerable": {
+          "questions": 10,
+          "right": 0,
+          "refused": 10,
+          "wrong": 0
+        },
+        "comparison": {
+          "questions": 10,
+          "right": 2,
+          "refused": 8,
+          "wrong": 0
+        },
+        "temporal": {
+          "questions": 10,
+          "right": 2,
+          "refused": 8,
+          "wrong": 0
+        }
+      },
+      "grades": {
+        "answerable": {
+          "correct": 13,
+          "missing": 17,
+          "incorrect": 0,
+          "unclear": 0
+        },
+        "unanswerable": {
+          "missing": 10,
+          "incorrect": 0,
+          "unclear": 0
+        }
+      },
+      "evidence_first": 0.4528,
+      "evidence_found": 0.4528,
+      "evidence_used": 0.4194,
+      "passages": 5.0,
+      "searches": 1.0,
+      "attempts": 0.8,
+      "requests": 2.6,
+      "tokens": 4345.7
+    },
+    "self_correcting": {
+      "right_or_rightly_refused": 0.775,
+      "coverage": 0.7,
+      "right_among_given": 1.0,
+      "right_refusals": 1.0,
+      "counts": {
+        "right_or_rightly_refused": [
+          31,
+          40
+        ],
+        "coverage": [
+          21,
+          30
+        ],
+        "right_among_given": [
+          21,
+          21
+        ],
+        "right_refusals": [
+          10,
+          10
+        ]
+      },
+      "intervals_95": {
+        "right_or_rightly_refused": [
+          0.6155,
+          0.8916
+        ],
+        "coverage": [
+          0.506,
+          0.8527
+        ],
+        "right_among_given": [
+          0.8389,
+          1.0
+        ],
+        "right_refusals": [
+          0.6915,
+          1.0
+        ]
+      },
+      "by_kind": {
+        "inference": {
+          "questions": 10,
+          "right": 10,
+          "refused": 0,
+          "wrong": 0
+        },
+        "unanswerable": {
+          "questions": 10,
+          "right": 0,
+          "refused": 10,
+          "wrong": 0
+        },
+        "comparison": {
+          "questions": 10,
+          "right": 4,
+          "refused": 6,
+          "wrong": 0
+        },
+        "temporal": {
+          "questions": 10,
+          "right": 7,
+          "refused": 3,
+          "wrong": 0
+        }
+      },
+      "grades": {
+        "answerable": {
+          "correct": 21,
+          "missing": 9,
+          "incorrect": 0,
+          "unclear": 0
+        },
+        "unanswerable": {
+          "missing": 10,
+          "incorrect": 0,
+          "unclear": 0
+        }
+      },
+      "evidence_first": 0.4528,
+      "evidence_found": 0.6139,
+      "evidence_used": 0.5694,
+      "passages": 9.725,
+      "searches": 2.75,
+      "attempts": 1.05,
+      "requests": 3.925,
+      "tokens": 8075.525
+    }
+  },
+  "differences": {
+    "self_correcting - hybrid": {
+      "right_or_rightly_refused": {
+        "difference": 0.15,
+        "interval_95": [
+          0.025,
+          0.275
+        ],
+        "better": 8,
+        "worse": 2,
+        "sign_test_p": 0.1094,
+        "better_on": [
+          "mh2115",
+          "mh2509",
+          "mh424",
+          "mh1630",
+          "mh1647",
+          "mh1476",
+          "mh937",
+          "mh219"
+        ],
+        "worse_on": [
+          "mh2119",
+          "mh2481"
+        ]
+      },
+      "coverage": {
+        "difference": 0.2,
+        "interval_95": [
+          0.0333,
+          0.3667
+        ],
+        "better": 8,
+        "worse": 2,
+        "sign_test_p": 0.1094,
+        "better_on": [
+          "mh2115",
+          "mh2509",
+          "mh424",
+          "mh1630",
+          "mh1647",
+          "mh1476",
+          "mh937",
+          "mh219"
+        ],
+        "worse_on": [
+          "mh2119",
+          "mh2481"
+        ]
+      },
+      "right_among_given": {
+        "difference": 0.0,
+        "interval_95": [
+          0.0,
+          0.0
+        ]
+      },
+      "right_refusals": {
+        "difference": 0.0,
+        "interval_95": [
+          0.0,
+          0.0
+        ],
+        "better": 0,
+        "worse": 0,
+        "sign_test_p": 1.0,
+        "better_on": [],
+        "worse_on": []
+      }
+    },
+    "self_correcting - no_search": {
+      "right_or_rightly_refused": {
+        "difference": 0.2,
+        "interval_95": [
+          0.1,
+          0.3
+        ],
+        "better": 8,
+        "worse": 0,
+        "sign_test_p": 0.0078,
+        "better_on": [
+          "mh2115",
+          "mh2509",
+          "mh424",
+          "mh1630",
+          "mh1647",
+          "mh1476",
+          "mh937",
+          "mh219"
+        ],
+        "worse_on": []
+      },
+      "coverage": {
+        "difference": 0.2667,
+        "interval_95": [
+          0.1333,
+          0.4
+        ],
+        "better": 8,
+        "worse": 0,
+        "sign_test_p": 0.0078,
+        "better_on": [
+          "mh2115",
+          "mh2509",
+          "mh424",
+          "mh1630",
+          "mh1647",
+          "mh1476",
+          "mh937",
+          "mh219"
+        ],
+        "worse_on": []
+      },
+      "right_among_given": {
+        "difference": 0.0,
+        "interval_95": [
+          0.0,
+          0.0
+        ]
+      },
+      "right_refusals": {
+        "difference": 0.0,
+        "interval_95": [
+          0.0,
+          0.0
+        ],
+        "better": 0,
+        "worse": 0,
+        "sign_test_p": 1.0,
+        "better_on": [],
+        "worse_on": []
+      }
+    }
+  },
+  "left_out": [],
+  "unanswerable": 10,
+  "grading": {
+    "answers": 120,
+    "word_rule_and_first_grader_agree": 114,
+    "second_grader_asked": 6,
+    "unclear": 0,
+    "graded_otherwise_by_the_word_rule": [
+      [
+        "mh2115",
+        "self_correcting",
+        "missing",
+        "correct"
+      ],
+      [
+        "mh2481",
+        "no_search",
+        "correct",
+        "missing"
+      ],
+      [
+        "mh2481",
+        "self_correcting",
+        "correct",
+        "missing"
+      ],
+      [
+        "mh2509",
+        "self_correcting",
+        "missing",
+        "correct"
+      ],
+      [
+        "mh1630",
+        "self_correcting",
+        "incorrect",
+        "correct"
+      ],
+      [
+        "mh937",
+        "self_correcting",
+        "missing",
+        "correct"
+      ]
+    ]
+  },
+  "evidence_by_corrective_search": {
+    "questions": 30,
+    "difference": 0.1611,
+    "interval_95": [
+      0.0917,
+      0.2361
+    ],
+    "passages": 9.13,
+    "minus_same_budget": {
+      "difference": 0.0639,
+      "interval_95": [
+        -0.0167,
+        0.1444
+      ]
+    },
+    "searched_again": 23,
+    "of_those": {
+      "difference": 0.2101,
+      "interval_95": [
+        0.1304,
+        0.2971
+      ],
+      "passages": 10.39,
+      "minus_same_budget": {
+        "difference": 0.0833,
+        "interval_95": [
+          -0.0217,
+          0.1812
+        ]
+      }
+    }
+  }
+}

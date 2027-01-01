@@ -24,6 +24,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   search. It finds as much as hybrid search on SQuAD 2.0 and a little more on MultiHop-RAG, so the
   gain of hybrid over dense search there is the keyword half's (`docs/evaluation.md`).
 
+- Results for the answers to 40 questions of MultiHop-RAG (`docs/evaluation.md`,
+  `data/eval/reports/multihop.json`): 31 right outcomes with the second search, 23 without it and
+  25 for one plain generation, with what these figures do not show.
+
 ### Changed
 
 - `.env.example` has one structure with headings; no setting was removed.

@@ -107,7 +107,10 @@ without touching orchestration logic.
   answer lack something, and a bounded generate/evaluate loop that feeds the
   evaluator's critique back to the generator. It never returns a worse answer than
   one it already produced, and every attempt and search is returned for inspection
-  ([ADR 0013](docs/decisions/0013-corrective-retrieval.md)).
+  ([ADR 0013](docs/decisions/0013-corrective-retrieval.md)). On 40 public questions of which
+  most need several passages (MultiHop-RAG), the pipeline with the second search gets 31
+  right, without it 23, and one plain generation 25
+  ([results and their limits](docs/evaluation.md#a-second-search-answers-more-of-the-hard-questions-2027-01-01)).
 - Honest scoring: the score is counted from the claims, not given by a model. An
   outage of the evaluator is reported as `unavailable`, never as a fabricated low
   score, and a question that the documents don't cover as `abstained`
