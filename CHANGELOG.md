@@ -6,6 +6,8 @@ This file lists the notable changes of each version. It follows
 
 ## [Unreleased]
 
+## [0.8.4] - 2027-01-02
+
 ### Added
 
 - Results for answers to 40 hard public questions: 31 right outcomes with a second search, 23 without it and
@@ -343,7 +345,8 @@ The first release as an installable package.
 - Configuration through the environment, structured logs, optional authentication and a Docker image.
 - Tests that run offline, and CI for Python 3.10 to 3.12.
 
-[Unreleased]: https://github.com/syed-waleed-ahmed/Self-Correcting-RAG/compare/v0.8.3...HEAD
+[Unreleased]: https://github.com/syed-waleed-ahmed/Self-Correcting-RAG/compare/v0.8.4...HEAD
+[0.8.4]: https://github.com/syed-waleed-ahmed/Self-Correcting-RAG/compare/v0.8.3...v0.8.4
 [0.8.3]: https://github.com/syed-waleed-ahmed/Self-Correcting-RAG/compare/v0.8.2...v0.8.3
 [0.8.2]: https://github.com/syed-waleed-ahmed/Self-Correcting-RAG/compare/v0.8.1...v0.8.2
 [0.8.1]: https://github.com/syed-waleed-ahmed/Self-Correcting-RAG/compare/v0.8.0...v0.8.1
