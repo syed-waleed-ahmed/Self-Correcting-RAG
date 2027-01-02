@@ -33,6 +33,8 @@ This file lists the notable changes of each version. It follows
 - The comparison on public questions graded answers by their words alone. Now models read them too, without
   knowing which configuration wrote them. No figure from the old grading was published.
 - The experiment with planted faults had flaws in its design, which were corrected before its first run.
+- The browser test for a session that was deleted elsewhere no longer depends on the order of the page's
+  requests.
 
 ## [0.8.3] - 2026-12-28
 
