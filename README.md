@@ -81,7 +81,8 @@ Each figure was measured and can be reproduced with the scripts in this reposito
 
 | Question | Data | Result |
 | --- | --- | --- |
-| Does the second search help? | MultiHop-RAG, 40 questions | **31** answered or declined rightly with it, 23 without it, 25 with one plain generation |
+| Does the second search help? | MultiHop-RAG, 40 questions over several articles | **31** answered or declined rightly with it, 23 without it, 25 with one plain generation |
+| | SQuAD 2.0, 40 questions about one paragraph | No: 30 with and without it, 29 with one plain generation |
 | Does hybrid search find more than vectors alone? | SQuAD 2.0, 500 questions | **0.946** of the evidence in the top 5, against 0.876 |
 | | MultiHop-RAG, 750 questions | **0.399**, against 0.287 |
 | Does the evaluator notice wrong answers? | RAGTruth, 60 of 100 planned answers | **26 of 30** wrong answers found, 3 of 30 good ones doubted |
@@ -208,9 +209,11 @@ a minute, and live answers are limited per day. Questions and uploads are sent t
 
 - The evaluator is a model. `passed` means that it found a passage for each claim, not that the claim
   is true, and it misses some errors.
+- SCRAG can answer a question that the documents only seem to answer. It did so for 8 of 20 such questions
+  in SQuAD 2.0, as often as one plain generation.
 - Questions that need several passages are the weak spot of the search: one search finds all the
   evidence for 14% of such questions in MultiHop-RAG.
-- The comparisons of whole answers rest on 40 questions. They show large effects, not small ones.
+- The comparisons of whole answers rest on 40 questions each. They show large effects, not small ones.
 - The measurements are in English. Keyword search works in every script, but the default embedding
   model is made for English text.
 - The default vector store searches exactly and in memory, which suits up to some hundred thousand
