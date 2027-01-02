@@ -17,13 +17,15 @@ names its data and date, and the scripts and reports are in this repository.
 | Question | Answer | Basis |
 | --- | --- | --- |
 | Does hybrid search beat vectors alone? | **Yes** on hard questions: 0.946 of the evidence against 0.876, and 0.399 against 0.287. The gain comes from the keyword half | 500 and 750 public questions |
-| Does a second search give more right answers? | **Yes:** 31 of 40 instead of 23. Against one plain generation (25) the gain is likely, not certain | 40 public questions |
+| Does a second search give more right answers? | **Yes, if the answer is spread over several texts:** 31 of 40 instead of 23. Against one plain generation (25) the gain is likely, not certain | 40 public questions |
+| | **No, if it is in one paragraph:** 30 of 40 with and without it, 29 with one plain generation | 40 public questions |
+| Do the checks stop an answer that the documents don't give? | **Not if they have something close to it:** 8 of 20 such questions were answered, as many as with one plain generation | 20 public questions |
 | Does the evaluator notice wrong answers? | The default model found 26 of 30 and doubted 3 of 30 good ones; the smaller fallback found 31 of 50 | 60 and 100 answers marked by people |
 | Does a reranker help? | For questions about one fact, slightly. For questions over several passages it does harm, so it is off | 500 and 750 public questions |
 | Are the answers better than those of release 0.7.7? | Not measured yet. Its first search is as good as today's | 500 and 750 public questions |
 
-Two measurements are still running, because they depend on free daily quotas: the same comparison of
-answers on SQuAD 2.0, and the second half of the evaluator's test with the default model.
+Two measurements are still running, because they depend on free daily quotas: the comparison of answers
+with those of release 0.7.7, and the second half of the evaluator's test with the default model.
 
 ### Reading the figures
 
@@ -213,6 +215,44 @@ python scripts/hard_questions.py multihop --data DATA --state STATE \
   --configs hybrid,no_search,self_correcting
 ```
 
+### On questions about one paragraph, a second search changes nothing
+
+Measured on 2027-01-02 on 40 questions of SQuAD 2.0: 20 with an answer, and 20 without one that are
+written to look as if they had one.
+
+| Configuration | Right outcomes of 40 | Answered rightly, of 20 | Declined rightly, of 20 | Evidence in the last prompt | Model calls | Tokens |
+| --- | --- | --- | --- | --- | --- | --- |
+| `hybrid`: one generation after a hybrid search | 29 (0.56 to 0.85) | 17 | 12 | 0.95 | 1.0 | 1,104 |
+| `no_search`: the pipeline without a second search | 30 (0.59 to 0.87) | 18 | 12 | 0.90 | 2.9 | 2,753 |
+| `self_correcting`: the whole pipeline | 30 (0.59 to 0.87) | 18 | 12 | 0.90 | 3.4 | 3,294 |
+
+| The whole pipeline minus | Right outcomes | Better on | Worse on | Sign test |
+| --- | --- | --- | --- | --- |
+| the pipeline without a second search | 0.00 (0.00 to 0.00) | 0 | 0 | p = 1 |
+| one generation | +0.03 (-0.07 to +0.12) | 3 | 2 | p = 1 |
+
+- **There was nothing left to find.** The first search already had the passage for 19 of the 20 questions
+  with an answer, and the second search did not find the last one. It ran on 16 of the 40 questions, 13 of
+  them without an answer.
+- **The checks did not stop the wrong answers.** The whole pipeline answered 8 of the 20 questions that have
+  no answer, and one of the others wrongly. The evaluator passed all nine: it found a passage for each claim
+  and said that each answer gives what its question asks for.
+- **These answers fit the text, but not always the question.** Asked what a flooded *ditch* still has
+  visible, the model tells what the text says about a flooded *terrace*. Read by hand, four of the eight pass
+  over such a difference in silence. The other four can be defended as right, although the dataset says that
+  there is no answer.
+- **One generation does no better.** It also answers 8 of the 20, two of them others than the pipeline.
+
+The answers are graded as described [above](#how-an-answer-is-graded); the first two graders agreed on 114
+of the 120. The [report](../data/eval/reports/squad.json) lists the questions on which the configurations
+differ. Models and commit are the same as for MultiHop-RAG, but the models ran on Cloudflare Workers AI. Two of
+the pipeline's wrong answers end with a copy of the passages; they are wrong for what comes before it.
+
+```bash
+python scripts/hard_questions.py squad --data DATA --state STATE --provider cloudflare \
+  --configs hybrid,no_search,self_correcting
+```
+
 ## The evaluator
 
 The evaluator decides whether an answer is corrected and what the reader is told about it, so it is tested
@@ -301,14 +341,15 @@ at 226 MB, and the image has 306 MB. CI fails above 450 MB. Behaviour under load
 
 ## Limitations
 
-- **Small samples for answers.** 40 questions show large effects only. A share of them is uncertain by about
-  15 points in each direction.
+- **Small samples for answers.** 40 questions of each set show large effects only. A share of them is
+  uncertain by about 15 points in each direction.
 - **English only.** All question sets are in English.
 - **The golden set was written by the author of the documents it asks about,** so its absolute figures are
   optimistic.
 - **Models grade models.** The evaluator and two of the three graders are language models. Their error rates
   are reported where they were measured.
-- **Wrong answers are rare in the answer test,** so it says little about how well the checks stop them. The
-  test with planted faults is meant to show that and has no results yet.
+- **The checks can pass an answer to another question than the one asked,** if the documents support what it
+  says. How well they stop other errors inside the pipeline is not known: the test with planted faults has
+  no results yet.
 - **Free quotas set the pace.** They allow about 100 requests a day for each model, which is why some samples
   are small and some runs are not finished.

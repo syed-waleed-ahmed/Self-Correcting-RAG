@@ -30,8 +30,10 @@ self-correction without outside evidence often doesn't help
 ## Consequences
 
 - An ordinary question takes three model calls, a corrected one up to seven.
-- On 40 hard public questions, the pipeline gives 31 right outcomes with the second search and 23 without it,
-  and no question got worse
-  ([evaluation](../evaluation.md#a-second-search-answers-more-of-the-hard-questions)).
+- On 40 public questions over several articles, the pipeline gives 31 right outcomes with the second search and
+  23 without it, and no question got worse
+  ([evaluation](../evaluation.md#a-second-search-answers-more-of-the-hard-questions)). On 40 questions about one
+  paragraph it gives 30 with and without it, because the first search already finds the passage
+  ([evaluation](../evaluation.md#on-questions-about-one-paragraph-a-second-search-changes-nothing)).
 - If the guardrail rejects a passage by mistake, that can cost an answer. Rejected passages are returned with
   their scores, so that a reader can see it.

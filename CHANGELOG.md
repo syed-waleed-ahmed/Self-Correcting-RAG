@@ -6,6 +6,12 @@ This file lists the notable changes of each version. It follows
 
 ## [Unreleased]
 
+### Added
+
+- Results for answers to 40 public questions about one paragraph: 30 right outcomes with and without a second
+  search, 29 for one plain generation. SCRAG answered 8 of the 20 questions that the text only seems to answer
+  ([evaluation](docs/evaluation.md#on-questions-about-one-paragraph-a-second-search-changes-nothing)).
+
 ## [0.8.4] - 2027-01-02
 
 ### Added

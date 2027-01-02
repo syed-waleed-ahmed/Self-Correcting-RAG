@@ -30,3 +30,6 @@ blind spots.
 - Scores are coarse: an answer with three claims can get 0, 0.33, 0.67 or 1.
 - `below_threshold` includes good answers with one doubtful statement. The list of claims says which one.
 - The evaluator is a model and can be wrong. Its error rates are published.
+- A claim that the documents support can still answer another question than the one asked. On 40 questions about
+  one paragraph, the pipeline gave nine wrong answers, and the evaluator passed them all
+  ([evaluation](../evaluation.md#on-questions-about-one-paragraph-a-second-search-changes-nothing)).

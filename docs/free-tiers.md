@@ -59,9 +59,9 @@ search and a second draft can raise that to five and two. The demo's 30 live run
 
 Checked on 2026-12-29: [pricing](https://developers.cloudflare.com/workers-ai/platform/pricing/)
 
-10,000 neurons a day on the Workers Free plan. A request took about 50 neurons with `qwen3.8-27b` and 30 with
-`gpt-oss-120b`. Only the evaluation scripts use it, with public datasets. Questions of the demo's visitors
-never go there.
+10,000 neurons a day on the Workers Free plan. In the evaluation on SQuAD 2.0, a request took about 54 neurons
+with `qwen3.8-27b` and 44 with `gpt-oss-120b`, by its tokens and the price list. Only the evaluation scripts
+use it, with public datasets. Questions of the demo's visitors never go there.
 
 ### GitHub Actions
 
