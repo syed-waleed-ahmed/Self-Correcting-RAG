@@ -1,23 +1,24 @@
 # 0004: The public demo uses Groq only
 
-**Status:** Accepted (2026-11-10).
+- **Status:** accepted
+- **Date:** 2026-11-10
 
-**Context.** The Gemini API terms (effective 2026-03-23) require Paid Services
-when an API client is made available to users in the EEA, Switzerland or the
-UK. A public demo is reachable from all of them. Groq's free tier has no such
-restriction, but Groq retires models with little notice.
+## Context
 
-**Decision.**
-- The demo uses Groq with `qwen/qwen3.8-27b` for the guardrail and the generator,
-  and `openai/gpt-oss-120b` for the evaluator
-  ([ADR 0014](0014-claim-level-evaluation.md)).
-- The guardrail scores chunks in one batched call, saving requests.
-- The fallback models are other Groq models, because limits apply per model:
-  `openai/gpt-oss-120b`, then `openai/gpt-oss-20b`.
-- Ollama is for local development only. The evaluation scripts may also ask
-  Cloudflare Workers AI, with public datasets and never with visitors' text.
+The demo needs a free model provider that may be used by visitors from Europe. The terms of the Gemini API
+require its paid service for that. Groq's free plan has no such rule, but Groq retires models with little
+notice.
 
-**Consequences.**
-- One provider is a single point of failure.
-- The demo degrades to recorded sample answers and retrieval-only search
-  rather than failing completely.
+## Decision
+
+- All model calls of the demo go to Groq: `qwen/qwen3.8-27b` for the guardrail and the answers, and
+  `openai/gpt-oss-120b` for the evaluator.
+- The fallback models are other models on Groq, because its limits apply to each model separately.
+- The guardrail grades all passages in one call, which saves requests.
+- The evaluation scripts can also use Cloudflare Workers AI, with public datasets only.
+
+## Consequences
+
+- The questions of visitors go to one provider only.
+- An outage of Groq stops live answers. Recorded answers and search keep working.
+- Any other endpoint that is compatible with OpenAI's API can be configured for a deployment of your own.

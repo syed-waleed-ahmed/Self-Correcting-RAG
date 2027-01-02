@@ -1,26 +1,26 @@
 # 0015: A run ends with its time limit or with its reader
 
-**Status:** Accepted (2026-12-28), implemented in 0.8.0.
+- **Status:** accepted
+- **Date:** 2026-12-28
 
-**Context.**
-- A timeout for each LLM call doesn't limit a run: it makes up to seven calls, each with its
-  own retries and fallback models.
-- A run that goes on after its visitor has closed the page uses up quota for nobody.
-- A stream that holds one of the server's 40 pool threads while it waits can keep `/health`
-  from being answered.
+## Context
 
-**Decision.**
-- Each run has a `RunControl` with a deadline (`SCRAG_QUERY_TIMEOUT_S`, 60 s;
-  `SCRAG_AGENT_TIMEOUT_S`, 90 s). The LLM client asks it before every call and every wait,
-  and gives a call no more than the time that is left.
-- Closing a stream cancels its run. It stops before the next LLM call; one that is already
-  on its way can't be taken back.
-- Retries are our own: the provider SDK can wait for minutes without knowing the deadline.
-- Streams are served by the event loop and hold no pool thread.
+A run makes up to seven model calls, each with retries and fallback models, so a time limit for a single call
+doesn't limit the run. A run that continues after its visitor has left uses quota for nobody.
 
-**Consequences.**
-- "Stop" in the UI is simply closing the request.
-- A stopped run is not refunded and not saved to the history, even if it was stopped during
-  its last call.
-- A run that is out of time ends with `run_timeout` (504), or with the best draft so far. A
-  draft that could not be checked any more is returned as unchecked, also by the agent.
+## Decision
+
+- Every run has a deadline: `SCRAG_QUERY_TIMEOUT_S`, 60 seconds, or `SCRAG_AGENT_TIMEOUT_S`, 90 seconds. The
+  model client checks it before each call and each wait, and gives a call only the time that is left.
+- Closing a stream cancels its run before the next model call.
+- SCRAG does its own retries, because those of the provider's library don't know the deadline.
+- Streams are served by the event loop and don't occupy a thread, so health checks are answered even while
+  many streams are open.
+
+## Consequences
+
+- The **Stop** button of the web UI simply closes the request.
+- A model call that is already on its way can't be taken back.
+- A stopped run counts towards the daily limit and isn't saved.
+- A run without time left returns its best draft, or the error `run_timeout` (504). A draft that couldn't be
+  checked is returned as unchecked.

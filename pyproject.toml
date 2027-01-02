@@ -91,7 +91,7 @@ dev = [
 [project.urls]
 Homepage = "https://github.com/syed-waleed-ahmed/Self-Correcting-RAG"
 Repository = "https://github.com/syed-waleed-ahmed/Self-Correcting-RAG"
-Documentation = "https://github.com/syed-waleed-ahmed/Self-Correcting-RAG#readme"
+Documentation = "https://github.com/syed-waleed-ahmed/Self-Correcting-RAG/blob/main/docs/README.md"
 Issues = "https://github.com/syed-waleed-ahmed/Self-Correcting-RAG/issues"
 Changelog = "https://github.com/syed-waleed-ahmed/Self-Correcting-RAG/blob/main/CHANGELOG.md"
 Demo = "https://scrag-web.onrender.com"

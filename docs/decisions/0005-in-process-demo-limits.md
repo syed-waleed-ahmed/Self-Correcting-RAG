@@ -1,26 +1,23 @@
-# 0005: Demo limits live in process or in Postgres; no Redis
+# 0005: Demo limits live in the process or in PostgreSQL, without Redis
 
-**Status:** Accepted (2026-11-10).
+- **Status:** accepted
+- **Date:** 2026-11-10
 
-**Decision.**
-- Demo mode enforces a per-client token bucket, a global daily budget of live
-  pipeline runs, each client's share of it, a query-length cap, a `top_k` cap, and
-  operator-only ingestion.
-- The token buckets are held in process memory. The daily counters live in Postgres
-  when a database is configured, as on the demo, and in process otherwise
-  ([ADR 0008](0008-postgres-persistence-design.md)).
-- The client is identified by an address that the trusted edge sets:
-  `CF-Connecting-IP` on Render, elsewhere the hop that the trusted proxy appended to
-  `X-Forwarded-For`. The left-most value there is client-controlled, so it is never
-  used.
+## Context
 
-**Rationale.**
-- Render Free runs exactly one instance, so in-process state is correct there.
-- Upstash switches to pay-as-you-go once a card is added. Redis would add a
-  cost risk and an extra dependency for no benefit.
+The public demo needs limits for each visitor and for each day. Redis is the usual store for them. It would
+be one more service, and its free offer turns into a paid one as soon as a card is added. The free host runs
+exactly one instance of the API.
 
-**Consequences.**
-- A restart resets the token buckets, and without a database the daily counters too.
-  A restart can't be triggered by visitors, and the provider's own quota still bounds
-  total use.
-- With more than one instance, the token buckets would count per instance.
+## Decision
+
+- Limits for a minute are counted in memory.
+- Limits for a day are counted in PostgreSQL if a database is configured, and otherwise in memory.
+- A visitor is identified by an address that the host's proxy sets, never by a value that a client can write.
+
+## Consequences
+
+- No extra service is needed.
+- A restart resets the limits for a minute. Without a database, it resets those for a day as well. The
+  provider's own quota still limits the total.
+- With several instances, each would count its own minutes. A shared store would then be needed.

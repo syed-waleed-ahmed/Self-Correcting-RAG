@@ -1,29 +1,25 @@
-# 0002: Bundle the sample index; serve recorded sample answers
+# 0002: The image contains the sample index and recorded answers
 
-**Status:** Accepted (2026-11-10).
+- **Status:** accepted
+- **Date:** 2026-11-10
 
-**Context.**
-- Free hosts wipe their local disk on restart and sleep when idle.
-- Free databases pause after a week of inactivity.
-- The free LLM quota allows only a few dozen full pipeline runs per day.
+## Context
 
-A public demo has to make a good first impression under all of these.
+Free hosts lose their local disk at every restart and sleep when nobody visits. Free model quotas allow a few
+dozen answers a day. The public demo still has to work for its first visitor.
 
-**Decision.**
-- The Docker build runs `scrag ingest`, baking the embedding model and the
-  sample index into the image. The core demo needs no database.
-- `scripts/record_samples.py` runs the real pipeline for 8 curated questions and
-  stores the results in `data/demo/samples.json`, together with a corpus
-  fingerprint.
-- `/query` serves a recorded result for a matching sample question only while
-  the fingerprint matches the live index. Every cached response is labelled
-  `cached: true`, with `cached_at` and `cache_source` set. The UI shows
-  "recorded answer of" with the date and offers "Run live".
-- Repeated live questions are served from a TTL cache (`cache_source:
-  "recent"`), also labelled.
+## Decision
 
-**Consequences.**
-- The demo answers its sample questions with no LLM quota, and with no database.
-- Cached answers are real past executions, never synthesized.
-- Changing the corpus without re-recording simply disables the samples instead
-  of serving stale answers.
+- The Docker build creates the index of the sample documents and stores it in the image with the embedding
+  model.
+- `scripts/record_samples.py` runs the real pipeline for eight sample questions and stores the answers with a
+  fingerprint of the documents.
+- The API returns a recorded answer only while that fingerprint matches its index.
+- Recorded and repeated answers are labelled with `cached`, `cached_at` and `cache_source`. The web UI shows
+  the date and offers a live run.
+
+## Consequences
+
+- Sample questions need no database and no model quota.
+- Every recorded answer is the result of a real run.
+- After a change in the documents, the recorded answers are ignored until they are recorded again.

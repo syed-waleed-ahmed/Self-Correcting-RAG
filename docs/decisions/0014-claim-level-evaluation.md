@@ -1,39 +1,31 @@
 # 0014: The evaluator lists claims, and code computes the score
 
-**Status:** Accepted (2026-12-28), implemented in 0.8.0.
+- **Status:** accepted
+- **Date:** 2026-12-28
 
-**Context.**
-- An evaluator that returns one number and one sentence doesn't say which part of an answer
-  it doubts, and "I am not sure" can pass with a score of 1.00.
-- Such a number is easily misread: a `3` (of 10) that is cut to the range 0 to 1 is a 1.0.
-- A model that grades its own answer shares the blind spots of the answer.
+## Context
 
-**Decision.**
-- The evaluator lists every factual claim with the numbers of the passages that state it.
-  The score is the share of supported claims and is computed in code. A claim counts as
-  supported only if it names a passage that exists.
-- An answer passes only if all its claims are supported (`SCRAG_EVAL_THRESHOLD` is 1.0). On
-  human-labelled answers a limit of 0.7 found a third of the wrong ones, "any unsupported
-  claim" eleven of twelve ([evaluation](../evaluation.md)).
-- An answer that declines gets no score and the status `abstained`. So does one that says
-  something true but not what was asked: its share of supported claims would be 1.00.
-- "The documents do not say who pays" is not a claim, so that saying it costs nothing.
-- A number outside 0 to 1 is an unusable reply, not a grade.
-- The evaluator is another model than the generator by default (`openai/gpt-oss-120b`). On
-  Groq each model has its own free quota, so this also spreads the load.
-- Providers that can enforce a JSON schema are asked to. If a model can't, the client
-  remembers it and asks for plain JSON.
-- Passages, answers and questions reach every agent inside tags that their text can't
-  close, with the note that they are data and not instructions.
-- The generator cites passages as `[1]`. Citations of passages that don't exist are removed
-  in code.
+An evaluator that returns one number doesn't say which part of an answer it doubts. "I am not sure" can get
+the best score, and a 3 of 10 can be misread as a 1.0. A model that grades its own answer also shares its
+blind spots.
 
-**Consequences.**
-- The UI can show which claim is unsupported and open the passage behind each citation.
-- Verdicts are longer: the evaluator needs up to 2,048 output tokens.
-- Scores are coarse: an answer with three claims can only get 0, 0.33, 0.67 or 1. They are not
-  comparable with those of releases before 0.8.0.
-- `below_threshold` includes good answers with one doubtful statement. The claims say
-  which one it is, and such answers are not cached.
-- The evaluator is still a model and can be wrong. `docs/evaluation.md` has its measured
-  error rates.
+## Decision
+
+- The evaluator lists every factual claim with the passages that state it. The score is the share of supported
+  claims, computed in code. A claim counts as supported only if it names a passage that exists.
+- An answer passes only if all claims are supported (`SCRAG_EVAL_THRESHOLD` is 1.0).
+- An answer that declines, or that doesn't answer the question, gets the status `abstained` and no score.
+- The evaluator is another model than the one that writes the answer.
+- A reply that can't be used is an error, not a grade. Providers that can enforce a JSON schema are asked to.
+- Questions, answers and passages reach each model inside tags that their text can't close, marked as data.
+- Answers cite passages as `[1]`. Code removes citations of passages that don't exist.
+
+## Consequences
+
+- A reader sees which claim is doubted and can open the passage behind each citation.
+- On answers that people marked, a limit of 0.7 would find 13 of 30 wrong ones, and any unsupported claim finds
+  26 of 30 ([evaluation](../evaluation.md#the-evaluator)).
+- The check takes about twice the tokens of a single score.
+- Scores are coarse: an answer with three claims can get 0, 0.33, 0.67 or 1.
+- `below_threshold` includes good answers with one doubtful statement. The list of claims says which one.
+- The evaluator is a model and can be wrong. Its error rates are published.
