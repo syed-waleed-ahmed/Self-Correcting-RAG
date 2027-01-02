@@ -39,7 +39,9 @@ test("a file for a session that is gone is not sent to a new one by itself", asy
   await ui.open();
   await ui.addFiles(LEASE);
   await expect(ui.left.getByTitle(`Read ${LEASE.name}`)).toBeVisible();
-  api.sessions.clear(); // deleted elsewhere, and this page has not heard of it
+  // Deleted elsewhere, and the upload is the first to hear of it. If the session were gone for every request, one
+  // that is still under way could tell the page before the files are added, and a new session would be right.
+  api.refuse("/documents", 401, "session_required", "A valid session is required.");
   await ui.addFiles(SALARY, DIARY);
   for (const { name } of [SALARY, DIARY]) {
     await expect(ui.left.getByRole("listitem").filter({ hasText: name })).toContainText(ENDED);
