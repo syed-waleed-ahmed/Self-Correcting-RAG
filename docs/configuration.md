@@ -65,7 +65,7 @@ model ID starts to fail, look at [Groq's list](https://console.groq.com/docs/mod
 | `SCRAG_CHUNK_SIZE` | `1000` | Longest passage in characters. The embedding model's token limit applies as well |
 | `SCRAG_CHUNK_OVERLAP` | `150` | Characters that neighbouring passages share |
 | `SCRAG_MAX_DOCUMENT_BYTES` | `10000000` | Larger files are skipped |
-| `SCRAG_MAX_PDF_PAGES` | `300` | Longest PDF |
+| `SCRAG_MAX_PDF_PAGES` | `300` | Longest PDF. An upload may have 50 pages at most, even if this is higher |
 
 ## Search and self-correction
 
