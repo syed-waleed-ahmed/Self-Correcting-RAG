@@ -24,7 +24,8 @@ blind spots.
 
 - A reader sees which claim is doubted and can open the passage behind each citation.
 - On answers that people marked, a limit of 0.7 would find 13 of 30 wrong ones, and any unsupported claim finds
-  26 of 30 ([evaluation](../evaluation.md#the-evaluator)).
+  26 of 30. That test has 60 of its 100 answers so far
+  ([evaluation](../evaluation.md#the-evaluator)).
 - The check takes about twice the tokens of a single score.
 - Scores are coarse: an answer with three claims can get 0, 0.33, 0.67 or 1.
 - `below_threshold` includes good answers with one doubtful statement. The list of claims says which one.

@@ -24,4 +24,4 @@ identifiers. Keyword search does the opposite.
   ([0008](0008-postgres-persistence-design.md)).
 - Words are recognised in every script. Text without spaces between words is indexed in pairs of characters.
   The list of ignored words is English.
-- `dense` remains available as a setting and for each request.
+- `dense` remains available as a setting, and `scrag eval --mode` compares the two.

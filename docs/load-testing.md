@@ -20,8 +20,8 @@ second search or a second draft take more, and have not been load-tested.
 | Question | Result |
 | --- | --- |
 | How many users can one process serve? | 100 busy users without noticeable delay. With 300, the slowest 5% of searches take 0.4 s. No request failed |
-| Does a flooding client harm others? | No visitor's request failed. Searches took about three times as long |
-| Is a free host with 0.1 CPU and 512 MB enough? | Yes, for 10 busy users, with 239 MiB of memory at most |
+| Does a flooding client harm others? | No visitor's request failed. Searches took three to four times as long |
+| Is a free host with 0.1 CPU and 512 MB enough? | Yes, for 10 busy users. It needs up to 239 MiB of memory while it answers, and 287 MiB with an ingest |
 
 ## Method
 
@@ -65,8 +65,9 @@ The same laptop with the limits of the public demo: 30 `DemoVisitor`s and one cl
 | `/demo` | on | 1,551 | 417 of 277,140 | 19 / 27 ms | 0 |
 
 - **Expensive endpoints are protected by their own limit.** Of about 125,000 searches, 20 were served.
-- **The limit for all requests protects the others.** Without it, the client got every response of `/demo`.
-  Some of these endpoints read from the database, so this also protects its free quota.
+- **The limit for all requests protects the endpoints without one of their own,** such as `/demo`. Without it,
+  the client got every response. With it, the client got 417, and visitors' searches were faster. Some of these
+  endpoints read from the database, so this also protects its free quota. On `/search` it brings no gain.
 - **A refused flood still costs time,** because one process has to refuse it. Protection against large
   attacks belongs in front of the API.
 
@@ -79,12 +80,12 @@ CPU, like Render Free:
 | --- | ---: | ---: | --- | --- | --- |
 | 10 `Visitor`s, 0.1 CPU ([run](https://github.com/syed-waleed-ahmed/Self-Correcting-RAG/actions/runs/42840085231)) | 5.0 | 0 | 7 / 120 ms | 3 / 38 ms | 1,000 / 1,200 ms |
 | 20 `Visitor`s, 1 CPU ([run](https://github.com/syed-waleed-ahmed/Self-Correcting-RAG/actions/runs/42829377689)) | 9.8 | 0 | 3 / 5 ms | 1 / 2 ms | 990 / 1,000 ms |
-| 10 `DemoVisitor`s and a flood, 0.1 CPU (same run) | 354 | 0 of the visitors' | 83 / 390 ms | 49 / 290 ms | 1,111 / 2,200 ms |
+| 10 `DemoVisitor`s and a flood, 0.1 CPU ([run](https://github.com/syed-waleed-ahmed/Self-Correcting-RAG/actions/runs/42829377689)) | 354 | 0 of the visitors' | 83 / 390 ms | 49 / 290 ms | 1,111 / 2,200 ms |
 
 The first row uses [one thread](#one-thread-for-the-embedding-model) for the embedding model, like the image.
 The other two were measured with one thread for each core.
 
-Memory reached 237 to 239 MiB of 512
+While it answered, memory reached 237 to 239 MiB of 512
 ([run](https://github.com/syed-waleed-ahmed/Self-Correcting-RAG/actions/runs/42833040513)).
 
 ## Embedding in batches of eight
@@ -97,7 +98,8 @@ makes the process larger for good. Measured with a complete ingest of the sample
 | Memory that stays in use | +36 MB | **+65 MB** | +137 MB | +229 MB |
 
 In the container with 512 MB, one ingest raised the process to 275 MiB with batches of 8, and to 431 MiB with
-batches of 32.
+batches of 32. The whole container peaked at 287 and 438 MiB
+([run](https://github.com/syed-waleed-ahmed/Self-Correcting-RAG/actions/runs/42833040513)).
 
 ## One thread for the embedding model
 
