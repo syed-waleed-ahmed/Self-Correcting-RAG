@@ -214,9 +214,8 @@ class Settings(BaseSettings):
     # whenever the server restarts).
     client_key_secret: str | None = Field(default=None, repr=False)
     demo_max_query_chars: int = Field(default=300, ge=1)
-    # 5, not 3: on the 60-question golden set, hybrid hit@3 misses 2 questions
-    # that hit@5 retrieves, and a live comparison showed the pipeline then answers
-    # them correctly (docs/evaluation.md), for about 40% more tokens per answer.
+    # 5, not 3: two hard questions about the sample documents are answered only with
+    # 5 passages (docs/evaluation.md), for about 40% more tokens per answer.
     demo_top_k: int = Field(default=5, ge=1, le=20)
 
     # --- Persistence: sessions, uploads, history, jobs ------------------------------

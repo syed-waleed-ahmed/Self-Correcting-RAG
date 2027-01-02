@@ -1,31 +1,27 @@
-# 0001: fastembed (ONNX) is the deployment embedder
+# 0001: fastembed runs the embedding model in deployment
 
-**Status:** Accepted (2026-11-10).
+- **Status:** accepted
+- **Date:** 2026-11-10
 
-**Context.** The free API host (Render Free) has 512 MB of RAM and 0.1 CPU.
-sentence-transformers, the usual way to run the embedding model, loads PyTorch.
+## Context
 
-**Evidence (2026-11-10).** Same model (`all-MiniLM-L6-v2`), measured in fresh
-processes:
+The free host for the API has 512 MB of memory and a tenth of a CPU core. The usual library for the embedding
+model, sentence-transformers, loads PyTorch. Measured with the same model, `all-MiniLM-L6-v2`:
 
-| Backend | Peak memory | Per-query time |
+| Backend | Peak memory | Time for a query |
 | --- | --- | --- |
 | fastembed (ONNX) | 211 MB | 3.0 ms |
-| sentence-transformers (torch) | 428 MB | 12.3 ms |
+| sentence-transformers (PyTorch) | 428 MB | 12.3 ms |
 
-On every test text, the cosine similarity between the two backends' vectors
-was 1.00000. See `docs/evaluation.md`.
+Both give the same vectors: the cosine similarity was 1.00000 on every test text.
 
-**Decision.**
-- Add `FastEmbedEmbedder` and `SCRAG_EMBEDDING_BACKEND` (`auto` by default:
-  fastembed when installed, otherwise sentence-transformers).
-- The Docker image installs only the `onnx` extra, with no torch.
+## Decision
 
-**Verified (2026-11-10, CI run 42735463057).** The deployment image ran under
-`--memory=512m --cpus=0.1` with a peak of 210 MB and was not OOM-killed. The
-image is 296 MB.
+- `SCRAG_EMBEDDING_BACKEND` selects the library. `auto`, the default, uses fastembed if it is installed.
+- The Docker image installs fastembed and no PyTorch.
 
-**Consequences.**
-- Existing indexes stay valid, because the vectors are identical.
-- torch remains available through the `local` extra.
-- The CI `container` job checks peak memory under a 512 MB limit on every PR.
+## Consequences
+
+- An index works with either library.
+- PyTorch remains available for local use through the `local` extra.
+- CI runs the image with 512 MB and fails if it needs more than 450 MB.

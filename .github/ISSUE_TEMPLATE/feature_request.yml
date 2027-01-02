@@ -37,6 +37,6 @@ body:
     id: constraints
     attributes:
       label: Constraints
-      description: The public demo runs entirely on free tiers (see docs/planning/COST_ZERO_VERIFICATION.md).
+      description: The public demo runs entirely on free tiers (see docs/free-tiers.md).
       options:
         - label: This works without paid services, or is clearly optional.

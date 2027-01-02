@@ -2,73 +2,53 @@
 
 ## Reporting a vulnerability
 
-**Please don't report security problems in public issues.**
+**Please don't report a vulnerability in a public issue.** Use GitHub's private reporting instead: open the
+**Security** tab of this repository and choose **Report a vulnerability**. Only the maintainer can see the
+report.
 
-Report them privately through GitHub instead:
-1. Open the repository's **Security** tab.
-2. Choose **Report a vulnerability**.
+A good report says
 
-Only the maintainer can see the report. GitHub gives you a private thread where
-the issue can be fixed and disclosed together.
+- what is affected: an endpoint, a module or the live demo, with the version or commit;
+- how to reproduce it, using only data that you created;
+- what an attacker could do with it.
 
-A good report includes:
-- what is affected (endpoint, module, or the live demo), with the commit or
-  version;
-- steps to reproduce, or a proof of concept that uses only data you created;
-- the impact you expect, such as reading another session's data, bypassing
-  operator auth, or exposing a secret.
-
-This is a single-maintainer project, so responses are best effort. The aim is
-to acknowledge a report within a week, agree on a fix and disclosure timeline,
-and credit you in the release notes if you'd like.
-
-## Scope
-
-In scope:
-- the code in this repository (API, CLI, persistence layer, web UI, Docker
-  image, CI workflows);
-- the behaviour of the public demo at https://scrag-api.onrender.com and
-  https://scrag-web.onrender.com:
-  - access to another session's documents, history or jobs;
-  - getting around operator-only endpoints;
-  - prompt injection that crosses a trust boundary, for example retrieved text
-    triggering a sensitive tool;
-  - secrets showing up in responses or logs;
-  - uploads that escape their limits.
-
-Out of scope:
-- denial-of-service or load testing against the demo. It runs on free tiers;
-  please test locally with `docker compose up` instead;
-- reaching the demo's rate limits or daily budget (they are working as
-  intended);
-- vulnerabilities in third-party services (Groq, Render, Neon, GitHub). Report
-  those to the provider;
-- missing hardening headers or best-practice suggestions with no demonstrated
-  impact (an ordinary issue is welcome for those).
-
-## Testing the live demo safely
-
-- Create your own sessions, and only access data you created.
-- Don't use automated scanners or high request rates against the demo.
-- Don't upload personal data. Uploads are deleted within 24 hours, but the
-  demo is public.
-
-Good-faith research that follows these rules is welcome. The maintainer won't
-pursue it.
+One person maintains this project. You can expect a reply within a week, a plan for the fix and its
+publication, and credit in the release notes if you want it.
 
 ## Supported versions
 
-Security fixes go to `main` and are deployed to the demo from there. There are
-no maintained release branches.
+Only the latest version gets security fixes. They go into `main` and are deployed to the demo from there.
 
-## How the project handles security
+## Scope
 
-These describe the design that reports are measured against:
-- [the threat model](docs/threat-model.md): trust boundaries, threats,
-  mitigations with their tests, and residual risks
-- [ADR 0011](docs/decisions/0011-security-hardening.md) (agent tools, uploads,
-  layered quotas)
-- [README: Security](README.md#security)
-- [ADR 0008](docs/decisions/0008-postgres-persistence-design.md) (session
-  isolation, token hashing, upload limits)
-- [the risk register](docs/planning/RISK_REGISTER.md)
+**In scope:** the code in this repository, and the public demo at https://scrag-web.onrender.com and
+https://scrag-api.onrender.com. For example:
+
+- access to the documents, history or jobs of another session;
+- a way around the operator's authentication;
+- text in a document that makes the agent use a sensitive tool;
+- secrets in responses or logs;
+- uploads that exceed their limits.
+
+**Out of scope:**
+
+- denial of service and load tests against the demo;
+- reaching the demo's rate limits or its daily limit, which is expected;
+- vulnerabilities in Groq, Render, Neon or GitHub, which should be reported there;
+- missing headers and similar suggestions without a demonstrated effect. An ordinary issue is welcome for
+  those.
+
+## Testing the demo
+
+- Use only sessions and data that you created.
+- Don't use scanners or high request rates. Run SCRAG on your own machine for that.
+- Don't upload personal data. Uploads are deleted within 24 hours, but the demo is public.
+
+Research in good faith that follows these rules is welcome, and the maintainer won't take action against it.
+
+## How SCRAG is protected
+
+- The [threat model](docs/threat-model.md) lists the threats, the controls with their tests, and what remains.
+- [Configuration](docs/configuration.md#api-server) explains how to protect your own server.
+- Decision records [0008](docs/decisions/0008-postgres-persistence-design.md) and
+  [0011](docs/decisions/0011-security-hardening.md) explain the design of sessions, uploads, tools and limits.

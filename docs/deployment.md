@@ -1,226 +1,116 @@
-# Deploying the free-tier demo
+# Deployment
 
-The demo has three parts, all on free tiers:
-- **The web UI** is a Render static site, with a GitHub Pages mirror. Both are
-  built from `web/`.
-- **The API** runs on **Render Free**. The sample knowledge base and the
-  embedding model are built into the image, so it works without a database.
-- **An optional Postgres database** (Neon Free) adds sessions, uploads and
-  history.
+SCRAG is one container image and one static website. This guide shows how to run them for free, as the
+public demo does, or as a private server.
 
-The expected cost is EUR 0; see the
-[cost check](planning/COST_ZERO_VERIFICATION.md) for what could change that.
-Never add a payment method to any of these services.
+- [What runs where](#what-runs-where)
+- [Deploy your own copy](#deploy-your-own-copy)
+- [Optional database](#optional-database)
+- [Verify a deployment](#verify-a-deployment)
+- [Other ways to host it](#other-ways-to-host-it)
+- [Operating the demo](#operating-the-demo)
+- [Leaving it unattended](#leaving-it-unattended)
+- [Roll back](#roll-back)
 
-| Part | URL | Status |
+## What runs where
+
+| Part | Host | Address of the public demo |
 | --- | --- | --- |
-| Web UI | https://scrag-web.onrender.com | **Live** (Render static site from the Blueprint) |
-| API | https://scrag-api.onrender.com | **Live** (Render Free, deployed 2026-11-10) |
-| Web UI (mirror) | https://syed-waleed-ahmed.github.io/Self-Correcting-RAG/ | **Live** (GitHub Pages, published from `main`) |
-| Database | Neon Free, Frankfurt (created via the Vercel Neon integration) | **Live** (2026-11-10): sessions, uploads and history enabled |
+| Web UI | Render static site, built from `web/` | https://scrag-web.onrender.com |
+| Web UI, mirror | GitHub Pages | https://syed-waleed-ahmed.github.io/Self-Correcting-RAG/ |
+| API | Render Free web service, built from the `Dockerfile` | https://scrag-api.onrender.com |
+| Database, optional | Neon Free, PostgreSQL with pgvector | |
+
+The sample documents, their index and the embedding model are part of the image, so the API answers
+questions without a database. The database adds sessions, uploads and history.
+
+All parts run on free plans, and no payment method is needed. [Free tiers](free-tiers.md) lists the limits
+of each service and what could cost money.
 
 ## Deploy your own copy
 
-Everything below works from a fork, with free accounts only. Before creating
-the Blueprint, make three edits in your fork:
-1. **`render.yaml`, `SCRAG_CORS_ALLOW_ORIGINS`:** replace the two origins with
-   your own web UI origins, e.g. `https://<you>.github.io` and
-   `https://<your-web-service>.onrender.com`.
-2. **`render.yaml`, `NEXT_PUBLIC_API_BASE_URL`** and the `connect-src` entry
-   in the `Content-Security-Policy` header (both under `scrag-web`): set your
-   API's URL. Render service names are global, so if `scrag-api` is taken,
-   Render adds a suffix, and you must use the URL it shows.
-3. **GitHub Pages (optional):** set the repository variable
-   `SCRAG_API_BASE_URL` to the same API URL, and set Settings, then Pages, then
-   Source to "GitHub Actions".
+You need a fork of this repository and free accounts at Render and Groq.
 
-Then set up the [API](#api-on-render) and, if you want one, the
-[database](#optional-database), and [verify the result](#verify-a-deployment).
-Nothing in the code is tied to this repository's URLs.
+### 1. Point the configuration at your own addresses
 
-## API on Render
+Edit `render.yaml` in your fork:
 
-This is a one-time setup of about five minutes.
+| Setting | Value |
+| --- | --- |
+| `SCRAG_CORS_ALLOW_ORIGINS` | The addresses of your web UI, for example `https://<your-web-service>.onrender.com` |
+| `NEXT_PUBLIC_API_BASE_URL`, under `scrag-web` | The address of your API |
+| `connect-src` in the `Content-Security-Policy` header, under `scrag-web` | The address of your API |
 
-1. Open https://dashboard.render.com and choose **Sign in with GitHub**.
-2. Choose **New -> Blueprint**, select the `Self-Correcting-RAG` repository,
-   and keep the branch `main`. Render reads `render.yaml`: the API, a **Free**
-   web service in Frankfurt built from the `Dockerfile`, with demo mode on and
-   CORS set for both web UI origins; and the web UI, a static site.
-3. Render asks for two values. For `GROQ_API_KEY`, paste your key from
-   https://console.groq.com/keys. It stays on the server and is never sent to
-   the browser. `SCRAG_DATABASE_URL` is optional: leave it empty until you set
-   up a [database](#optional-database).
-4. Click **Apply**. The first build takes a few minutes.
-5. If the service URL is not `https://scrag-api.onrender.com` (Render adds a
-   suffix when that name is taken), point the web UI at the real one:
+Service names on Render are global. If `scrag-api` is taken, Render adds a suffix, and you have to use the
+address that it shows.
+
+### 2. Create the services
+
+1. Open https://dashboard.render.com and sign in with GitHub.
+2. Choose **New**, then **Blueprint**, and select your fork and its `main` branch. Render reads
+   `render.yaml` and proposes the API, on the Free plan in Frankfurt, and the static site.
+3. Enter the two values Render asks for:
+   - `GROQ_API_KEY`: a key from https://console.groq.com/keys. It stays on the server and is never sent to
+     a browser.
+   - `SCRAG_DATABASE_URL`: leave it empty, or use the address of your [database](#optional-database).
+4. Choose **Apply**. The first build takes a few minutes.
+
+Render generates `SCRAG_API_AUTH_TOKEN` itself. It is the operator's credential, for example for `/ingest`.
+
+### 3. Publish the mirror on GitHub Pages (optional)
+
+1. In the settings of your fork, open **Pages** and set the source to **GitHub Actions**.
+2. Set the repository variable with the address of your API and start the workflow:
 
    ```bash
    gh variable set SCRAG_API_BASE_URL --body "https://<your-service>.onrender.com"
    gh workflow run pages.yml
    ```
 
-`SCRAG_API_BASE_URL` is a repository variable, not a secret: the API URL is
-public. `SCRAG_API_AUTH_TOKEN` is generated by Render. You only need it to call
-`/ingest` on the demo, sending it as `X-API-Key`. With demo mode off, the token
-would make the API [private](#a-private-server), and the web UI can't use a
-private one.
+Then [verify the result](#verify-a-deployment).
 
 ## Optional database
 
-Everything above works without a database. With one, the demo also has sessions,
-uploads and history. To enable them:
+1. Create a **Free** project at https://neon.com in **AWS Europe Central 1 (Frankfurt)**, next to the API.
+2. Under **Connect**, choose the **pooled** connection and copy its address. It starts with
+   `postgresql://` and ends with `?sslmode=require`.
+3. In the Render dashboard, open the API's **Environment** page and add it as `SCRAG_DATABASE_URL`. It
+   contains a password, so never commit it. Saving restarts the service.
 
-1. Create a free account at https://neon.com (Sign up with GitHub works) and a
-   **Free** project in **AWS Europe Central 1 (Frankfurt)**, next to the API.
-   Don't add a card and don't upgrade: the Free plan never bills overage.
-2. In **Connect**, choose the **pooled** connection and copy the string. It
-   looks like
-   `postgresql://user:password@ep-...-pooler.eu-central-1.aws.neon.tech/neondb?sslmode=require`.
-3. In the Render dashboard, open `scrag-api`, then **Environment**, and add
-   `SCRAG_DATABASE_URL` with that value. The value is secret: never commit it.
-   Saving restarts the service.
-4. On the first request that needs it, the API connects, enables `vector` and
-   applies the migrations. Check that it worked:
+The API connects on the first request that needs the database, enables the `vector` extension and applies
+the migrations. To check it:
 
-   ```bash
-   curl -s https://scrag-api.onrender.com/api/v1/health      # "persistence": "unknown" until first use
-   curl -s -X POST https://scrag-api.onrender.com/api/v1/sessions
-   ```
+```bash
+curl -s -X POST https://<your-service>.onrender.com/api/v1/sessions   # returns a session token
+curl -s https://<your-service>.onrender.com/api/v1/health             # "persistence": "ok"
+```
 
-   The second call returns a session token, and `/health` then reports
-   `"persistence": "ok"`.
+Before its first use, `/health` reports `"persistence": "unknown"`.
 
-Supabase also works. Use its **transaction pooler** string (port 6543), because
-Supabase's direct connections are IPv6-only and Render's outbound traffic is
-IPv4. Note that a Supabase Free project pauses after 7 idle days until it is
-restored by hand (ADR 0008).
-
-No keep-alive is needed or wanted. With no visitors, the API sleeps, the
-database scales to zero, and both wake on the next request.
+**Supabase works as well.** Use the address of its transaction pooler (port 6543), because its direct
+connections need IPv6 and Render has IPv4 only. A free Supabase project pauses after a week without use, and
+has to be resumed by hand ([ADR 0008](decisions/0008-postgres-persistence-design.md)).
 
 ## Verify a deployment
 
 ```bash
-python scripts/smoke.py --base-url https://scrag-api.onrender.com --live-query
+python scripts/smoke.py --base-url https://<your-service>.onrender.com --live-query
 ```
 
-Then open the web UI:
-- the foot of the left panel shows **Connected** and the model (or "Server is waking up"
-  first);
-- a sample question returns an answer labelled **recorded answer of** and its date;
-- **Run live** under it answers the same question again, without that label;
-- **Search only** returns the ranked passages.
+The script checks the health, the search, a recorded answer, the protections and one live answer. Then open
+the web UI:
 
-## Roll back
+- the foot of the left panel shows **Connected** and the model;
+- a sample question shows a recorded answer with its date;
+- **Run live** answers the same question again;
+- **Search only** lists the ranked passages.
 
-- **API and static site:** redeploy the previous successful deploy from the
-  Render dashboard. The API's image is immutable per commit.
-- **GitHub Pages:** re-run the Pages workflow for the previous commit.
-- **Database migrations:** `scrag db downgrade --to <version> --yes` reverts the
-  migrations newer than that version and deletes the data in the tables they
-  added. Take a manual backup (`pg_dump` through the pooler) before a new
-  migration reaches the demo's database.
+## Other ways to host it
 
-## Vercel instead of GitHub Pages
+### A private server
 
-Import the repository at https://vercel.com:
-- set **Root Directory** to `web`;
-- set `NEXT_PUBLIC_API_BASE_URL` to the API URL;
-- leave `NEXT_PUBLIC_BASE_PATH` unset.
-
-Then add the Vercel origin to `SCRAG_CORS_ALLOW_ORIGINS` in `render.yaml`, for
-example `["https://syed-waleed-ahmed.github.io", "https://<app>.vercel.app"]`.
-
-## What to expect from free tiers
-
-- **Cold starts.** The API sleeps after 15 minutes without traffic, and the
-  first request takes about a minute. The UI says that the server is waking up.
-  Don't add keep-alive pings: they work around the provider's policy.
-- **Quotas.** Live AI queries and uploads are capped in layers:
-  - the global `SCRAG_DEMO_DAILY_QUERY_BUDGET` (default 30 per UTC day);
-  - each visitor's share of it, `SCRAG_DEMO_CLIENT_DAILY_RUNS` (default 10;
-    an agent run costs 2);
-  - each visitor's new sessions (10) and uploads (20) per UTC day,
-    `SCRAG_DEMO_CLIENT_DAILY_SESSIONS` and `SCRAG_DEMO_CLIENT_DAILY_UPLOADS`,
-    so that one visitor can't fill the document storage;
-  - the per-client rate limit on expensive endpoints;
-  - a coarse per-client flood guard on all requests (health checks exempt).
-
-  Sample questions are answered from recorded runs and use no quota. See the
-  [threat model](threat-model.md) for what each layer protects, and
-  [load-testing.md](load-testing.md) for measurements.
-- **Monitoring.** `.github/workflows/live-check.yml` smoke-tests the live API
-  and both web hosts once a day, using a recorded sample answer, so it spends no
-  live budget. It is scheduled for 07:17 UTC, but GitHub starts it hours later
-  (in December 2026 often after 13:00 UTC) and now and then skips a day. A failed
-  scheduled run makes GitHub email you. Run it any time from the Actions tab.
-- **Model availability.** Groq changes its free model list. A retired or
-  rate-limited model falls back to `SCRAG_LLM_FALLBACK_MODELS` on its own (the
-  logs say `falling back to ...`). To replace it for good, pick a current model
-  at https://console.groq.com/docs/models and set `SCRAG_GENERATOR_MODEL`,
-  `SCRAG_EVALUATOR_MODEL` and `SCRAG_GUARDRAIL_MODEL` on the Render service.
-  If queries fail with `llm_error`, the fallback models are gone too: do the same.
-- **Client IP.** Rate limits and quotas key on the visitor's address. Render
-  sits behind Cloudflare, so the address comes from `CF-Connecting-IP`
-  (`SCRAG_FORWARDED_IP_HEADER=cf-connecting-ip`). Cloudflare sets it to the
-  connecting client and overwrites any value a client sends.
-  - `X-Forwarded-For` doesn't work here. It arrives as `client, cloudflare,
-    render-internal-proxy`, its first entry is whatever the client sent, and
-    its last is one of a few internal proxies that every visitor shares.
-  - **How to check it:** after a deploy, send about 30 rapid `/search`
-    requests. A correct setup allows exactly the burst of 3. More than that means
-    that the address of a shared proxy is counted: 6, for example, when two of
-    them take turns.
-  - Render applies a `render.yaml` environment change as a second,
-    Blueprint-triggered deploy after the code deploy. Probe after both
-    finish.
-
-## Leaving it unattended
-
-The demo is built to run without anyone watching it. This happens on its own:
-- **Deploys.** Every merge to `main` redeploys the API. A merge that changes
-  `web/` also redeploys both web hosts.
-- **Monitoring.** The daily live check emails you if it fails.
-- **Dependency updates.** Dependabot opens grouped update PRs once a month,
-  and security fixes as soon as an advisory is published. CI (including the
-  container's memory check at 512 MB) and CodeQL run on each one, and the load
-  test runs too when the Docker base image changes.
-- **Clean-up.** When the API starts, and then at most once an hour whenever the
-  database is used anyway, its worker deletes expired sessions with their
-  uploads and history, and per-visitor counters from earlier days. No timer
-  wakes the database for it.
-- **Model changes.** A retired or rate-limited model falls back to the next
-  one (see "Model availability" above).
-
-This needs you:
-
-| When | What to do |
-| --- | --- |
-| A Dependabot PR is green | Merge it. Render redeploys, and the next live check confirms it |
-| A Dependabot PR is red | Open the failing check. It's usually a major version with breaking changes: close the PR, and Dependabot stops proposing that version |
-| The live check emails a failure | Open the run: the smoke output names the failing check. Retired models: set new ones (above). A Render, Neon or Groq outage: re-run the workflow later from the Actions tab |
-| On the 1st of each month | The [cost check](planning/COST_ZERO_VERIFICATION.md): Render billing (no card, $0), Neon usage, GitHub Actions billing |
-| After 60 days without commits | GitHub pauses scheduled workflows (the live check and the weekly CI and CodeQL runs) in public repositories, and emails you first. Merging update PRs counts as activity. To restart one: Actions, then the workflow (**Live check**), then **Enable workflow** |
-| A key leaks | Rotate `GROQ_API_KEY` in the Groq console and update it on the Render service. A new `SCRAG_CLIENT_KEY_SECRET` only resets today's per-visitor shares |
-
-## Updating the sample answers
-
-The recorded answers in `data/demo/samples.json` are only served while the
-sample corpus is unchanged (the file stores a corpus fingerprint). After
-editing `data/docs`, re-record them:
-
-```bash
-python scripts/record_samples.py    # needs GROQ_API_KEY; ~8 live pipeline runs
-```
-
-Commit the updated file and push; Render redeploys automatically.
-
-## A private server
-
-With `SCRAG_API_AUTH_TOKEN` (or JWT admins: `SCRAG_ADMIN_SUBJECTS` and a key) set and
-`SCRAG_DEMO_MODE` off, only the operator can use the API. Every route except `/health`, `/demo` and the API
-docs needs the credential. For sessions and uploads, send it next to the session's token:
+With `SCRAG_API_AUTH_TOKEN` set and `SCRAG_DEMO_MODE` off, every endpoint except `/health`, `/demo` and the
+API documentation asks for the operator's credential. Send it next to the token of a session:
 
 ```bash
 API=http://localhost:8000/api/v1 TOKEN=...   # the value of SCRAG_API_AUTH_TOKEN
@@ -229,14 +119,104 @@ curl -s -X POST $API/documents -H "Authorization: Bearer $TOKEN" \
   -H "X-Session-Token: scs_..." -F file=@notes.md
 ```
 
-The web UI has no login and can't send the credential: it says that the server is
-private. To use the UI with your own server, leave the token unset and keep the
-server on a network you trust, or behind a proxy that asks for a login.
+Operators can also be identified by a JWT; see [Configuration](configuration.md#administrators).
 
-## Running the same image locally
+The web UI has no login, so it can't use a private API. To use both on your own server, leave the token
+unset and keep the server on a network that you trust, or behind a proxy that asks for a login.
+
+### The image on your own machine
 
 ```bash
 docker build -t scrag .
-docker run --rm -p 8000:8000 -e GROQ_API_KEY=... -e SCRAG_DEMO_MODE=true scrag
+docker run --rm -p 8000:8000 -e GROQ_API_KEY=... scrag
 python scripts/smoke.py --base-url http://localhost:8000 --live-query
 ```
+
+Add `-e SCRAG_DEMO_MODE=true` to run it with the limits of the public demo.
+
+### The web UI on Vercel
+
+Import the repository at https://vercel.com, set **Root Directory** to `web` and `NEXT_PUBLIC_API_BASE_URL`
+to the address of your API. Then add the address of the new site to `SCRAG_CORS_ALLOW_ORIGINS`.
+
+## Operating the demo
+
+### Cold starts
+
+The API sleeps after 15 minutes without visitors, and the next request takes about a minute. The web UI says
+that the server is waking up. Don't send requests just to keep it awake, because that works around the
+provider's rules. The database also sleeps and wakes by itself.
+
+### Quotas
+
+Live answers and uploads are limited in layers:
+
+| Limit | Setting | Default |
+| --- | --- | --- |
+| Live runs of all visitors in a day | `SCRAG_DEMO_DAILY_QUERY_BUDGET` | 30 |
+| Live runs of one visitor in a day; an agent run counts as 2 | `SCRAG_DEMO_CLIENT_DAILY_RUNS` | 10 |
+| New sessions of one visitor in a day | `SCRAG_DEMO_CLIENT_DAILY_SESSIONS` | 10 |
+| Uploads of one visitor in a day | `SCRAG_DEMO_CLIENT_DAILY_UPLOADS` | 20 |
+| Requests of one visitor in a minute | See [Configuration](configuration.md) | |
+
+Days are in UTC. Recorded answers to the sample questions use no quota. The
+[threat model](threat-model.md) explains what each limit protects, and [Load testing](load-testing.md) shows
+how the limits behave.
+
+### Models
+
+Providers retire free models, sometimes with little notice. If a model is gone or over its limit, SCRAG uses
+the next one in `SCRAG_LLM_FALLBACK_MODELS` and logs `falling back to ...`. To replace a model for good, pick
+one from https://console.groq.com/docs/models and set `SCRAG_GENERATOR_MODEL`, `SCRAG_GUARDRAIL_MODEL` or
+`SCRAG_EVALUATOR_MODEL`. If questions fail with `llm_error`, the fallback models are gone too.
+
+### Visitor addresses
+
+The limits count requests by address, so the API has to know the visitor's real one. On Render it is in
+`CF-Connecting-IP`, and `render.yaml` sets `SCRAG_FORWARDED_IP_HEADER` to that. Cloudflare overwrites any
+value that a client sends.
+
+Don't use `X-Forwarded-For` there: a client can write its first entry, and the last one belongs to a proxy
+that all visitors share.
+
+To check it, send about 30 quick requests to `/search`. Exactly 3 should be answered before the limit
+applies. If more are answered, the address of a shared proxy is being counted.
+
+### Sample answers
+
+The recorded answers in `data/demo/samples.json` are used only while the sample documents are unchanged.
+After an edit in `data/docs`, record them again and commit the file:
+
+```bash
+python scripts/record_samples.py    # needs GROQ_API_KEY, runs about 8 live questions
+```
+
+## Leaving it unattended
+
+The demo is built to run without supervision:
+
+- **Deploys:** every merge into `main` deploys the API, and a change in `web/` the web UI.
+- **Monitoring:** `.github/workflows/live-check.yml` tests the live API and both websites once a day, without
+  using quota. GitHub sends an email if it fails.
+- **Updates:** Dependabot proposes updates once a month and security fixes at once. CI tests each of them.
+- **Clean-up:** the API deletes expired sessions with their uploads and history whenever the database is in
+  use, at most once an hour.
+
+These tasks need a person:
+
+| When | What to do |
+| --- | --- |
+| An update from Dependabot passes CI | Merge it |
+| An update fails CI | Read the failing check. If a new major version breaks something, close the pull request or adapt the code |
+| The live check fails | Open the run: its log names the check that failed. Replace retired models as [above](#models). After an outage of a provider, start the workflow again |
+| On the first of a month | Go through the [monthly check](free-tiers.md#monthly-check) of plans and usage |
+| After 60 days without a commit | GitHub pauses scheduled workflows and sends an email first. Enable them again on the **Actions** page |
+| A key has leaked | Create a new one at the provider, update it on Render and delete the old one |
+
+## Roll back
+
+- **API and web UI on Render:** in the dashboard, deploy the last good version again.
+- **GitHub Pages:** run the workflow again for an earlier commit.
+- **Database:** `scrag db downgrade --to <version> --yes` reverts the migrations after that version and
+  **deletes the data in the tables they added**. Make a backup with `pg_dump` before a new migration reaches
+  a database that matters.

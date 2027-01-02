@@ -1,43 +1,25 @@
-# 0009: Stream progress per stage over SSE, not answer tokens
+# 0009: Streams report stages, not the words of an answer
 
-**Status:** Accepted (2026-11-10), implemented in 0.4.0.
+- **Status:** accepted
+- **Date:** 2026-11-10
 
-**Context.**
-- Answering a question takes several seconds: retrieval, a guardrail call,
-  then up to two generate-and-grade attempts. An agent run takes longer.
-- A blank spinner hides the most interesting part of the system: the
-  self-correction loop.
-- Server-Sent Events need only plain HTTP, no WebSocket infrastructure.
+## Context
 
-**Decision.**
-- `POST /query/stream` and `POST /agent/run/stream` return
-  `text/event-stream`:
-  - `progress`: one per pipeline stage (retrieve, guardrail, generate,
-    evaluate per attempt) or per agent trace event;
-  - `result`: exactly the body of the non-streaming endpoint;
-  - `error`: the usual sanitized error body plus its HTTP status.
-- Validation, rate limits and session checks run before the stream starts, so
-  they keep their HTTP status codes.
-- The work runs on a thread that inherits the request's context, so logs keep
-  the request ID. Events pass through a queue. A failing listener is logged
-  and ignored.
-- A comment line goes out every 15 s while the work is quiet, so proxies keep
-  long runs open. It is sent only inside an active request; it is not
-  keep-alive.
-- Responses send `Cache-Control: no-cache, no-transform` and
-  `X-Accel-Buffering: no` so intermediaries don't buffer or compress them.
-- The browser reads the stream with `fetch`. `EventSource` only supports GET,
-  and these endpoints are POSTs with JSON bodies. The incremental parser is
-  unit-tested.
+An answer takes several seconds: a search, a check of the passages, a draft, a check of the draft and perhaps
+a correction. A spinner would hide the part that makes SCRAG different. Chat applications usually stream an
+answer word by word. Here, a first draft can be rejected and replaced.
 
-**Why not stream answer tokens?**
-- The answer that matters is the graded one. Streaming the first attempt's
-  tokens would show text that the evaluator may then reject and replace,
-  which is misleading for a self-correcting system.
-- Token streaming would also need streaming support in every LLM call path.
+## Decision
 
-**Consequences.**
-- Progress is honest and fine-grained, and every stage carries its timing.
-- The final answer appears at once when grading finishes.
-- If a client disconnects, the run stops before its next LLM call
-  ([ADR 0015](0015-stopping-a-run.md)).
+- `POST /query/stream` and `POST /agent/run/stream` send Server-Sent Events: `progress` for each stage, then
+  `result` with the same body as the endpoint without a stream, or `error` with its status.
+- The words of a draft are not streamed.
+- Validation, limits and session checks happen before the stream starts and keep their usual status codes.
+- While a stage takes long, a comment line every 15 seconds keeps proxies from closing the connection.
+
+## Consequences
+
+- A reader sees what happens and how long each stage took, and never an answer that is withdrawn later.
+- The answer appears all at once.
+- The browser reads the stream with `fetch`, because `EventSource` can't send a POST request.
+- Closing the stream stops the run ([0015](0015-stopping-a-run.md)).
